@@ -513,6 +513,7 @@ costs:
 
 ### 架構文件
 
+- [C4 架構圖索引](docs/architecture/C4_ARCHITECTURE.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -777,6 +778,7 @@ python -m tw_futures backtest --days 20
 | v0.14.1 | 2026-11-13 | Git baseline + GitHub Actions CI；修正 quality critical 時仍允許策略出場 |
 | v0.14.2 | 2026-11-13 | 新增 project-local skills（quant research / data platform）與 AI Agent skills 缺口分析 |
 | v0.14.3 | 2026-11-13 | 安裝 database-schema-designer / c4-architecture / mermaid-diagrams（MIT） |
+| v0.14.4 | 2026-11-13 | C4 架構圖：Context / 現況 Containers / 回測與 live 動態 / 目標 Containers |
 
 ---
 

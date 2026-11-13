@@ -1,9 +1,11 @@
 # 資料流、策略需求與監控架構
 
 > 日期：2026-11-13 ｜ 狀態：架構提案（尚未大規模重構）
-> 相關：[TradingView 架構參考](../research/STREAM_MONITOR_ARCHITECTURE.md) ｜ [Code Review](CODE_REVIEW.md)
+> 相關：[C4 架構圖](C4_ARCHITECTURE.md) ｜ [TradingView 架構參考](../research/STREAM_MONITOR_ARCHITECTURE.md) ｜ [Code Review](CODE_REVIEW.md)
 
 ---
+
+> **C4 圖**：系統情境、現況 containers、回測/paper 動態流程、目標 containers 見 [`C4_ARCHITECTURE.md`](C4_ARCHITECTURE.md)。
 
 ## 1. 現況與問題
 
