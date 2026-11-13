@@ -3,7 +3,13 @@ from datetime import datetime, timedelta
 import pytest
 
 from tw_futures.constants import TAIPEI
-from tw_futures.features import ATRProvider, BollingerProvider, FeatureStore, MarketView
+from tw_futures.features import (
+    ATRProvider,
+    BollingerProvider,
+    FeatureStore,
+    MarketView,
+    PriorDayVAProvider,
+)
 from tw_futures.models import Bar
 from tw_futures.strategy import create_strategy
 from tw_futures.strategy.indicators import ATR, SMA, RollingStd
@@ -169,3 +175,78 @@ def test_feature_freshness_reports_provider_error():
     assert state["status"] == "error"
     assert state["critical"] is True
     assert "boom" in state["features"]["broken"]["error"]
+
+
+def make_day_bars(day, count=60, base=100.0):
+    bars = []
+    for i in range(count):
+        price = base + (i % 11) * 0.4
+        bars.append(
+            Bar(
+                "2330",
+                datetime(2026, 1, day, 8, 45, tzinfo=TAIPEI) + timedelta(minutes=5 * i),
+                price,
+                price + 0.5,
+                price - 0.5,
+                price,
+                100.0,
+            )
+        )
+    return bars
+
+
+def test_prior_day_va_provider_builds_previous_day():
+    provider = PriorDayVAProvider(min_prior_bars=20)
+    prior = make_day_bars(5)
+    for bar in prior:
+        provider.update(bar)
+    assert provider.get("2330") is None
+    provider.update(make_day_bars(6, count=1)[0])
+    value = provider.get("2330")
+    assert value is not None
+    assert value.day == prior[0].ts.date()
+    assert value.val <= value.vah
+    assert value.bars == 60
+
+
+def test_feature_store_builds_prior_day_va_for_mp80():
+    strategy = create_strategy("market_profile_80", {})
+    store = FeatureStore.from_strategy(strategy)
+    assert "prior_day_va" in store.describe()
+    assert "atr" in store.describe()
+
+
+def test_market_profile_80_view_matches_internal_profile():
+    prior = make_day_bars(5)
+    next_day = [
+        Bar("2330", datetime(2026, 1, 6, 8, 50, tzinfo=TAIPEI), 110.0, 110.0, 109.0, 109.5, 100.0),
+        Bar("2330", datetime(2026, 1, 6, 8, 55, tzinfo=TAIPEI), 109.5, 110.0, 108.0, 108.5, 100.0),
+        Bar("2330", datetime(2026, 1, 6, 9, 0, tzinfo=TAIPEI), 108.5, 109.0, 103.0, 103.5, 100.0),
+    ]
+    for minutes in range(9 * 60 + 5, 10 * 60 + 20, 5):
+        hh, mm = divmod(minutes, 60)
+        next_day.append(
+            Bar("2330", datetime(2026, 1, 6, hh, mm, tzinfo=TAIPEI), 101.0, 101.5, 100.5, 101.0, 100.0)
+        )
+
+    without_view = create_strategy("market_profile_80", {})
+    with_view = create_strategy("market_profile_80", {})
+    store = FeatureStore.from_strategy(with_view)
+    with_view.set_view(MarketView(store))
+
+    signals_without = []
+    signals_with = []
+    for bar in prior + next_day:
+        signals_without.append(without_view.on_bar(bar, None))
+        store.update_bar(bar)
+        signals_with.append(with_view.on_bar(bar, None))
+
+    assert len(signals_without) == len(signals_with)
+    for left, right in zip(signals_without, signals_with):
+        if left is None:
+            assert right is None
+            continue
+        assert right is not None
+        assert left.action == right.action
+        assert left.stop_distance == pytest.approx(right.stop_distance)
+        assert left.take_profit_distance == pytest.approx(right.take_profit_distance)

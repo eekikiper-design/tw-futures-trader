@@ -42,6 +42,9 @@ class MarketView:
     def bollinger(self, symbol: str):
         return self._store.get("bollinger", symbol)
 
+    def prior_day_va(self, symbol: str):
+        return self._store.get("prior_day_va", symbol)
+
     def has(self, name: str) -> bool:
         return self._store.has(name)
 
@@ -122,6 +125,17 @@ class FeatureStore:
                 BollingerProvider(
                     int(params.get("period", 20)),
                     float(params.get("num_std", 2.0)),
+                )
+            )
+        if "prior_day_va" in config:
+            from .prior_day import PriorDayVAProvider
+
+            params = config.get("prior_day_va") or {}
+            store.add(
+                PriorDayVAProvider(
+                    float(params.get("value_area_pct", 0.70)),
+                    int(params.get("bins", 40)),
+                    int(params.get("min_prior_bars", 20)),
                 )
             )
         return store

@@ -94,6 +94,16 @@ class MarketProfile80Strategy(Strategy):
     def reset(self) -> None:
         self._states.clear()
 
+    def feature_config(self) -> Dict[str, Any]:
+        return {
+            "atr": {"period": self.atr_period},
+            "prior_day_va": {
+                "value_area_pct": self.value_area_pct,
+                "bins": 40,
+                "min_prior_bars": self.min_prior_bars,
+            },
+        }
+
     # ------------------------------------------------------------------
     def _state(self, symbol: str) -> Dict[str, Any]:
         state = self._states.get(symbol)
@@ -151,7 +161,11 @@ class MarketProfile80Strategy(Strategy):
             state["last_close"] = float(bar.close)
             return None
 
-        profile: Optional[VolumeProfile] = state.get("prev_profile")
+        profile: Any = state.get("prev_profile")
+        if self.view is not None:
+            shared_profile = self.view.prior_day_va(bar.symbol)
+            if shared_profile is not None:
+                profile = shared_profile
         if profile is None:
             state["last_close"] = float(bar.close)
             return None
