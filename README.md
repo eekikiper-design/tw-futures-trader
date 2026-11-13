@@ -46,7 +46,7 @@ Gemini 2.5 Pro 的完整藍圖是「終極北極星」，GLM-5.1 的評估則指
 - **即時串流品質監控**：tick/bar stale、缺 bar、重複、亂序、無效 OHLC；critical 時禁止新進場
 - **通知**：可選 Telegram（環境變數設定即可）
 - **Kill Switch**：專案根目錄出現 `KILL_SWITCH` 檔案即強制平倉停機
-- **測試**：129 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
+- **測試**：134 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
 
 ---
 
@@ -526,6 +526,7 @@ costs:
 - [Shioaji Simulation Smoke Test](docs/research/SHIOAJI_SMOKE_TEST.md)
 - [Fixed-margin sizing 回測比較](docs/research/SIZING_COMPARISON.md)
 - [日線 × 多標的 preliminary research](docs/research/DAILY_MULTI_SYMBOL.md)
+- [板塊熱力 / 龍頭輪動](docs/research/SECTOR_ROTATION.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -747,7 +748,7 @@ touch KILL_SWITCH
 
 ```bash
 source .venv/bin/activate
-pytest -q                      # 129 項測試
+pytest -q                      # 134 項測試
 python -m tw_futures backtest --days 20
 ```
 
@@ -808,6 +809,7 @@ python -m tw_futures backtest --days 20
 | v0.27.1 | 2026-11-13 | 新增 Shioaji simulation smoke test 腳本（預設 dry-run） |
 | v0.28.0 | 2026-11-13 | fixed_margin sizing 模式 + 7 策略 risk/fixed 回測比較 |
 | v0.29.0 | 2026-11-13 | 日線多標的 research harness（cross-sectional momentum / long-short / robustness） |
+| v0.30.0 | 2026-11-13 | 板塊熱力、龍頭名單、sector rotation selection policy |
 
 ---
 

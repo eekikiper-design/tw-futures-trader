@@ -1,0 +1,71 @@
+# 板塊 / 族群龍頭名單。
+# 注意：
+# - symbol 是股票代碼；股票期貨商品代碼需另外用 Shioaji 契約解析。
+# - 不是每個代碼都有流動性足夠的股票期貨；實際交易前要再篩選。
+# - 目前 data/bars 只覆蓋部分名單，sector heat 會標記 coverage。
+sectors:
+  semiconductor:
+    name: 半導體
+    leaders: ["2330", "2454", "2303"]
+    members:
+      - {symbol: "2330", name: "台積電"}
+      - {symbol: "2454", name: "聯發科"}
+      - {symbol: "2303", name: "聯電"}
+      - {symbol: "3711", name: "日月光投控"}
+      - {symbol: "6488", name: "環球晶"}
+  electronics:
+    name: 電子製造
+    leaders: ["2317", "2308", "2382"]
+    members:
+      - {symbol: "2317", name: "鴻海"}
+      - {symbol: "2308", name: "台達電"}
+      - {symbol: "2382", name: "廣達"}
+      - {symbol: "2357", name: "華碩"}
+      - {symbol: "3231", name: "緯創"}
+  finance:
+    name: 金融
+    leaders: ["2881", "2882", "2891"]
+    members:
+      - {symbol: "2881", name: "富邦金"}
+      - {symbol: "2882", name: "國泰金"}
+      - {symbol: "2891", name: "中信金"}
+      - {symbol: "2886", name: "兆豐金"}
+      - {symbol: "2884", name: "玉山金"}
+  shipping:
+    name: 航運
+    leaders: ["2603", "2609", "2615"]
+    members:
+      - {symbol: "2603", name: "長榮"}
+      - {symbol: "2609", name: "陽明"}
+      - {symbol: "2615", name: "萬海"}
+      - {symbol: "2610", name: "華航"}
+      - {symbol: "2618", name: "長榮航"}
+  telecom:
+    name: 電信
+    leaders: ["2412", "3045", "4904"]
+    members:
+      - {symbol: "2412", name: "中華電"}
+      - {symbol: "3045", name: "台灣大"}
+      - {symbol: "4904", name: "遠傳"}
+  plastics:
+    name: 塑化
+    leaders: ["1301", "1303", "1326"]
+    members:
+      - {symbol: "1301", name: "台塑"}
+      - {symbol: "1303", name: "南亞"}
+      - {symbol: "1326", name: "台化"}
+      - {symbol: "6505", name: "台塑化"}
+  steel_cement:
+    name: 鋼鐵/水泥
+    leaders: ["2002", "1101", "1102"]
+    members:
+      - {symbol: "2002", name: "中鋼"}
+      - {symbol: "1101", name: "台泥"}
+      - {symbol: "1102", name: "亞泥"}
+  auto:
+    name: 汽車
+    leaders: ["2207", "2201", "2204"]
+    members:
+      - {symbol: "2207", name: "和泰車"}
+      - {symbol: "2201", name: "裕隆"}
+      - {symbol: "2204", name: "中華"}
