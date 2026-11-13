@@ -127,3 +127,45 @@ def test_mean_reversion_view_matches_internal_indicators():
             assert right.take_profit_distance is None
         else:
             assert right.take_profit_distance == pytest.approx(left.take_profit_distance)
+
+
+def test_feature_freshness_warmup_ok_and_stale():
+    bars = make_bars(30)
+    store = FeatureStore([ATRProvider(14)])
+    now = datetime(2026, 1, 5, 9, 0, tzinfo=TAIPEI)
+    store.update_bar(bars[0], now=now)
+    state = store.freshness("2330", now=now, max_age_sec=30)
+    assert state["status"] == "warming_up"
+    assert state["critical"] is False
+
+    for bar in bars[1:]:
+        store.update_bar(bar, now=now)
+    state = store.freshness("2330", now=now, max_age_sec=30)
+    assert state["status"] == "ok"
+
+    stale = store.freshness("2330", now=now + timedelta(seconds=60), max_age_sec=30)
+    assert stale["status"] == "stale"
+    assert stale["critical"] is True
+
+
+class BrokenProvider:
+    name = "broken"
+
+    def update(self, bar):
+        raise RuntimeError("boom")
+
+    def get(self, symbol):
+        return None
+
+    def reset(self):
+        return None
+
+
+def test_feature_freshness_reports_provider_error():
+    bars = make_bars(1)
+    store = FeatureStore([BrokenProvider()])
+    store.update_bar(bars[0])
+    state = store.freshness("2330")
+    assert state["status"] == "error"
+    assert state["critical"] is True
+    assert "boom" in state["features"]["broken"]["error"]

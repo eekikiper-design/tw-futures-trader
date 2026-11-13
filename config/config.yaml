@@ -62,6 +62,8 @@ data:
   stream_halt_after_sec: 30
   stream_max_gaps: 3
   stream_max_duplicates: 1
+  feature_stale_sec: 30
+  feature_stale_bars: 3
 
   synthetic:
     seed: 42

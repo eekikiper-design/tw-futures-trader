@@ -146,6 +146,8 @@ class DataConfig:
     stream_halt_after_sec: float = 30.0
     stream_max_gaps: int = 3
     stream_max_duplicates: int = 1
+    feature_stale_sec: float = 30.0
+    feature_stale_bars: int = 3
     synthetic: SyntheticConfig = field(default_factory=SyntheticConfig)
     shioaji: ShioajiDataConfig = field(default_factory=ShioajiDataConfig)
 
@@ -395,6 +397,8 @@ class Config:
             stream_halt_after_sec=_to_float(data_raw.get("stream_halt_after_sec"), 30.0, "data.stream_halt_after_sec"),
             stream_max_gaps=_to_int(data_raw.get("stream_max_gaps"), 3, "data.stream_max_gaps"),
             stream_max_duplicates=_to_int(data_raw.get("stream_max_duplicates"), 1, "data.stream_max_duplicates"),
+            feature_stale_sec=_to_float(data_raw.get("feature_stale_sec"), 30.0, "data.feature_stale_sec"),
+            feature_stale_bars=_to_int(data_raw.get("feature_stale_bars"), 3, "data.feature_stale_bars"),
             synthetic=synthetic,
             shioaji=ShioajiDataConfig(
                 chunk_days=_to_int(sj_data_raw.get("chunk_days"), 29, "chunk_days"),

@@ -76,6 +76,7 @@ class LiveEngine:
             max_duplicates=config.data.stream_max_duplicates,
         )
         self._quality_notified = False
+        self._feature_notified = False
 
         self.specs: Dict[str, ContractSpec] = {}
         self.aggregator = BarAggregator(
@@ -161,6 +162,7 @@ class LiveEngine:
             self._record_error("即時資料品質 critical，暫停新進場")
         elif not self.stream_quality.critical:
             self._quality_notified = False
+        self._feature_notified = False
         self.broker.mark({symbol: tick.price})
 
         # 1) 完成 K 棒（即使已過收盤，也要把最後一根收完）
@@ -213,8 +215,20 @@ class LiveEngine:
         if self.risk.halted:
             return
 
+        feature_health = self.features.freshness_all(
+            now=datetime.now(tz=TAIPEI),
+            max_age_sec=self.config.data.feature_stale_sec,
+            max_age_bars=self.config.data.feature_stale_bars,
+        )
+        features_critical = bool(feature_health.get("critical"))
+        if features_critical and not self._feature_notified:
+            self._feature_notified = True
+            self._record_error("特徵資料 stale/error，阻塞新進場（仍允許出場）")
+        elif not features_critical:
+            self._feature_notified = False
+
         position = self.broker.positions.get(bar.symbol)
-        if self.stream_quality.critical:
+        if self.stream_quality.critical or features_critical:
             # 資料不可信：禁止新進場，但仍允許策略「出場」訊號
             if not self._quality_notified:
                 self._quality_notified = True
@@ -493,6 +507,11 @@ class LiveEngine:
                 "ts": tick.ts.isoformat(),
             }
 
+        feature_health = self.features.freshness_all(
+            now=now,
+            max_age_sec=self.config.data.feature_stale_sec,
+            max_age_bars=self.config.data.feature_stale_bars,
+        )
         payload = {
             "ts": now.isoformat(),
             "started_at": self._started_at.isoformat(),
@@ -514,6 +533,7 @@ class LiveEngine:
             else None,
             "error_count": self._error_count,
             "quality": self.stream_quality.snapshot(),
+            "features": feature_health,
             "config": self.config.summary(),
             "config_detail": self.config.to_summary_dict(),
         }

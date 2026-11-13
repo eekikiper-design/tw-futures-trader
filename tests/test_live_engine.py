@@ -129,6 +129,7 @@ def test_live_engine_writes_status_heartbeat(tmp_path):
     assert payload["last_event"]
     assert "quality" in payload
     assert "symbols" in payload["quality"]
+    assert "features" in payload
 
 
 def test_live_engine_records_error_into_status(tmp_path):

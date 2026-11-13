@@ -1,6 +1,6 @@
 # FeatureStore / MarketView（Phase 1）
 
-> 日期：2026-11-13 ｜ 狀態：第一版（ATR + Bollinger）
+> 日期：2026-11-13 ｜ 狀態：第一版（ATR + Bollinger + FeatureFreshness）
 
 ## 目的
 
@@ -43,9 +43,10 @@ class MarketView:
 | LiveEngine 整合 | ✅ |
 | `ma_cross` 改用 shared ATR | ✅（internal ATR 保留 fallback） |
 | `mean_reversion` 改用 shared ATR + Bollinger | ✅（internal 保留 fallback） |
+| FeatureFreshness | ✅ `status.json` + dashboard |
 | 其他策略 | ⏳ 尚未遷移 |
 | 其他特徵（RSI/VP/VWAP/regime） | ⏳ 尚未實作 |
-| Feature freshness / dashboard | ⏳ 下一步 |
+| Feature freshness / dashboard | ✅ |
 
 ## 設計重點
 
@@ -62,9 +63,32 @@ class MarketView:
 - 2330-only 5 分 K 回測：-18.3%、136 筆，與遷移前一致
 - 全測試：97 passed
 
+## FeatureFreshness
+
+`FeatureStore` 現在會記錄每個 provider / symbol：
+
+- `last_bar_ts` / `last_update`
+- `updates`
+- `ready`（特徵是否已暖機完成）
+- `error`（單一 provider 失敗不拖垮其他 provider）
+
+狀態：
+
+| 狀態 | 意義 |
+|---|---|
+| `missing` | 從未更新 |
+| `warming_up` | 已更新但值尚未 ready |
+| `ok` | ready 且新鮮 |
+| `stale` | 超過 `feature_stale_sec` / `feature_stale_bars` |
+| `error` | provider 更新失敗 |
+
+整合：
+- `LiveEngine` 在每根 bar 更新 features，並在 `status.json` 寫入 `features`
+- `critical`（stale/error）時**只阻擋新進場**，仍允許策略 exit 與停損/停利
+- dashboard 狀態列顯示「特徵」狀態與 per-symbol 細節
+
 ## 下一步
 
 1. 把 `pbd` 的 Volume Profile、`mp80` 的 prior VA 遷移到 FeatureStore。
-2. 加 `FeatureFreshness`：每個 feature 的 last_update / stale。
-3. Dashboard 顯示 feature 狀態。
-4. 才把 `MarketView` 變成策略唯一的資料入口。
+2. 把 `mean_reversion` 的 Bollinger 以外的指標逐步遷移。
+3. 把 `MarketView` 變成策略唯一的資料入口。

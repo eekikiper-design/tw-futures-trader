@@ -6,8 +6,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Dict, Iterable, Optional, Protocol
 
+from ..constants import TAIPEI
 from ..models import Bar
 
 
@@ -47,6 +49,8 @@ class MarketView:
 class FeatureStore:
     def __init__(self, providers: Optional[Iterable[FeatureProvider]] = None):
         self._providers: Dict[str, FeatureProvider] = {}
+        self._meta: Dict[str, Dict[str, Dict[str, Any]]] = {}
+        self._bar_counts: Dict[str, int] = {}
         for provider in providers or ():
             self.add(provider)
 
@@ -56,9 +60,35 @@ class FeatureStore:
     def has(self, name: str) -> bool:
         return name in self._providers
 
-    def update_bar(self, bar: Bar) -> None:
-        for provider in self._providers.values():
-            provider.update(bar)
+    def update_bar(self, bar: Bar, now: Optional[datetime] = None) -> None:
+        now = now or datetime.now(tz=TAIPEI)
+        self._bar_counts[bar.symbol] = self._bar_counts.get(bar.symbol, 0) + 1
+        for name, provider in self._providers.items():
+            symbol_meta = self._meta.setdefault(name, {}).setdefault(bar.symbol, {})
+            try:
+                provider.update(bar)
+                value = provider.get(bar.symbol)
+                symbol_meta.update(
+                    {
+                        "updates": symbol_meta.get("updates", 0) + 1,
+                        "ready": value is not None,
+                        "last_bar_ts": bar.ts.isoformat(),
+                        "last_update": now.isoformat(),
+                        "last_bar_index": self._bar_counts[bar.symbol],
+                        "error": None,
+                    }
+                )
+            except Exception as exc:  # 單一 feature 失敗不應拖垮其他 feature
+                symbol_meta.update(
+                    {
+                        "updates": symbol_meta.get("updates", 0) + 1,
+                        "ready": False,
+                        "last_bar_ts": bar.ts.isoformat(),
+                        "last_update": now.isoformat(),
+                        "last_bar_index": self._bar_counts[bar.symbol],
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
 
     def get(self, name: str, symbol: str) -> Any:
         provider = self._providers.get(name)
@@ -69,6 +99,8 @@ class FeatureStore:
     def reset(self) -> None:
         for provider in self._providers.values():
             provider.reset()
+        self._meta.clear()
+        self._bar_counts.clear()
 
     @classmethod
     def from_strategy(cls, strategy: Any) -> "FeatureStore":
@@ -93,6 +125,88 @@ class FeatureStore:
                 )
             )
         return store
+
+    def freshness(
+        self,
+        symbol: str,
+        now: Optional[datetime] = None,
+        max_age_sec: float = 30.0,
+        max_age_bars: int = 3,
+    ) -> Dict[str, Any]:
+        now = now or datetime.now(tz=TAIPEI)
+        current_bar = self._bar_counts.get(symbol, 0)
+        features: Dict[str, Dict[str, Any]] = {}
+        critical = False
+        for name in self._providers:
+            meta = self._meta.get(name, {}).get(symbol)
+            if meta is None:
+                features[name] = {"status": "missing", "ready": False}
+                continue
+            status = "ok"
+            if meta.get("error"):
+                status = "error"
+                critical = True
+            elif not meta.get("updates"):
+                status = "missing"
+            elif not meta.get("ready"):
+                status = "warming_up"
+            else:
+                age_sec = max(
+                    0.0,
+                    (now - datetime.fromisoformat(meta["last_update"])).total_seconds(),
+                )
+                age_bars = max(0, current_bar - int(meta.get("last_bar_index", current_bar)))
+                if age_sec > max_age_sec or age_bars > max_age_bars:
+                    status = "stale"
+                    critical = True
+            features[name] = {
+                "status": status,
+                "ready": bool(meta.get("ready")),
+                "updates": int(meta.get("updates", 0)),
+                "last_bar_ts": meta.get("last_bar_ts"),
+                "last_update": meta.get("last_update"),
+                "error": meta.get("error"),
+            }
+
+        if any(item["status"] == "error" for item in features.values()):
+            overall = "error"
+        elif any(item["status"] == "stale" for item in features.values()):
+            overall = "stale"
+        elif any(item["status"] == "warming_up" for item in features.values()):
+            overall = "warming_up"
+        elif any(item["status"] == "missing" for item in features.values()):
+            overall = "missing"
+        else:
+            overall = "ok"
+        return {"symbol": symbol, "status": overall, "critical": critical, "features": features}
+
+    def freshness_all(
+        self,
+        symbols: Optional[Iterable[str]] = None,
+        now: Optional[datetime] = None,
+        max_age_sec: float = 30.0,
+        max_age_bars: int = 3,
+    ) -> Dict[str, Any]:
+        names = list(symbols) if symbols is not None else list(self._bar_counts)
+        items = [
+            self.freshness(symbol, now=now, max_age_sec=max_age_sec, max_age_bars=max_age_bars)
+            for symbol in names
+        ]
+        statuses = {item["status"] for item in items}
+        critical = any(item["critical"] for item in items)
+        if not items:
+            overall = "waiting"
+        elif any(status == "error" for status in statuses):
+            overall = "error"
+        elif any(status == "stale" for status in statuses):
+            overall = "stale"
+        elif any(status == "warming_up" for status in statuses):
+            overall = "warming_up"
+        elif any(status == "missing" for status in statuses):
+            overall = "missing"
+        else:
+            overall = "ok"
+        return {"status": overall, "critical": critical, "symbols": items}
 
     def describe(self) -> Dict[str, str]:
         return {name: type(provider).__name__ for name, provider in self._providers.items()}

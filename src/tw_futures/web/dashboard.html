@@ -221,11 +221,22 @@ function renderStatus() {
   const hasError = Number(s.error_count || 0) > 0;
   const quality = s.quality || {};
   const qualityCritical = Boolean(quality.critical);
+  const features = s.features || {};
+  const featureCritical = Boolean(features.critical);
+  const featureStatus = features.status || "—";
+  const featureDetail = (features.symbols || [])
+    .map((item) => {
+      const names = Object.entries(item.features || {})
+        .map(([name, value]) => `${name}:${value.status}`)
+        .join(", ");
+      return `${item.symbol}:${item.status}${names ? " (" + names + ")" : ""}`;
+    })
+    .join("｜");
   const qualityStatus = quality.status || "—";
   const qualitySymbols = (quality.symbols || [])
     .map((item) => `${item.symbol}:${item.status}${item.tick_age_sec == null ? "" : " " + Math.round(item.tick_age_sec) + "s"}`)
     .join("｜");
-  const cls = hasError || qualityCritical
+  const cls = hasError || qualityCritical || featureCritical
     ? "banner error"
     : (stale || !s.running ? "banner stopped" : "banner");
   const positions = s.positions || {};
@@ -244,6 +255,8 @@ function renderStatus() {
     <span><span class="k">心跳</span> <span class="v">${age}s 前</span></span>
     <span><span class="k">資料品質</span> <span class="v ${qualityCritical ? "no" : "ok"}">${esc(qualityStatus)}</span>
       <span class="sub">${esc(qualitySymbols)}</span></span>
+    <span><span class="k">特徵</span> <span class="v ${featureCritical ? "no" : "ok"}">${esc(featureStatus)}</span>
+      <span class="sub">${esc(featureDetail)}</span></span>
     <span><span class="k">最新訊息</span> <span class="v">${esc(s.last_event || "—")}</span></span>
     ${hasError ? `<span><span class="k">錯誤</span> <span class="v no">${s.error_count}｜${esc(s.last_error || "")}</span></span>` : ""}
     <span class="chips">${chips || '<span class="chip">空手</span>'}</span>`;
