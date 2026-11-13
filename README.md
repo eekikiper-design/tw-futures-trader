@@ -525,6 +525,7 @@ costs:
 - [AccountSnapshot 風控 Gate / 定期對帳](docs/architecture/ACCOUNT_RISK_GATE.md)
 - [Shioaji Simulation Smoke Test](docs/research/SHIOAJI_SMOKE_TEST.md)
 - [Fixed-margin sizing 回測比較](docs/research/SIZING_COMPARISON.md)
+- [日線 × 多標的 preliminary research](docs/research/DAILY_MULTI_SYMBOL.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -806,6 +807,7 @@ python -m tw_futures backtest --days 20
 | v0.27.0 | 2026-11-13 | AccountSnapshot 風控 gate + 每 60 秒 positions/order health 對帳 |
 | v0.27.1 | 2026-11-13 | 新增 Shioaji simulation smoke test 腳本（預設 dry-run） |
 | v0.28.0 | 2026-11-13 | fixed_margin sizing 模式 + 7 策略 risk/fixed 回測比較 |
+| v0.29.0 | 2026-11-13 | 日線多標的 research harness（cross-sectional momentum / long-short / robustness） |
 
 ---
 
