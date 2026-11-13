@@ -522,6 +522,9 @@ costs:
 
 - `.dsh/skills/tw-futures-quant-research`：回測/WF/OOS/交易歸因/避免過擬合
 - `.dsh/skills/tw-futures-data-platform`：資料流/品質監控/dashboard/報表
+- `.dsh/skills/database-schema-designer`：schema / migration / index
+- `.dsh/skills/c4-architecture`：C4 架構圖
+- `.dsh/skills/mermaid-diagrams`：flow / sequence / ERD / C4
 
 兩者邏輯相反，日報酬相關性通常較低，適合做組合驗證。
 
@@ -773,6 +776,7 @@ python -m tw_futures backtest --days 20
 | v0.14.0 | 2026-11-13 | 架構 review：策略資料需求/資料源能力 registry、資料流分層與解耦設計、code review 文件 |
 | v0.14.1 | 2026-11-13 | Git baseline + GitHub Actions CI；修正 quality critical 時仍允許策略出場 |
 | v0.14.2 | 2026-11-13 | 新增 project-local skills（quant research / data platform）與 AI Agent skills 缺口分析 |
+| v0.14.3 | 2026-11-13 | 安裝 database-schema-designer / c4-architecture / mermaid-diagrams（MIT） |
 
 ---
 

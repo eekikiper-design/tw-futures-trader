@@ -82,6 +82,18 @@
 
 > 這兩個是「專案專屬、可執行、含正確命令」的 skill，比安裝大量通用 skill 更能提升維護性。
 
+### 本次已安裝的外部 skills（MIT）
+
+以下三個已從 [softaworks/agent-toolkit](https://github.com/softaworks/agent-toolkit)（commit `3027f20`）移植到 `.dsh/skills/`，保留 MIT LICENSE 與 ATTRIBUTION，並清掉 DSH 不支援的 frontmatter：
+
+| Skill | 用途 | 驗證 |
+|---|---|---|
+| `database-schema-designer` | schema / migration / index 設計 | catalog 已載入 |
+| `c4-architecture` | C4 Context/Container/Component 圖 | catalog 已載入 |
+| `mermaid-diagrams` | sequence/ERD/flow/C4 圖 | catalog 已載入 |
+
+> 注意：DSH scanner 以 workspace 根為準，因此另外同步一份到 `<workspace>/.dsh/skills/`；專案內 `.dsh/skills/` 是 source of truth。
+
 ---
 
 ## 5. 建議安裝的外部 skills（未自動安裝）
@@ -93,19 +105,14 @@
    - 來源：<https://github.com/trailofbits/skills>（CC-BY-SA-4.0）
    - 注意：ShareAlike；建議以連結引用，若複製需遵守授權。
 
-2. **softaworks `database-schema-designer`**
-   - 用途：SQLite schema / migration / index 設計
-   - 來源：<https://github.com/softaworks/agent-toolkit>（MIT）
-   - 對應缺口：journal schema 沒有 migration、dashboard 直接耦合 table。
+2. ~~softaworks `database-schema-designer`~~ ✅ 已安裝（見上）
 
 3. **anthropics `webapp-testing`**
    - 用途：Playwright 測 dashboard（目前只有 HTML 結構 smoke test，沒有 browser E2E）
    - 來源：<https://github.com/anthropics/skills>（Apache 2.0，逐個確認）
    - 注意：需安裝 Playwright/browser；CI 成本較高。
 
-4. **softaworks `c4-architecture` / `mermaid-diagrams`**
-   - 用途：把 `DATA_PLATFORM_ARCHITECTURE.md` 畫成 C4/Mermaid
-   - 來源：<https://github.com/softaworks/agent-toolkit>（MIT）
+4. ~~softaworks `c4-architecture` / `mermaid-diagrams`~~ ✅ 已安裝（見上）
 
 ### 中優先
 
