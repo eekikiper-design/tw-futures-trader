@@ -517,6 +517,7 @@ costs:
 
 - [C4 架構圖索引](docs/architecture/C4_ARCHITECTURE.md)
 - [FeatureStore / MarketView](docs/architecture/FEATURE_STORE.md)
+- [ExecutionKernel](docs/architecture/EXECUTION_KERNEL.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -790,6 +791,7 @@ python -m tw_futures backtest --days 20
 | v0.20.0 | 2026-11-13 | OpeningRangeProvider；ORB / range_reversal 改用 shared opening range |
 | v0.21.0 | 2026-11-13 | RSI / KD / MACD providers（特徵層；尚未接策略） |
 | v0.22.0 | 2026-11-13 | RSI/KD/MACD baseline 策略（reversion/momentum）；全期回測皆為負 |
+| v0.23.0 | 2026-11-13 | ExecutionKernel：backtest/live 共用 entry/close/risk/broker/journal |
 
 ---
 

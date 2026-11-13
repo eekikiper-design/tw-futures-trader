@@ -26,6 +26,7 @@ from ..models import Bar, Position, Side, Signal, TradeRecord
 from ..risk.manager import RiskManager
 from ..storage import TradeJournal
 from ..features import FeatureStore, MarketView
+from .kernel import ExecutionKernel
 from ..strategy.base import Strategy
 
 log = get_logger("engine.backtest")
@@ -68,6 +69,7 @@ class BacktestEngine:
         }
         self._prev_close: Dict[str, float] = {}
         self._trades: List[TradeRecord] = []
+        self.kernel = ExecutionKernel(config, risk, broker, journal)
 
     # ------------------------------------------------------------------
     def run(
@@ -257,69 +259,23 @@ class BacktestEngine:
                 )
 
     def _execute(self, signal: Signal, spec: ContractSpec, bar: Bar, ts: datetime) -> None:
-        symbol = spec.underlying
-        pos = self.broker.positions.get(symbol)
-
+        pos = self.broker.positions.get(spec.underlying)
         if signal.action == "exit":
             if pos is not None and pos.qty != 0:
                 self._close(spec, pos, bar.open, ts, "strategy_exit")
             return
-
-        if pos is not None and pos.qty != 0:
-            return  # 已有部位，不重複進場（v1 不金字塔加碼）
-
-        side = Side.BUY if signal.action == "buy" else Side.SELL
-        price = bar.open
-        stop_distance = signal.stop_distance
-        if stop_distance is None or stop_distance <= 0:
-            stop_distance = price * self.config.risk.default_stop_pct
-
-        decision = self.risk.screen_entry(
-            spec=spec,
-            price=price,
-            stop_distance=stop_distance,
+        self.kernel.execute_signal(
+            signal,
+            spec,
+            ts,
+            price=bar.open,
+            position=pos,
             equity=self.broker.equity,
             margin_used=self.broker.margin_used,
-            ts=ts,
-            reference_price=self._prev_close.get(symbol),
+            reference_price=self._prev_close.get(spec.underlying),
             in_roll_window=spec.in_roll_window(ts.date(), self.config.risk.rollover_days),
+            notify=False,
         )
-        if self.journal is not None:
-            self.journal.log_decision(
-                ts, symbol, signal.action, decision.approved, decision.reason
-            )
-        if not decision.approved:
-            log.debug("%s 訊號被風控否決：%s", symbol, decision.reason)
-            return
-
-        fill = self.broker.place_market_order(
-            spec, side, decision.qty, price, ts, reason=signal.reason
-        )
-        if self.journal is not None:
-            self.journal.log_fill(fill)
-
-        position = self.broker.positions.get(symbol)
-        if position is not None and position.qty != 0:
-            stop, tp = self.risk.stop_levels(
-                spec=spec,
-                entry_price=fill.price,
-                side_is_buy=side is Side.BUY,
-                stop_distance=stop_distance,
-                take_profit_distance=signal.take_profit_distance,
-                stop_price=signal.stop_price,
-                take_profit_price=signal.take_profit_price,
-            )
-            position.stop_price = stop
-            position.take_profit_price = tp
-            log.info(
-                "%s %s %d 口 @ %.2f（停損 %.2f / 停利 %s）",
-                symbol,
-                side.value,
-                decision.qty,
-                fill.price,
-                stop,
-                f"{tp:.2f}" if tp else "無",
-            )
 
     def _close(
         self,
@@ -329,46 +285,9 @@ class BacktestEngine:
         ts: datetime,
         reason: str,
     ) -> Optional[TradeRecord]:
-        if pos.qty == 0 or ref_price is None or ref_price <= 0:
-            return None
-
-        qty = abs(pos.qty)
-        side = Side.SELL if pos.qty > 0 else Side.BUY
-        entry_side = Side.BUY if pos.qty > 0 else Side.SELL
-        entry_price = pos.avg_price
-        entry_ts = pos.opened_ts or ts
-        entry_fees = pos.entry_fees + pos.entry_tax
-
-        fill = self.broker.place_market_order(spec, side, qty, ref_price, ts, reason=reason)
-        if self.journal is not None:
-            self.journal.log_fill(fill)
-
-        direction = 1 if entry_side is Side.BUY else -1
-        gross = (fill.price - entry_price) * direction * qty * spec.multiplier
-
-        trade = TradeRecord(
-            symbol=spec.underlying,
-            side=entry_side,
-            qty=qty,
-            entry_ts=entry_ts,
-            entry_price=entry_price,
-            exit_ts=ts,
-            exit_price=fill.price,
-            multiplier=spec.multiplier,
-            fees=entry_fees + fill.fee + fill.tax,
-            exit_reason=reason,
-        )
-        self._trades.append(trade)
-        if self.journal is not None:
-            self.journal.log_trade(trade)
-        log.info(
-            "%s 平倉 %d 口 @ %.2f（%s，淨損益 %.0f）",
-            spec.underlying,
-            qty,
-            fill.price,
-            reason,
-            trade.net_pnl,
-        )
+        trade = self.kernel.close_position(spec, pos, ref_price, ts, reason, notify=False)
+        if trade is not None:
+            self._trades.append(trade)
         return trade
 
     def _flatten(self, bars: Dict[str, Bar], ts: datetime, reason: str) -> None:

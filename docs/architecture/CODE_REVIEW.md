@@ -32,12 +32,13 @@
 - 已處理（2026-11-13）：`git init` + 首個 commit `96e0ed4`；新增 `.github/workflows/ci.yml`。
 - 後續：remote / branch protection 尚未設定；CI 尚未在遠端跑過。
 
-### [MAJOR] Backtest / Live 雙軌 execution
+### [已處理] Backtest / Live 雙軌 execution
 
 - 位置：`engine/backtest.py:47-422`、`engine/live.py:37-550`
-- 現象：entry/exit/stop/target/session 邏輯各自实作；backtest 的 `_execute/_close` 與 live 的 `_handle_signal/_close_position` 高度重複。
-- 風險：同一策略在回測與 paper 行為不同；修一邊漏另一邊。
-- 建議：抽 `ExecutionKernel`，backtest/live 只做事件來源與 broker adapter。
+- 現象：entry/exit/stop/target 邏輯各自实作；backtest 的 `_execute/_close` 與 live 的 `_handle_signal/_close_position` 高度重複。
+- 已處理（2026-11-13）：新增 `engine/kernel.py` `ExecutionKernel`；backtest/live 的 entry、risk、order、stop/tp、trade record、journal 共用，價格來源/錯誤處理/cooldown/status 保留在引擎 wrapper。
+- 驗證：115 tests；2330 ma_cross 回測 -18.30% / 136 筆，與重構前一致。
+- 待處理：tick exit、session flatten、rollover、price provider 尚未全部收進 kernel。
 
 ### [部分處理] 策略直接計算指標，沒有 FeatureStore
 

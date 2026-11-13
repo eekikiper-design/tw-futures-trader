@@ -165,7 +165,7 @@ Dashboard ──► SQLite（直接查表）
 | 0 | 建 spec/capability registry（本次已做 `data/requirements.py`） | 所有策略有 spec；source 能力可查 |
 | 1 | 抽出 `MarketEvent` / `FeatureProvider` / `MarketView` 介面 | 不改行為，測試通過 |
 | 2 | 建 `FeatureStore`，把 ATR/RSI/VP/VWAP 從策略移出 | 同一特徵只有一份实作 |
-| 3 | 抽出 `ExecutionKernel`，backtest/live 共用 entry/exit | 同一策略兩邊結果一致 |
+| 3 | ~~抽出 `ExecutionKernel`，backtest/live 共用 entry/exit~~ ✅（2026-11-13） | 同一策略兩邊結果一致；見 [`EXECUTION_KERNEL.md`](EXECUTION_KERNEL.md) |
 | 4 | 抽出 `MonitorSnapshotBuilder`，dashboard 只讀 snapshot | dashboard 不再直接 SQL |
 | 5 | Feed registry + capability validation + reconnect/backfill | 缺能力 fail fast；stale 可補 |
 | 6 | 加 lint/type check/CI/git baseline | `ruff`/`mypy`/pytest 自動跑 |

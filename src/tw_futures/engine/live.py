@@ -25,6 +25,7 @@ from ..constants import TAIPEI
 from ..contracts import ContractSpec
 from ..data.aggregator import BarAggregator
 from ..features import FeatureStore, MarketView
+from .kernel import ExecutionKernel
 from ..logger import get_logger
 from ..models import Bar, Position, Side, Signal, TradeRecord
 from ..notify import Notifier
@@ -93,6 +94,18 @@ class LiveEngine:
         self._exit_blocked_until: Dict[str, float] = {}
         self._current_tick = None
         self._last_equity_ts = None
+        self.kernel = ExecutionKernel(
+            config,
+            risk,
+            broker,
+            journal,
+            notifier=self.notifier,
+            on_error=self._record_error,
+            on_event=lambda message: self._write_status(message),
+            on_close_error=lambda symbol: self._exit_blocked_until.__setitem__(
+                symbol, time.monotonic() + 10.0
+            ),
+        )
 
     # ------------------------------------------------------------------
     def run(self, duration_sec: Optional[int] = None) -> None:
@@ -276,120 +289,34 @@ class LiveEngine:
                     self._close_position(spec, pos, ref, bar.ts, "strategy_exit")
             return
 
-        if pos is not None and pos.qty != 0:
-            return
-
         side = Side.BUY if signal.action == "buy" else Side.SELL
         ref = self._ref_price(symbol, side)
         if ref is None or ref <= 0:
             log.warning("%s 沒有有效報價，略過訊號", symbol)
             return
-
-        stop_distance = signal.stop_distance
-        if stop_distance is None or stop_distance <= 0:
-            stop_distance = ref * self.config.risk.default_stop_pct
-
-        decision = self.risk.screen_entry(
-            spec=spec,
+        self.kernel.execute_signal(
+            signal,
+            spec,
+            bar.ts,
             price=ref,
-            stop_distance=stop_distance,
+            position=pos,
             equity=self._equity(),
             margin_used=self.broker.margin_used,
-            ts=bar.ts,
             reference_price=self.broker.last_price(symbol),
             in_roll_window=spec.in_roll_window(bar.ts.date(), self.config.risk.rollover_days),
+            notify=True,
         )
-        if self.journal is not None:
-            self.journal.log_decision(
-                bar.ts, symbol, signal.action, decision.approved, decision.reason
-            )
-        if not decision.approved:
-            log.info("%s 訊號被風控否決：%s", symbol, decision.reason)
-            return
-
-        try:
-            fill = self.broker.place_market_order(
-                spec, side, decision.qty, ref, bar.ts, reason=signal.reason
-            )
-        except Exception as exc:
-            self._record_error(f"{symbol} 下單失敗：{exc}")
-            return
-
-        if self.journal is not None:
-            self.journal.log_fill(fill)
-        position = self.broker.positions.get(symbol)
-        if position is not None and position.qty != 0:
-            stop, tp = self.risk.stop_levels(
-                spec=spec,
-                entry_price=fill.price,
-                side_is_buy=side is Side.BUY,
-                stop_distance=stop_distance,
-                take_profit_distance=signal.take_profit_distance,
-                stop_price=signal.stop_price,
-                take_profit_price=signal.take_profit_price,
-            )
-            position.stop_price = stop
-            position.take_profit_price = tp
-            self.notifier.trade(
-                f"{symbol} {side.value} {fill.qty} 口 @ {fill.price:.2f}"
-                f"（停損 {stop:.2f}）"
-            )
-            self._write_status(
-                f"{symbol} {side.value} {fill.qty} 口 @ {fill.price:.2f}"
-            )
 
     # ------------------------------------------------------------------
     def _close_position(
         self, spec: ContractSpec, pos: Position, ref_price: float, ts: datetime, reason: str
     ) -> Optional[TradeRecord]:
-        if pos.qty == 0 or ref_price is None or ref_price <= 0:
-            return None
         now = time.monotonic()
         if self._exit_blocked_until.get(spec.underlying, 0) > now:
             return None
-
-        qty = abs(pos.qty)
-        entry_side = Side.BUY if pos.qty > 0 else Side.SELL
-        exit_side = Side.SELL if pos.qty > 0 else Side.BUY
-        entry_price = pos.avg_price
-        entry_ts = pos.opened_ts or ts
-        entry_fees = pos.entry_fees + pos.entry_tax
-
-        try:
-            fill = self.broker.place_market_order(
-                spec, exit_side, qty, ref_price, ts, reason=reason
-            )
-        except Exception as exc:
-            self._exit_blocked_until[spec.underlying] = now + 10.0
-            self._record_error(f"{spec.underlying} 平倉失敗（{reason}）：{exc}")
-            return None
-
-        if self.journal is not None:
-            self.journal.log_fill(fill)
-        direction = 1 if entry_side is Side.BUY else -1
-        trade = TradeRecord(
-            symbol=spec.underlying,
-            side=entry_side,
-            qty=qty,
-            entry_ts=entry_ts,
-            entry_price=entry_price,
-            exit_ts=ts,
-            exit_price=fill.price,
-            multiplier=spec.multiplier,
-            fees=entry_fees + fill.fee + fill.tax,
-            exit_reason=reason,
-        )
-        self.trades.append(trade)
-        if self.journal is not None:
-            self.journal.log_trade(trade)
-        self.notifier.trade(
-            f"{spec.underlying} 平倉 {qty} 口 @ {fill.price:.2f}"
-            f"（{reason}，淨損益 {trade.net_pnl:,.0f}）"
-        )
-        self._write_status(
-            f"{spec.underlying} 平倉 {qty} 口 @ {fill.price:.2f}"
-            f"（{reason}，淨損益 {trade.net_pnl:,.0f}）"
-        )
+        trade = self.kernel.close_position(spec, pos, ref_price, ts, reason, notify=True)
+        if trade is not None:
+            self.trades.append(trade)
         return trade
 
     def _flatten_all(self, ts: datetime, reason: str) -> None:
