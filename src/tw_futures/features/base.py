@@ -37,6 +37,9 @@ class MarketView:
         value = self._store.get("atr", symbol)
         return float(value) if value is not None else None
 
+    def bollinger(self, symbol: str):
+        return self._store.get("bollinger", symbol)
+
     def has(self, name: str) -> bool:
         return self._store.has(name)
 
@@ -79,6 +82,16 @@ class FeatureStore:
 
             params = config.get("atr") or {}
             store.add(ATRProvider(int(params.get("period", 14))))
+        if "bollinger" in config:
+            from .bollinger import BollingerProvider
+
+            params = config.get("bollinger") or {}
+            store.add(
+                BollingerProvider(
+                    int(params.get("period", 20)),
+                    float(params.get("num_std", 2.0)),
+                )
+            )
         return store
 
     def describe(self) -> Dict[str, str]:

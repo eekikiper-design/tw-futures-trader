@@ -65,6 +65,12 @@ class MeanReversionStrategy(Strategy):
     def reset(self) -> None:
         self._states.clear()
 
+    def feature_config(self) -> Dict[str, Any]:
+        return {
+            "atr": {"period": self.atr_period},
+            "bollinger": {"period": self.period, "num_std": self.num_std},
+        }
+
     def _state(self, symbol: str) -> Dict[str, Any]:
         state = self._states.get(symbol)
         if state is None:
@@ -81,9 +87,28 @@ class MeanReversionStrategy(Strategy):
         state = self._state(bar.symbol)
         state["bars"] += 1
 
-        sma = state["sma"].update(bar.close)
-        std = state["std"].update(bar.close)
-        atr = state["atr"].update(bar.high, bar.low, bar.close)
+        internal_sma = state["sma"].update(bar.close)
+        internal_std = state["std"].update(bar.close)
+        internal_atr = state["atr"].update(bar.high, bar.low, bar.close)
+
+        sma = internal_sma
+        std = internal_std
+        upper = None
+        lower = None
+        if self.view is not None:
+            bands = self.view.bollinger(bar.symbol)
+            if bands is not None:
+                sma = bands.mid
+                std = bands.std
+                upper = bands.upper
+                lower = bands.lower
+        if upper is None and sma is not None and std is not None:
+            upper = sma + self.num_std * std
+            lower = sma - self.num_std * std
+
+        atr = self.view.atr(bar.symbol) if self.view is not None else None
+        if atr is None:
+            atr = internal_atr
 
         if (
             state["bars"] < self.min_bars
@@ -91,11 +116,10 @@ class MeanReversionStrategy(Strategy):
             or std is None
             or atr is None
             or std <= 0
+            or upper is None
+            or lower is None
         ):
             return None
-
-        upper = sma + self.num_std * std
-        lower = sma - self.num_std * std
         flat = position is None or position.qty == 0
         stop_distance = atr * self.atr_stop_mult
         tp_distance = (

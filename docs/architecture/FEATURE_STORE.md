@@ -1,6 +1,6 @@
 # FeatureStore / MarketView（Phase 1）
 
-> 日期：2026-11-13 ｜ 狀態：第一版（只接 ATR）
+> 日期：2026-11-13 ｜ 狀態：第一版（ATR + Bollinger）
 
 ## 目的
 
@@ -36,11 +36,13 @@ class MarketView:
 | 項目 | 狀態 |
 |---|---|
 | `ATRProvider` | ✅ |
+| `BollingerProvider` | ✅ |
 | `FeatureStore` | ✅ |
 | `MarketView` | ✅ |
 | BacktestEngine 整合 | ✅ |
 | LiveEngine 整合 | ✅ |
 | `ma_cross` 改用 shared ATR | ✅（internal ATR 保留 fallback） |
+| `mean_reversion` 改用 shared ATR + Bollinger | ✅（internal 保留 fallback） |
 | 其他策略 | ⏳ 尚未遷移 |
 | 其他特徵（RSI/VP/VWAP/regime） | ⏳ 尚未實作 |
 | Feature freshness / dashboard | ⏳ 下一步 |
@@ -58,11 +60,11 @@ class MarketView:
 - `FeatureStore` / `ATRProvider` / `MarketView` 單元測試
 - `ma_cross` 有/無 view 的訊號與 stop/tp 完全一致
 - 2330-only 5 分 K 回測：-18.3%、136 筆，與遷移前一致
-- 全測試：94 passed
+- 全測試：97 passed
 
 ## 下一步
 
-1. 把 `mean_reversion` 的 Bollinger、`pbd` 的 Volume Profile、`mp80` 的 prior VA 遷移到 FeatureStore。
+1. 把 `pbd` 的 Volume Profile、`mp80` 的 prior VA 遷移到 FeatureStore。
 2. 加 `FeatureFreshness`：每個 feature 的 last_update / stale。
 3. Dashboard 顯示 feature 狀態。
 4. 才把 `MarketView` 變成策略唯一的資料入口。
