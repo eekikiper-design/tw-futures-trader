@@ -127,7 +127,12 @@ class SectorHeatMonitor:
         idx = pd.to_datetime(frame.index)
         frame = frame.copy()
         frame.index = idx
-        return frame.loc[: pd.Timestamp(as_of)]
+        cutoff = pd.Timestamp(as_of)
+        if idx.tz is not None and cutoff.tzinfo is None:
+            cutoff = cutoff.tz_localize(idx.tz)
+        elif idx.tz is None and cutoff.tzinfo is not None:
+            cutoff = cutoff.tz_convert(None)
+        return frame.loc[:cutoff]
 
     def _snapshot(self, sector: SectorConfig, as_of: date) -> SectorHeat:
         closes = {}
@@ -256,7 +261,9 @@ class SectorRotationPolicy:
         self.max_total = max_total
         self.max_per_sector = max_per_sector
 
-    def select(self, heats: Iterable[SectorHeat]) -> List[LeaderSignal]:
+    def select(self, heats: Iterable[SectorHeat], market_regime: str = "risk_on") -> List[LeaderSignal]:
+        if market_regime == "risk_off":
+            return []
         selected: List[LeaderSignal] = []
         seen = set()
         for heat in heats:

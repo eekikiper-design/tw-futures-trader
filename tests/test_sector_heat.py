@@ -87,3 +87,4 @@ def test_rotation_policy_caps_and_dedupes():
     policy = SectorRotationPolicy(max_total=1, max_per_sector=1)
     selected = policy.select([heat])
     assert [item.symbol for item in selected] == ["2330"]
+    assert policy.select([heat], market_regime="risk_off") == []

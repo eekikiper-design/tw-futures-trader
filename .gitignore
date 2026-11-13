@@ -16,3 +16,6 @@ data/status.json.tmp
 KILL_SWITCH
 .DS_Store
 shioaji.log
+
+# intel daily decision packets
+data/intel/
