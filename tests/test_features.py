@@ -9,6 +9,7 @@ from tw_futures.features import (
     FeatureStore,
     MarketView,
     PriorDayVAProvider,
+    WeeklyVPProvider,
 )
 from tw_futures.models import Bar
 from tw_futures.strategy import create_strategy
@@ -250,3 +251,32 @@ def test_market_profile_80_view_matches_internal_profile():
         assert left.action == right.action
         assert left.stop_distance == pytest.approx(right.stop_distance)
         assert left.take_profit_distance == pytest.approx(right.take_profit_distance)
+
+
+def test_weekly_vp_provider_builds_previous_week():
+    provider = WeeklyVPProvider(min_week_bars=20)
+    week1 = make_day_bars(5, count=60)
+    for bar in week1:
+        provider.update(bar)
+    assert provider.get("2330") is None
+    next_week = Bar(
+        "2330",
+        datetime(2026, 1, 12, 8, 50, tzinfo=TAIPEI),
+        100.0,
+        101.0,
+        99.0,
+        100.0,
+        100.0,
+    )
+    provider.update(next_week)
+    profile = provider.get("2330")
+    assert profile is not None
+    assert profile.val <= profile.vah
+    assert profile.poc > 0
+
+
+def test_feature_store_builds_weekly_vp_for_pbd():
+    strategy = create_strategy("pbd_inspired", {})
+    store = FeatureStore.from_strategy(strategy)
+    assert "weekly_vp" in store.describe()
+    assert "atr" in store.describe()

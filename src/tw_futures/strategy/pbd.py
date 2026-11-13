@@ -196,6 +196,16 @@ class PBDStrategy(Strategy):
     def reset(self) -> None:
         self._states.clear()
 
+    def feature_config(self) -> Dict[str, Any]:
+        return {
+            "atr": {"period": self.atr_period},
+            "weekly_vp": {
+                "value_area_pct": self.value_area_pct,
+                "bins": 40,
+                "min_week_bars": 20,
+            },
+        }
+
     # ------------------------------------------------------------------
     def _state(self, symbol: str) -> Dict[str, Any]:
         state = self._states.get(symbol)
@@ -235,7 +245,12 @@ class PBDStrategy(Strategy):
             state["week_bars"] = state["week_bars"][-1000:]
 
     def _weekly_allows(
-        self, state: Dict[str, Any], side: str, box: PBDBox, price: float
+        self,
+        state: Dict[str, Any],
+        side: str,
+        box: PBDBox,
+        price: float,
+        symbol: Optional[str] = None,
     ) -> bool:
         """用前一週 Volume Profile 價值區過濾逆勢交易。
 
@@ -246,7 +261,11 @@ class PBDStrategy(Strategy):
         """
         if self.weekly_filter_mode == "off":
             return True
-        profile = state.get("weekly_profile")
+        profile = None
+        if self.view is not None and symbol is not None:
+            profile = self.view.weekly_vp(symbol)
+        if profile is None:
+            profile = state.get("weekly_profile")
         if profile is None:
             return False
         if self.weekly_filter_mode == "value":
@@ -348,7 +367,7 @@ class PBDStrategy(Strategy):
                 return None
 
             if self.entry_mode == "breakout":
-                if not self._weekly_allows(state, side, box, bar.close):
+                if not self._weekly_allows(state, side, box, bar.close, bar.symbol):
                     state["box"] = None
                     state["breakout"] = None
                     return None
@@ -381,7 +400,7 @@ class PBDStrategy(Strategy):
             return None
         if not retest:
             return None
-        if not self._weekly_allows(state, side, box, bar.close):
+        if not self._weekly_allows(state, side, box, bar.close, bar.symbol):
             state["box"] = None
             state["breakout"] = None
             return None

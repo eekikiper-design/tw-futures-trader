@@ -44,7 +44,7 @@
 - 位置：`strategy/pbd.py`、`market_profile_80.py`、`ma_cross.py` 等
 - 現象：ATR、VP、POC/VAH/VAL、opening range、prior-day levels 各自在策略內維護。
 - 已處理（2026-11-13）：新增 `features/`（FeatureStore / MarketView / ATRProvider / BollingerProvider）；backtest/live 已整合，`ma_cross`、`mean_reversion` 改用 shared features，行為不變。
-- 待處理：VP / opening range / RSI/KD/MACD 尚未遷移。
+- 待處理：PBD 方框內 VP / opening range / RSI/KD/MACD 尚未遷移。
 - 建議：依 `FEATURE_STORE.md` 的順序逐步遷移。
 
 ### [MAJOR] 策略沒有宣告資料需求

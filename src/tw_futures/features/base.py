@@ -45,6 +45,9 @@ class MarketView:
     def prior_day_va(self, symbol: str):
         return self._store.get("prior_day_va", symbol)
 
+    def weekly_vp(self, symbol: str):
+        return self._store.get("weekly_vp", symbol)
+
     def has(self, name: str) -> bool:
         return self._store.has(name)
 
@@ -136,6 +139,17 @@ class FeatureStore:
                     float(params.get("value_area_pct", 0.70)),
                     int(params.get("bins", 40)),
                     int(params.get("min_prior_bars", 20)),
+                )
+            )
+        if "weekly_vp" in config:
+            from .weekly_vp import WeeklyVPProvider
+
+            params = config.get("weekly_vp") or {}
+            store.add(
+                WeeklyVPProvider(
+                    float(params.get("value_area_pct", 0.70)),
+                    int(params.get("bins", 40)),
+                    int(params.get("min_week_bars", 20)),
                 )
             )
         return store
