@@ -45,6 +45,16 @@ class MarketView:
     def prior_day_va(self, symbol: str):
         return self._store.get("prior_day_va", symbol)
 
+    def rsi(self, symbol: str) -> Optional[float]:
+        value = self._store.get("rsi", symbol)
+        return float(value) if value is not None else None
+
+    def kd(self, symbol: str):
+        return self._store.get("kd", symbol)
+
+    def macd(self, symbol: str):
+        return self._store.get("macd", symbol)
+
     def weekly_vp(self, symbol: str):
         return self._store.get("weekly_vp", symbol)
 
@@ -117,6 +127,12 @@ class FeatureStore:
         config = {}
         if hasattr(strategy, "feature_config"):
             config = strategy.feature_config() or {}
+        return cls.from_config(config)
+
+    @classmethod
+    def from_config(cls, config: Dict[str, Any]) -> "FeatureStore":
+        """依 feature config 建立 store；供策略與研究腳本共用。"""
+        config = config or {}
         store = cls()
         if "atr" in config:
             from .atr import ATRProvider
@@ -160,6 +176,27 @@ class FeatureStore:
 
             params = config.get("opening_range") or {}
             store.add(OpeningRangeProvider(int(params.get("or_minutes", 30))))
+        if "rsi" in config:
+            from .rsi import RSIProvider
+
+            params = config.get("rsi") or {}
+            store.add(RSIProvider(int(params.get("period", 14))))
+        if "kd" in config:
+            from .kd import KDProvider
+
+            params = config.get("kd") or {}
+            store.add(KDProvider(int(params.get("period", 9)), int(params.get("smooth", 3))))
+        if "macd" in config:
+            from .macd import MACDProvider
+
+            params = config.get("macd") or {}
+            store.add(
+                MACDProvider(
+                    int(params.get("fast", 12)),
+                    int(params.get("slow", 26)),
+                    int(params.get("signal", 9)),
+                )
+            )
         return store
 
     def freshness(

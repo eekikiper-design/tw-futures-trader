@@ -359,3 +359,64 @@ def test_range_reversal_view_parity():
     assert signals_with[-1] is not None
     assert signals_without[-1].action == signals_with[-1].action
     assert signals_without[-1].stop_distance == pytest.approx(signals_with[-1].stop_distance)
+
+
+def test_rsi_provider_range_and_monotonic():
+    from tw_futures.features import RSIProvider
+
+    bars = make_bars(40)
+    provider = RSIProvider(14)
+    for bar in bars:
+        provider.update(bar)
+    value = provider.get("2330")
+    assert value is not None
+    assert 0 <= value <= 100
+
+    rising = [
+        Bar("2330", bars[0].ts + timedelta(minutes=5 * i), 100 + i, 101 + i, 99 + i, 100 + i, 100)
+        for i in range(20)
+    ]
+    provider = RSIProvider(5)
+    for bar in rising:
+        provider.update(bar)
+    assert provider.get("2330") == pytest.approx(100.0)
+
+
+def test_kd_provider_range():
+    from tw_futures.features import KDProvider
+
+    provider = KDProvider(9, 3)
+    for bar in make_bars(40):
+        provider.update(bar)
+    value = provider.get("2330")
+    assert value is not None
+    assert 0 <= value.k <= 100
+    assert 0 <= value.d <= 100
+
+
+def test_macd_provider_histogram_identity():
+    from tw_futures.features import MACDProvider
+
+    provider = MACDProvider(3, 5, 2)
+    for bar in make_bars(40):
+        provider.update(bar)
+    value = provider.get("2330")
+    assert value is not None
+    assert value.histogram == pytest.approx(value.macd - value.signal)
+
+
+def test_feature_store_from_config_builds_momentum_features():
+    store = FeatureStore.from_config(
+        {
+            "rsi": {"period": 5},
+            "kd": {"period": 3, "smooth": 2},
+            "macd": {"fast": 3, "slow": 5, "signal": 2},
+        }
+    )
+    for bar in make_bars(40):
+        store.update_bar(bar)
+    view = MarketView(store)
+    assert view.rsi("2330") is not None
+    assert view.kd("2330") is not None
+    assert view.macd("2330") is not None
+    assert store.describe() == {"rsi": "RSIProvider", "kd": "KDProvider", "macd": "MACDProvider"}
