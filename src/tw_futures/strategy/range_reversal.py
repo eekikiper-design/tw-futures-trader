@@ -66,6 +66,12 @@ class RangeReversalStrategy(Strategy):
     def reset(self) -> None:
         self._states.clear()
 
+    def feature_config(self) -> Dict[str, Any]:
+        return {
+            "atr": {"period": self.atr_period},
+            "opening_range": {"or_minutes": 30},
+        }
+
     def _state(self, symbol: str) -> Dict[str, Any]:
         state = self._states.get(symbol)
         if state is None:
@@ -121,6 +127,10 @@ class RangeReversalStrategy(Strategy):
             return None
 
         if not state["or_done"]:
+            shared = self.view.opening_range(bar.symbol) if self.view is not None else None
+            if shared is not None:
+                state["or_high"] = shared.high
+                state["or_low"] = shared.low
             state["or_done"] = True
             or_width = state["or_high"] - state["or_low"]
             if atr is not None and atr > 0 and or_width > self.max_or_atr * atr:

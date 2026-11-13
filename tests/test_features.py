@@ -8,6 +8,7 @@ from tw_futures.features import (
     BollingerProvider,
     FeatureStore,
     MarketView,
+    OpeningRangeProvider,
     PriorDayVAProvider,
     WeeklyVPProvider,
 )
@@ -280,3 +281,81 @@ def test_feature_store_builds_weekly_vp_for_pbd():
     store = FeatureStore.from_strategy(strategy)
     assert "weekly_vp" in store.describe()
     assert "atr" in store.describe()
+
+
+def test_opening_range_provider_waits_until_or_end():
+    provider = OpeningRangeProvider(or_minutes=30)
+    for hh, mm in ((8, 50), (8, 55), (9, 0), (9, 5), (9, 10)):
+        provider.update(
+            Bar("2330", datetime(2026, 1, 5, hh, mm, tzinfo=TAIPEI), 101, 102, 100, 101, 100)
+        )
+    assert provider.get("2330") is None
+    provider.update(
+        Bar("2330", datetime(2026, 1, 5, 9, 15, tzinfo=TAIPEI), 103, 103.5, 102.5, 103, 100)
+    )
+    value = provider.get("2330")
+    assert value is not None
+    assert value.high == 102.0
+    assert value.low == 100.0
+    assert value.width == 2.0
+    assert value.bars == 5
+
+
+def test_feature_store_builds_opening_range_for_orb():
+    strategy = create_strategy("opening_range_breakout", {})
+    store = FeatureStore.from_strategy(strategy)
+    assert "opening_range" in store.describe()
+
+
+def _orb_bars():
+    bars = []
+    for hh, mm in ((8, 50), (8, 55), (9, 0), (9, 5), (9, 10)):
+        bars.append(Bar("2330", datetime(2026, 1, 5, hh, mm, tzinfo=TAIPEI), 101, 102, 100, 101, 100))
+    bars.append(Bar("2330", datetime(2026, 1, 5, 9, 15, tzinfo=TAIPEI), 103, 103.5, 102.5, 103, 100))
+    return bars
+
+
+def test_opening_range_breakout_view_parity():
+    without_view = create_strategy("opening_range_breakout", {})
+    with_view = create_strategy("opening_range_breakout", {})
+    store = FeatureStore.from_strategy(with_view)
+    with_view.set_view(MarketView(store))
+
+    signals_without = []
+    signals_with = []
+    for bar in _orb_bars():
+        signals_without.append(without_view.on_bar(bar, None))
+        store.update_bar(bar)
+        signals_with.append(with_view.on_bar(bar, None))
+
+    assert signals_without[-1] is not None
+    assert signals_with[-1] is not None
+    assert signals_without[-1].action == signals_with[-1].action
+    assert signals_without[-1].stop_distance == pytest.approx(signals_with[-1].stop_distance)
+
+
+def test_range_reversal_view_parity():
+    prior = [Bar("2330", datetime(2026, 1, 5, 9, 0, tzinfo=TAIPEI), 100, 105, 95, 100, 100)]
+    next_bars = []
+    for hh, mm in ((8, 50), (8, 55), (9, 0), (9, 5), (9, 10)):
+        next_bars.append(Bar("2330", datetime(2026, 1, 6, hh, mm, tzinfo=TAIPEI), 100, 101, 99, 100, 100))
+    next_bars.append(Bar("2330", datetime(2026, 1, 6, 9, 15, tzinfo=TAIPEI), 106, 106, 104, 106, 100))
+    next_bars.append(Bar("2330", datetime(2026, 1, 6, 9, 20, tzinfo=TAIPEI), 104, 106, 103, 104, 100))
+
+    config = {"max_or_atr": 10.0, "max_breakout_bars": 1}
+    without_view = create_strategy("range_reversal", config)
+    with_view = create_strategy("range_reversal", config)
+    store = FeatureStore.from_strategy(with_view)
+    with_view.set_view(MarketView(store))
+
+    signals_without = []
+    signals_with = []
+    for bar in prior + next_bars:
+        signals_without.append(without_view.on_bar(bar, None))
+        store.update_bar(bar)
+        signals_with.append(with_view.on_bar(bar, None))
+
+    assert signals_without[-1] is not None
+    assert signals_with[-1] is not None
+    assert signals_without[-1].action == signals_with[-1].action
+    assert signals_without[-1].stop_distance == pytest.approx(signals_with[-1].stop_distance)

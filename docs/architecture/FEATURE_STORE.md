@@ -1,6 +1,6 @@
 # FeatureStore / MarketView（Phase 1）
 
-> 日期：2026-11-13 ｜ 狀態：第一版（ATR + Bollinger + Prior-day VA + Weekly VP + FeatureFreshness）
+> 日期：2026-11-13 ｜ 狀態：ATR + Bollinger + Prior-day VA + Weekly VP + Opening Range + FeatureFreshness
 
 ## 目的
 
@@ -39,6 +39,7 @@ class MarketView:
 | `BollingerProvider` | ✅ |
 | `PriorDayVAProvider` | ✅ |
 | `WeeklyVPProvider` | ✅ |
+| `OpeningRangeProvider` | ✅ |
 | `FeatureStore` | ✅ |
 | `MarketView` | ✅ |
 | BacktestEngine 整合 | ✅ |
@@ -47,6 +48,8 @@ class MarketView:
 | `mean_reversion` 改用 shared ATR + Bollinger | ✅（internal 保留 fallback） |
 | `market_profile_80` 改用 shared prior-day VA | ✅（internal 保留 fallback） |
 | `pbd_inspired` 改用 shared weekly VP | ✅（internal 保留 fallback） |
+| `opening_range_breakout` 改用 shared OR | ✅（internal 保留 fallback） |
+| `range_reversal` 改用 shared OR | ✅（internal 保留 fallback） |
 | FeatureFreshness | ✅ `status.json` + dashboard |
 | 其他策略 | ⏳ 尚未遷移 |
 | 其他特徵（RSI/VP/VWAP/regime） | ⏳ 尚未實作 |
@@ -65,7 +68,7 @@ class MarketView:
 - `FeatureStore` / `ATRProvider` / `MarketView` 單元測試
 - `ma_cross` 有/無 view 的訊號與 stop/tp 完全一致
 - 2330-only 5 分 K 回測：-18.3%、136 筆，與遷移前一致
-- 全測試：104 passed
+- 全測試：108 passed
 
 ## FeatureFreshness
 
@@ -94,5 +97,6 @@ class MarketView:
 ## 下一步
 
 1. 把 PBD detector 內的方框 VP 抽成 utility（暫不進 FeatureStore）。
+2. 實作 RSI/KD/MACD providers（下一個策略研究需要）。
 2. 把 `mean_reversion` 的 Bollinger 以外的指標逐步遷移。
 3. 把 `MarketView` 變成策略唯一的資料入口。

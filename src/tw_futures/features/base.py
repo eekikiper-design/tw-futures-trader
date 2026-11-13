@@ -48,6 +48,9 @@ class MarketView:
     def weekly_vp(self, symbol: str):
         return self._store.get("weekly_vp", symbol)
 
+    def opening_range(self, symbol: str):
+        return self._store.get("opening_range", symbol)
+
     def has(self, name: str) -> bool:
         return self._store.has(name)
 
@@ -152,6 +155,11 @@ class FeatureStore:
                     int(params.get("min_week_bars", 20)),
                 )
             )
+        if "opening_range" in config:
+            from .opening_range import OpeningRangeProvider
+
+            params = config.get("opening_range") or {}
+            store.add(OpeningRangeProvider(int(params.get("or_minutes", 30))))
         return store
 
     def freshness(
