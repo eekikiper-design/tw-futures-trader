@@ -114,6 +114,8 @@ risk:
   equity: 1000000              # 起始權益（回測 / 模擬用）
   risk_per_trade_pct: 0.01     # 每筆交易最大風險佔權益比例（1%）
   max_position_contracts: 3    # 單一標的最大口數
+  sizing_mode: risk            # risk（風險預算）或 fixed_margin（固定保證金比例）
+  fixed_margin_pct: 0.20       # fixed_margin 模式：每次配置權益的 20% 作為保證金預算
   max_daily_loss_pct: 0.03     # 單日虧損上限（3%）→ 觸發後當日停止交易並平倉
   max_margin_usage_pct: 0.5    # 保證金使用上限（50%）
   session_start: "08:50"       # 允許進場時間（避開開盤前 5 分鐘）

@@ -202,6 +202,8 @@ class RiskConfig:
     equity: float = 1_000_000.0
     risk_per_trade_pct: float = 0.01
     max_position_contracts: int = 3
+    sizing_mode: str = "risk"
+    fixed_margin_pct: float = 0.20
     max_daily_loss_pct: float = 0.03
     max_margin_usage_pct: float = 0.5
     session_start: time = time(8, 50)
@@ -227,6 +229,10 @@ class RiskConfig:
                 raise ConfigError(f"risk.{name} 必須介於 0 與 1")
         if self.max_position_contracts <= 0:
             raise ConfigError("risk.max_position_contracts 必須 > 0")
+        if self.sizing_mode not in ("risk", "fixed_margin"):
+            raise ConfigError("risk.sizing_mode 必須是 risk 或 fixed_margin")
+        if not 0 < self.fixed_margin_pct <= 1:
+            raise ConfigError("risk.fixed_margin_pct 必須介於 0 與 1")
         if self.account_reconcile_sec < 0:
             raise ConfigError("risk.account_reconcile_sec 不可為負")
         if self.account_risk_indicator_halt < 0:
@@ -447,6 +453,10 @@ class Config:
             ),
             max_position_contracts=_to_int(
                 risk_raw.get("max_position_contracts"), 3, "max_position_contracts"
+            ),
+            sizing_mode=str(risk_raw.get("sizing_mode") or "risk").lower(),
+            fixed_margin_pct=_to_float(
+                risk_raw.get("fixed_margin_pct"), 0.20, "fixed_margin_pct"
             ),
             max_daily_loss_pct=_to_float(
                 risk_raw.get("max_daily_loss_pct"), 0.03, "max_daily_loss_pct"

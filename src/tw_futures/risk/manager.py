@@ -160,6 +160,26 @@ class RiskManager:
             int(margin_capacity // margin_per_contract) if margin_per_contract > 0 else 0
         )
 
+        if self.cfg.sizing_mode == "fixed_margin":
+            qty_by_fixed = (
+                int((max(equity, 0.0) * self.cfg.fixed_margin_pct) // margin_per_contract)
+                if margin_per_contract > 0
+                else 0
+            )
+            qty = min(qty_by_fixed, qty_by_margin, self.cfg.max_position_contracts)
+            if qty <= 0:
+                return RiskDecision(
+                    False,
+                    0,
+                    "口數不足（固定保證金比例或保證金上限不足）"
+                    f"：fixed_qty={qty_by_fixed}, margin_qty={qty_by_margin}",
+                )
+            return RiskDecision(
+                True,
+                qty,
+                f"通過（fixed_margin={self.cfg.fixed_margin_pct:.0%}, qty={qty}）",
+            )
+
         qty = min(qty_by_risk, qty_by_margin, self.cfg.max_position_contracts)
         if qty <= 0:
             return RiskDecision(

@@ -5,6 +5,7 @@ import pytest
 from tw_futures.constants import TAIPEI
 from tw_futures.contracts import ContractSpec
 from tw_futures.models import AccountSnapshot, Bar, Position
+from tw_futures.config import RiskConfig
 from tw_futures.risk.manager import RiskManager
 
 from conftest import make_config
@@ -119,3 +120,62 @@ def test_account_gate_blocks_margin_call_and_stale():
     ok, reason = risk.check_account(stale)
     assert ok is False
     assert "stale" in reason
+
+
+def test_fixed_margin_sizing_uses_equity_percentage():
+    cfg = make_config()
+    cfg.risk.max_position_contracts = 20
+    cfg.risk.sizing_mode = "fixed_margin"
+    cfg.risk.fixed_margin_pct = 0.20
+    risk = RiskManager(cfg.risk)
+    spec = ContractSpec(underlying="2330", multiplier=100, margin_rate=0.135)
+
+    decision = risk.screen_entry(
+        spec=spec,
+        price=1500,
+        stop_distance=10,
+        equity=1_000_000,
+        margin_used=0,
+        ts=datetime(2026, 1, 5, 9, 30, tzinfo=TAIPEI),
+    )
+    # 每口保證金 1500*100*0.135=20,250；200,000/20,250=9
+    assert decision.approved
+    assert decision.qty == 9
+
+    cfg.risk.fixed_margin_pct = 0.30
+    risk = RiskManager(cfg.risk)
+    decision = risk.screen_entry(
+        spec=spec,
+        price=1500,
+        stop_distance=10,
+        equity=1_000_000,
+        margin_used=0,
+        ts=datetime(2026, 1, 5, 9, 30, tzinfo=TAIPEI),
+    )
+    assert decision.qty == 14
+
+
+def test_risk_and_fixed_margin_can_differ():
+    cfg = make_config()
+    cfg.risk.max_position_contracts = 20
+    risk = RiskManager(cfg.risk)
+    spec = ContractSpec(underlying="2330", multiplier=100, margin_rate=0.135)
+    kwargs = dict(
+        spec=spec,
+        price=1500,
+        stop_distance=10,
+        equity=1_000_000,
+        margin_used=0,
+        ts=datetime(2026, 1, 5, 9, 30, tzinfo=TAIPEI),
+    )
+    assert risk.screen_entry(**kwargs).qty == 20
+    cfg.risk.sizing_mode = "fixed_margin"
+    cfg.risk.fixed_margin_pct = 0.20
+    fixed = RiskManager(cfg.risk).screen_entry(**kwargs)
+    assert fixed.qty == 9
+    assert "fixed_margin" in fixed.reason
+
+
+def test_invalid_sizing_mode_rejected():
+    with pytest.raises(Exception):
+        RiskConfig(equity=1_000_000, sizing_mode="bad")

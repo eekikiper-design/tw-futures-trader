@@ -171,8 +171,8 @@ class BacktestEngine:
             self.broker.mark({symbol: bar.close for symbol, bar in bars.items()})
             equity = self.broker.equity
 
-            # 5) 單日虧損上限
-            if self.risk.should_halt(equity):
+            # 5) 單日虧損上限（已 halt 就不再重複平倉/記錄）
+            if not self.risk.halted and self.risk.should_halt(equity):
                 log.warning("%s 觸發單日虧損上限，平倉並停止交易", ts)
                 self._flatten(bars, ts, "daily_loss_limit")
                 pending.clear()
