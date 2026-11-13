@@ -69,10 +69,13 @@ class SmokeReport:
 
 def _load_dotenv() -> None:
     try:
+        from pathlib import Path
+
         from dotenv import load_dotenv
     except ImportError:
         return
-    load_dotenv()
+    # 明確指定路徑；stdin / 不同 cwd 下 find_dotenv() 會失敗
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 def _mask(value: str) -> str:
