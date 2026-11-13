@@ -60,6 +60,9 @@ class MACrossStrategy(Strategy):
     def reset(self) -> None:
         self._states.clear()
 
+    def feature_config(self) -> Dict[str, Any]:
+        return {"atr": {"period": self.atr_period}}
+
     def _state(self, symbol: str) -> Dict[str, Any]:
         state = self._states.get(symbol)
         if state is None:
@@ -80,7 +83,11 @@ class MACrossStrategy(Strategy):
 
         fast = state["fast"].update(bar.close)
         slow = state["slow"].update(bar.close)
-        atr = state["atr"].update(bar.high, bar.low, bar.close)
+        # 保留 internal ATR 作為 fallback；engine 有 FeatureStore 時優先使用 shared ATR
+        internal_atr = state["atr"].update(bar.high, bar.low, bar.close)
+        atr = self.view.atr(bar.symbol) if self.view is not None else None
+        if atr is None:
+            atr = internal_atr
 
         signal: Optional[Signal] = None
         if (

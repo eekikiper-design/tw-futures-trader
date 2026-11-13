@@ -1,0 +1,78 @@
+from datetime import datetime, timedelta
+
+import pytest
+
+from tw_futures.constants import TAIPEI
+from tw_futures.features import ATRProvider, FeatureStore, MarketView
+from tw_futures.models import Bar
+from tw_futures.strategy import create_strategy
+from tw_futures.strategy.indicators import ATR
+
+
+def make_bars(count=120):
+    bars = []
+    price = 100.0
+    for i in range(count):
+        price += 0.2 + (0.4 if i % 7 == 0 else -0.15)
+        high = price + 0.8
+        low = price - 0.8
+        bars.append(
+            Bar(
+                "2330",
+                datetime(2026, 1, 5, 9, 0, tzinfo=TAIPEI) + timedelta(minutes=5 * i),
+                price,
+                high,
+                low,
+                price,
+                100.0,
+            )
+        )
+    return bars
+
+
+def test_atr_provider_matches_indicator():
+    bars = make_bars(30)
+    provider = ATRProvider(14)
+    indicator = ATR(14)
+    for bar in bars:
+        provider.update(bar)
+        expected = indicator.update(bar.high, bar.low, bar.close)
+    assert provider.get("2330") == pytest.approx(expected)
+
+
+def test_feature_store_and_view_reset():
+    bars = make_bars(30)
+    store = FeatureStore([ATRProvider(14)])
+    for bar in bars:
+        store.update_bar(bar)
+    view = MarketView(store)
+    assert view.has("atr")
+    assert view.atr("2330") is not None
+    assert store.describe() == {"atr": "ATRProvider"}
+    store.reset()
+    assert view.atr("2330") is None
+
+
+def test_ma_cross_view_matches_internal_atr():
+    bars = make_bars(120)
+    without_view = create_strategy("ma_cross", {})
+    with_view = create_strategy("ma_cross", {})
+    store = FeatureStore.from_strategy(with_view)
+    with_view.set_view(MarketView(store))
+
+    signals_without = []
+    signals_with = []
+    for bar in bars:
+        signals_without.append(without_view.on_bar(bar, None))
+        store.update_bar(bar)
+        signals_with.append(with_view.on_bar(bar, None))
+
+    assert len(signals_without) == len(signals_with)
+    for left, right in zip(signals_without, signals_with):
+        if left is None:
+            assert right is None
+            continue
+        assert right is not None
+        assert left.action == right.action
+        assert left.stop_distance == pytest.approx(right.stop_distance)
+        assert left.take_profit_distance == pytest.approx(right.take_profit_distance)

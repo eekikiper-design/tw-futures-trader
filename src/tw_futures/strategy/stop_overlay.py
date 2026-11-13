@@ -59,6 +59,13 @@ class StopOverlayStrategy(Strategy):
         self.base.reset()
         self._states.clear()
 
+    def set_view(self, view) -> None:
+        super().set_view(view)
+        self.base.set_view(view)
+
+    def feature_config(self) -> Dict[str, Any]:
+        return self.base.feature_config()
+
     def _state(self, symbol: str) -> Dict[str, Any]:
         state = self._states.get(symbol)
         if state is None:

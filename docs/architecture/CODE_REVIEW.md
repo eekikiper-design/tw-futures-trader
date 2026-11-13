@@ -39,12 +39,13 @@
 - 風險：同一策略在回測與 paper 行為不同；修一邊漏另一邊。
 - 建議：抽 `ExecutionKernel`，backtest/live 只做事件來源與 broker adapter。
 
-### [MAJOR] 策略直接計算指標，沒有 FeatureStore
+### [部分處理] 策略直接計算指標，沒有 FeatureStore
 
 - 位置：`strategy/pbd.py`、`market_profile_80.py`、`ma_cross.py` 等
 - 現象：ATR、VP、POC/VAH/VAL、opening range、prior-day levels 各自在策略內維護。
-- 風險：同一指標多份实作；多時間框架/多策略無法共享；資料品質無法針對 feature 監控。
-- 建議：`FeatureProvider` + `FeatureStore`；策略只讀 `MarketView.feature(...)`。
+- 已處理（2026-11-13）：新增 `features/`（FeatureStore / MarketView / ATRProvider）；backtest/live 已整合，`ma_cross` 改用 shared ATR，行為不變。
+- 待處理：VP / Bollinger / opening range / prior-day levels / RSI/KD/MACD 尚未遷移。
+- 建議：依 `FEATURE_STORE.md` 的順序逐步遷移。
 
 ### [MAJOR] 策略沒有宣告資料需求
 

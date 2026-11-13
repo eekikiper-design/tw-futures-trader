@@ -17,6 +17,7 @@ class Strategy(ABC):
 
     def __init__(self, params: Optional[Dict[str, Any]] = None):
         self.params: Dict[str, Any] = dict(params or {})
+        self.view: Any = None
 
     @classmethod
     def default_params(cls) -> Dict[str, Any]:
@@ -43,6 +44,14 @@ class Strategy(ABC):
     def reset(self) -> None:
         """清空策略狀態（回測/換日可呼叫）。"""
         return None
+
+    def set_view(self, view: Any) -> None:
+        """由 engine 注入唯讀 MarketView；策略不應直接依賴 feed/DB。"""
+        self.view = view
+
+    def feature_config(self) -> Dict[str, Any]:
+        """宣告需要的特徵與參數；預設不要求任何 feature。"""
+        return {}
 
     def describe(self) -> str:
         return f"{self.name}{self.params}"

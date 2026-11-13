@@ -24,6 +24,7 @@ from ..config import Config
 from ..constants import TAIPEI
 from ..contracts import ContractSpec
 from ..data.aggregator import BarAggregator
+from ..features import FeatureStore, MarketView
 from ..logger import get_logger
 from ..models import Bar, Position, Side, Signal, TradeRecord
 from ..notify import Notifier
@@ -51,6 +52,8 @@ class LiveEngine:
         self.config = config
         self.session = session
         self.strategy = strategy
+        self.features = FeatureStore.from_strategy(strategy)
+        strategy.set_view(MarketView(self.features))
         self.risk = risk
         self.broker = broker
         self.journal = journal
@@ -124,6 +127,7 @@ class LiveEngine:
 
     # ------------------------------------------------------------------
     def _prepare(self) -> None:
+        self.features.reset()
         for symbol_cfg in self.config.symbols:
             spec = ContractSpec.from_symbol_config(symbol_cfg)
             resolved = self.session.resolve(spec)
@@ -193,6 +197,7 @@ class LiveEngine:
     # ------------------------------------------------------------------
     def _handle_bar(self, bar: Bar) -> None:
         self.stream_quality.on_bar(bar)
+        self.features.update_bar(bar)
         day = bar.ts.date()
         if day != self._day:
             self._day = day

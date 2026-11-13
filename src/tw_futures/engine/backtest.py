@@ -25,6 +25,7 @@ from ..metrics import compute_metrics, format_summary
 from ..models import Bar, Position, Side, Signal, TradeRecord
 from ..risk.manager import RiskManager
 from ..storage import TradeJournal
+from ..features import FeatureStore, MarketView
 from ..strategy.base import Strategy
 
 log = get_logger("engine.backtest")
@@ -57,6 +58,8 @@ class BacktestEngine:
         self.config = config
         self.feed = feed
         self.strategy = strategy
+        self.features = FeatureStore.from_strategy(strategy)
+        strategy.set_view(MarketView(self.features))
         self.risk = risk
         self.broker = broker
         self.journal = journal
@@ -110,6 +113,7 @@ class BacktestEngine:
                 )
 
         self.strategy.reset()
+        self.features.reset()
         self.risk.reset()
         pending: Dict[str, Signal] = {}
         current_day: Optional[date] = None
@@ -123,6 +127,7 @@ class BacktestEngine:
             # 暖機階段：只讓策略看到過去的 bar 以累積指標，不交易也不記錄
             if not trading_started and ts.date() < start:
                 for bar in bars.values():
+                    self.features.update_bar(bar)
                     self.strategy.on_bar(bar, None)
                 self._prev_close.update({sym: b.close for sym, b in bars.items()})
                 continue
@@ -233,6 +238,7 @@ class BacktestEngine:
             spec = self._specs[symbol]
             if spec.in_roll_window(ts.date(), self.config.risk.rollover_days):
                 continue
+            self.features.update_bar(bar)
             signal = self.strategy.on_bar(bar, self.broker.positions.get(symbol))
             if signal is None:
                 continue
