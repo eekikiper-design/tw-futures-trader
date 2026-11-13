@@ -13,7 +13,7 @@
 
 ## 現況 vs 目標
 
-- **現況**：`BacktestEngine` / `LiveEngine` 已共用 `ExecutionKernel` 的 entry/close 核心；策略指標已部分移到 FeatureStore；dashboard 仍直接查 SQLite；`LiveEngine` 仍直接組 status。
+- **現況**：`BacktestEngine` / `LiveEngine` 已共用 `ExecutionKernel`；策略指標已部分移到 FeatureStore；dashboard 已改讀 `SnapshotRepository`；`LiveEngine` 仍直接組 status。
 - **目標**：MarketDataHub → FeatureStore → MarketView → ExecutionKernel → MonitorSnapshot → Dashboard。
 
 ## 維護規則
