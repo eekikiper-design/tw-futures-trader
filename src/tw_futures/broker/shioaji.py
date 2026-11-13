@@ -26,7 +26,7 @@ from ..config import Config
 from ..constants import TAIPEI
 from ..contracts import ContractSpec
 from ..logger import get_logger
-from ..models import Fill, Position, Side, Tick
+from ..models import Fill, OrderBook, Position, PriceLevel, Side, Tick
 from ..security import redact_secrets
 from .base import Broker, BrokerError, OrderRejected
 from .ledger import apply_fill
@@ -63,6 +63,7 @@ class ShioajiSession:
         self._resolved_specs: Dict[str, ContractSpec] = {}
         self._code_to_symbol: Dict[str, str] = {}
         self._quotes: Dict[str, Dict[str, float]] = {}
+        self._books: Dict[str, OrderBook] = {}
         self._subscribed: set = set()
         self._connected = False
         self.order_events: deque = deque(maxlen=1000)
@@ -270,16 +271,36 @@ class ShioajiSession:
         if symbol is None:
             return
 
-        def first_price(values: Any) -> float:
-            try:
-                return _as_float(values[0]) if values else 0.0
-            except (TypeError, IndexError, KeyError):
-                return 0.0
+        def levels(prices: Any, volumes: Any) -> tuple:
+            result = []
+            for price, volume in zip(list(prices or []), list(volumes or [])):
+                p = _as_float(price)
+                if p <= 0:
+                    continue
+                result.append(PriceLevel(price=p, volume=_as_float(volume)))
+            return tuple(result)
 
-        bid = first_price(getattr(bidask, "bid_price", None))
-        ask = first_price(getattr(bidask, "ask_price", None))
-        bid_vol = first_price(getattr(bidask, "bid_volume", None))
-        ask_vol = first_price(getattr(bidask, "ask_volume", None))
+        bids = levels(
+            getattr(bidask, "bid_price", None),
+            getattr(bidask, "bid_volume", None),
+        )
+        asks = levels(
+            getattr(bidask, "ask_price", None),
+            getattr(bidask, "ask_volume", None),
+        )
+        bids = tuple(sorted(bids, key=lambda level: level.price, reverse=True))
+        asks = tuple(sorted(asks, key=lambda level: level.price))
+        book = OrderBook(
+            symbol=symbol,
+            ts=self._to_datetime(getattr(bidask, "datetime", None)),
+            bids=bids,
+            asks=asks,
+        )
+        self._books[symbol] = book
+        bid = book.best_bid or 0.0
+        ask = book.best_ask or 0.0
+        bid_vol = bids[0].volume if bids else 0.0
+        ask_vol = asks[0].volume if asks else 0.0
         self._quotes[symbol] = {
             "bid": bid,
             "ask": ask,
@@ -289,8 +310,15 @@ class ShioajiSession:
         existing = self.latest.get(symbol)
         if existing is not None:
             self.latest[symbol] = dataclasses.replace(
-                existing, bid=bid or None, ask=ask or None
+                existing,
+                bid=bid or None,
+                ask=ask or None,
+                bid_volume=bid_vol,
+                ask_volume=ask_vol,
             )
+
+    def book_for(self, symbol: str) -> Optional[OrderBook]:
+        return self._books.get(symbol)
 
     # -- 商品 -------------------------------------------------------------
     @staticmethod
@@ -462,6 +490,7 @@ class ShioajiSession:
             except Exception:  # pragma: no cover
                 pass
             self._connected = False
+            self._books.clear()
             log.info("Shioaji 已登出")
 
 
@@ -476,6 +505,8 @@ class ShioajiBroker(Broker):
         self._realized = 0.0
         self._fees = 0.0
         self._taxes = 0.0
+        self._account_cache: Optional[Any] = None
+        self._account_cache_ts = 0.0
 
     # -- 查詢 -------------------------------------------------------------
     @property
@@ -486,23 +517,69 @@ class ShioajiBroker(Broker):
     def realized_pnl(self) -> float:
         return self._realized
 
+    def account_snapshot(self, force: bool = False) -> Any:
+        """期貨保證金 + 本地部位快照；5 秒 TTL 避免打爆帳務 API。"""
+        from ..models import AccountSnapshot
+
+        now = time.monotonic()
+        if (
+            not force
+            and self._account_cache is not None
+            and now - self._account_cache_ts < 5.0
+        ):
+            return self._account_cache
+
+        positions = [p for p in self._positions.values() if p.qty]
+        equity = self.config.risk.equity + self._realized - self._fees - self._taxes
+        equity += self.unrealized_pnl()
+        available = None
+        initial = None
+        maintenance = None
+        margin_call = None
+        risk_indicator = None
+        source = "local_fallback"
+        stale = True
+        try:
+            api = self.session.api
+            margin = api.margin(account=self._account())
+            margin_equity = _as_float(getattr(margin, "equity", 0))
+            if margin_equity > 0:
+                equity = margin_equity
+            available = _as_float(getattr(margin, "available_margin", 0)) or None
+            initial = _as_float(getattr(margin, "initial_margin", 0)) or None
+            maintenance = _as_float(getattr(margin, "maintenance_margin", 0)) or None
+            margin_call = _as_float(getattr(margin, "margin_call", 0)) or None
+            risk_indicator = _as_float(getattr(margin, "risk_indicator", 0)) or None
+            source = "shioaji"
+            stale = False
+        except Exception as exc:  # pragma: no cover - 需真實環境
+            log.debug("查詢帳務快照失敗，使用本地 fallback：%s", exc)
+
+        margin_used = initial if initial else self.margin_used
+        if available is None:
+            available = max(0.0, equity - margin_used)
+        snapshot = AccountSnapshot(
+            ts=datetime.now(tz=TAIPEI),
+            equity=equity,
+            realized_pnl=self._realized,
+            unrealized_pnl=self.unrealized_pnl(),
+            margin_used=margin_used,
+            positions=positions,
+            available_margin=available,
+            initial_margin=initial,
+            maintenance_margin=maintenance,
+            margin_call=margin_call,
+            risk_indicator=risk_indicator,
+            source=source,
+            stale=stale,
+        )
+        self._account_cache = snapshot
+        self._account_cache_ts = now
+        return snapshot
+
     @property
     def equity(self) -> float:
-        api = self.session.api
-        try:
-            margin = api.margin(account=api.futopt_account)
-            value = _as_float(getattr(margin, "equity", 0))
-            if value > 0:
-                return value
-        except Exception as exc:  # pragma: no cover - 需真實環境
-            log.debug("查詢保證金失敗：%s", exc)
-        return (
-            self.config.risk.equity
-            + self._realized
-            - self._fees
-            - self._taxes
-            + self.unrealized_pnl()
-        )
+        return self.account_snapshot().equity
 
     @property
     def margin_used(self) -> float:
@@ -569,10 +646,25 @@ class ShioajiBroker(Broker):
         contract = session.contract_for(spec)
         account = self._account()
 
-        snap = session.snapshot(spec)
-        base = snap["ask"] if side is Side.BUY else snap["bid"]
+        book = session.book_for(spec.underlying)
+        base = 0.0
+        if book is not None:
+            age = (datetime.now(tz=TAIPEI) - book.ts).total_seconds()
+            if age <= 5.0:
+                base = (book.best_ask if side is Side.BUY else book.best_bid) or 0.0
+                if base > 0:
+                    log.debug(
+                        "%s order book spread=%.4f bid_depth=%.0f ask_depth=%.0f",
+                        spec.underlying,
+                        book.spread or 0.0,
+                        book.bid_depth,
+                        book.ask_depth,
+                    )
         if base <= 0:
-            base = ref_price or snap["close"]
+            snap = session.snapshot(spec)
+            base = snap["ask"] if side is Side.BUY else snap["bid"]
+            if base <= 0:
+                base = ref_price or snap["close"]
         if base <= 0:
             raise OrderRejected(f"{spec.underlying} 沒有有效報價，放棄下單")
         price = spec.marketable_price(base, side is Side.BUY)
@@ -681,6 +773,7 @@ class ShioajiBroker(Broker):
             setattr(pos, "margin_rate", spec.margin_rate)
             positions[symbol] = pos
         self._positions = positions
+        self._account_cache_ts = 0.0
         if positions:
             log.warning(
                 "偵測到既有部位：%s（將沿用並由風控接管）",

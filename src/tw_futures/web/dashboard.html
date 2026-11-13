@@ -223,6 +223,8 @@ function renderStatus() {
   const qualityCritical = Boolean(quality.critical);
   const features = s.features || {};
   const featureCritical = Boolean(features.critical);
+  const account = s.account || {};
+  const orderHealth = s.order_health || {};
   const featureStatus = features.status || "—";
   const featureDetail = (features.symbols || [])
     .map((item) => {
@@ -257,6 +259,10 @@ function renderStatus() {
       <span class="sub">${esc(qualitySymbols)}</span></span>
     <span><span class="k">特徵</span> <span class="v ${featureCritical ? "no" : "ok"}">${esc(featureStatus)}</span>
       <span class="sub">${esc(featureDetail)}</span></span>
+    <span><span class="k">可用保證金</span> <span class="v">${account.available_margin == null ? "—" : num(account.available_margin)}</span>
+      <span class="sub">風險指標 ${account.risk_indicator == null ? "—" : esc(account.risk_indicator)}｜${esc(account.source || "—")}</span></span>
+    <span><span class="k">委託回報</span> <span class="v ${orderHealth.state && orderHealth.state !== "Healthy" ? "no" : "ok"}">${esc(orderHealth.state || "—")}</span>
+      <span class="sub">${orderHealth.report_subscribed ? "已訂閱" : "polling"}</span></span>
     <span><span class="k">最新訊息</span> <span class="v">${esc(s.last_event || "—")}</span></span>
     ${hasError ? `<span><span class="k">錯誤</span> <span class="v no">${s.error_count}｜${esc(s.last_error || "")}</span></span>` : ""}
     <span class="chips">${chips || '<span class="chip">空手</span>'}</span>`;

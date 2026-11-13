@@ -46,7 +46,7 @@ Gemini 2.5 Pro 的完整藍圖是「終極北極星」，GLM-5.1 的評估則指
 - **即時串流品質監控**：tick/bar stale、缺 bar、重複、亂序、無效 OHLC；critical 時禁止新進場
 - **通知**：可選 Telegram（環境變數設定即可）
 - **Kill Switch**：專案根目錄出現 `KILL_SWITCH` 檔案即強制平倉停機
-- **測試**：121 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
+- **測試**：124 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
 
 ---
 
@@ -521,6 +521,7 @@ costs:
 - [MonitorSnapshotBuilder / SnapshotRepository](docs/architecture/MONITOR_SNAPSHOT.md)
 - [Shioaji 使用稽核](docs/research/SHIOAJI_USAGE_AUDIT.md)
 - [Shioaji 資料盤點 × 資料流](docs/architecture/SHIOAJI_DATA_MAP.md)
+- [OrderBook / AccountSnapshot](docs/architecture/ACCOUNT_ORDERBOOK.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -742,7 +743,7 @@ touch KILL_SWITCH
 
 ```bash
 source .venv/bin/activate
-pytest -q                      # 121 項測試
+pytest -q                      # 124 項測試
 python -m tw_futures backtest --days 20
 ```
 
@@ -798,6 +799,7 @@ python -m tw_futures backtest --days 20
 | v0.24.0 | 2026-11-13 | SnapshotRepository / MonitorSnapshotBuilder；dashboard 不再直接查 SQLite |
 | v0.24.1 | 2026-11-13 | 新增 Shioaji 使用稽核；標記 live 前高風險項目與 simulation smoke test |
 | v0.25.0 | 2026-11-13 | H1/H2 修正（order callback、account reconcile、PartFilled policy）＋ Shioaji 資料盤點 |
+| v0.26.0 | 2026-11-13 | OrderBook 5 檔深度、AccountSnapshot margin/position、status/dashboard 顯示 |
 
 ---
 

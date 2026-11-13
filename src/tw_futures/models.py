@@ -79,6 +79,71 @@ class Tick:
     ask_volume: float = 0.0
 
 
+@dataclass(frozen=True)
+class PriceLevel:
+    price: float
+    volume: float = 0.0
+
+
+@dataclass(frozen=True)
+class OrderBook:
+    """五檔/多檔買賣盤快照（價格由高到低/低到高排序）。"""
+
+    symbol: str
+    ts: datetime
+    bids: tuple[PriceLevel, ...] = ()
+    asks: tuple[PriceLevel, ...] = ()
+
+    @property
+    def best_bid(self) -> Optional[float]:
+        return self.bids[0].price if self.bids else None
+
+    @property
+    def best_ask(self) -> Optional[float]:
+        return self.asks[0].price if self.asks else None
+
+    @property
+    def spread(self) -> Optional[float]:
+        if self.best_bid is None or self.best_ask is None:
+            return None
+        return self.best_ask - self.best_bid
+
+    @property
+    def mid(self) -> Optional[float]:
+        if self.best_bid is None or self.best_ask is None:
+            return None
+        return (self.best_bid + self.best_ask) / 2.0
+
+    @property
+    def bid_depth(self) -> float:
+        return sum(level.volume for level in self.bids)
+
+    @property
+    def ask_depth(self) -> float:
+        return sum(level.volume for level in self.asks)
+
+    @property
+    def imbalance(self) -> Optional[float]:
+        total = self.bid_depth + self.ask_depth
+        if total <= 0:
+            return None
+        return (self.bid_depth - self.ask_depth) / total
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {
+            "symbol": self.symbol,
+            "ts": self.ts.isoformat(),
+            "bids": [{"price": level.price, "volume": level.volume} for level in self.bids],
+            "asks": [{"price": level.price, "volume": level.volume} for level in self.asks],
+            "best_bid": self.best_bid,
+            "best_ask": self.best_ask,
+            "spread": self.spread,
+            "bid_depth": self.bid_depth,
+            "ask_depth": self.ask_depth,
+            "imbalance": self.imbalance,
+        }
+
+
 @dataclass
 class Signal:
     """策略產生的訊號；由交易引擎在下一個 bar 開盤執行。"""
@@ -219,7 +284,7 @@ class OrderEvent:
 
 @dataclass
 class AccountSnapshot:
-    """帳戶/部位快照，供風控與報告使用。"""
+    """帳戶/部位快照，供風控、對帳與報告使用。"""
 
     ts: datetime
     equity: float
@@ -227,7 +292,39 @@ class AccountSnapshot:
     unrealized_pnl: float = 0.0
     margin_used: float = 0.0
     positions: List[Position] = field(default_factory=list)
+    available_margin: Optional[float] = None
+    initial_margin: Optional[float] = None
+    maintenance_margin: Optional[float] = None
+    margin_call: Optional[float] = None
+    risk_indicator: Optional[float] = None
+    source: str = "local"
+    stale: bool = False
 
     @property
     def margin_usage_pct(self) -> float:
         return self.margin_used / self.equity if self.equity else 0.0
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {
+            "ts": self.ts.isoformat(),
+            "equity": round(float(self.equity), 2),
+            "realized_pnl": round(float(self.realized_pnl), 2),
+            "unrealized_pnl": round(float(self.unrealized_pnl), 2),
+            "margin_used": round(float(self.margin_used), 2),
+            "available_margin": self.available_margin,
+            "initial_margin": self.initial_margin,
+            "maintenance_margin": self.maintenance_margin,
+            "margin_call": self.margin_call,
+            "risk_indicator": self.risk_indicator,
+            "source": self.source,
+            "stale": self.stale,
+            "positions": [
+                {
+                    "symbol": p.symbol,
+                    "qty": p.qty,
+                    "avg_price": round(float(p.avg_price), 4),
+                }
+                for p in self.positions
+                if p.qty
+            ],
+        }

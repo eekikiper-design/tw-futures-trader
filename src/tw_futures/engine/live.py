@@ -439,6 +439,19 @@ class LiveEngine:
             max_age_sec=self.config.data.feature_stale_sec,
             max_age_bars=self.config.data.feature_stale_bars,
         )
+        account_payload = None
+        if hasattr(self.broker, "account_snapshot"):
+            try:
+                account_payload = self.broker.account_snapshot().as_dict()
+            except Exception:  # pragma: no cover - 防禦性
+                account_payload = None
+        order_health = None
+        session = getattr(self, "session", None)
+        if session is not None and hasattr(session, "order_health"):
+            try:
+                order_health = session.order_health()
+            except Exception:  # pragma: no cover - 防禦性
+                order_health = None
         payload = {
             "ts": now.isoformat(),
             "started_at": self._started_at.isoformat(),
@@ -461,6 +474,8 @@ class LiveEngine:
             "error_count": self._error_count,
             "quality": self.stream_quality.snapshot(),
             "features": feature_health,
+            "account": account_payload,
+            "order_health": order_health,
             "config": self.config.summary(),
             "config_detail": self.config.to_summary_dict(),
         }

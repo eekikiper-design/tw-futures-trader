@@ -1,6 +1,6 @@
 # Shioaji 資料盤點 × 資料流架構
 
-> 日期：2026-11-13 ｜ 版本：0.25.0
+> 日期：2026-11-13 ｜ 版本：0.26.0
 > 對象：永豐 Shioaji Python SDK 1.7.x（本專案 pin `>=1.7.10,<2`）
 > 注意：本文以 **Python 物件欄位** 為主；HTTP/SSE 的欄位名不同（例如 Python `snap.ts`、HTTP `datetime`），不可混用。
 
@@ -135,10 +135,10 @@ info = api.contracts.info(base)                   # typed Info（按需載入）
 
 | 欄位 | 意義 | 目前使用 | 建議用途 / 時機 |
 |---|---|---|---|
-| `bid_price[0..4]` | 買 1–5 檔 | 只用 [0] | 深度、支撐 |
-| `bid_volume[0..4]` | 買量 1–5 檔 | 只用 [0] | 深度、滑價 |
-| `ask_price[0..4]` | 賣 1–5 檔 | 只用 [0] | 深度、壓力 |
-| `ask_volume[0..4]` | 賣量 1–5 檔 | 只用 [0] | 深度、滑價 |
+| `bid_price[0..4]` | 買 1–5 檔 | ✅ 存 OrderBook | 深度、支撐 |
+| `bid_volume[0..4]` | 買量 1–5 檔 | ✅ 存 OrderBook | 深度、滑價 |
+| `ask_price[0..4]` | 賣 1–5 檔 | ✅ 存 OrderBook | 深度、壓力 |
+| `ask_volume[0..4]` | 賣量 1–5 檔 | ✅ 存 OrderBook | 深度、滑價 |
 
 **使用時機**
 
@@ -146,7 +146,7 @@ info = api.contracts.info(base)                   # typed Info（按需載入）
 - 執行：估算 marketable limit 的滑價；避免在 1 檔薄量吃單。
 - 風控：買賣價差過大時阻擋新進場。
 
-> 目前 `ShioajiSession._handle_bidask` 只把第 1 檔塞進 `_quotes`，2–5 檔完全丟棄。
+> 2026-11-13 更新：`ShioajiSession` 已保存 5 檔 `OrderBook`；下單前優先用 book，5 秒過期才 fallback snapshot。深度尚未進 ExecutionKernel 的 liquidity guard。
 
 ### Snapshot
 
@@ -199,13 +199,13 @@ info = api.contracts.info(base)                   # typed Info（按需載入）
 
 | 欄位 | 意義 | 目前使用 | 建議用途 / 時機 |
 |---|---|---|---|
-| `equity` | 權益數 | ✅ | 風控 equity |
+| `equity` | 權益數 | ✅ AccountSnapshot | 風控 equity |
 | `equity_amount` | 權益總值 | ❌ | 對帳 |
-| `initial_margin` | 原始保證金 | ❌ | 開倉前檢查 |
-| `maintenance_margin` | 維持保證金 | ❌ | 追繳風險 |
-| `available_margin` | 可用保證金 | ❌ | 口數上限 |
-| `margin_call` | 追繳金額 | ❌ | 立即 halt |
-| `risk_indicator` | 風險指標 | ❌ | 風控燈號 |
+| `initial_margin` | 原始保證金 | ✅ AccountSnapshot | 開倉前檢查 |
+| `maintenance_margin` | 維持保證金 | ✅ AccountSnapshot | 追繳風險 |
+| `available_margin` | 可用保證金 | ✅ AccountSnapshot | 口數上限 |
+| `margin_call` | 追繳金額 | ✅ AccountSnapshot | 立即 halt |
+| `risk_indicator` | 風險指標 | ✅ AccountSnapshot | 風控燈號 |
 | `future_open_position` | 期貨未平倉損益 | ❌ | 即時 P&L |
 | `today_future_open_position` | 今日未平倉 | ❌ | 當沖/留倉 |
 | `future_settle_profitloss` | 結算損益 | ❌ | 日結 |

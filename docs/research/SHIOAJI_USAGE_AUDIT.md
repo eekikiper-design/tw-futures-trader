@@ -102,9 +102,15 @@
 4. 真實 simulation 的 PartFilled smoke test。
 5. 部分成交後與 `list_positions` 對帳（H3）。
 
-### H3 — 部位/權益對帳不足（高）
+### H3 — 部位/權益對帳不足（部分處理）
 
-現況：
+現況（2026-11-13 更新）：
+
+- 已新增 `AccountSnapshot`（equity / available / initial / maintenance / margin_call / risk_indicator）。
+- 但 `list_positions` 仍只在啟動同步；尚未週期對帳。
+- `margin_call` / `risk_indicator` 尚未觸發 halt。
+
+原始問題：
 
 - `sync_positions()` 只在 LiveEngine `_prepare()` 啟動時呼叫一次。
 - 進場後 `_positions` 由本地 `apply_fill` 更新，沒有定期與券商比對。
