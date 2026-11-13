@@ -131,6 +131,10 @@ IMPLEMENTED_SPECS: Dict[str, StrategySpec] = {
             (5,), 365, 30,
         ),
     ),
+    "rsi_kd_macd": StrategySpec(
+        "rsi_kd_macd", "momentum", "long/short",
+        _req([DataKind.BARS], [Feature.ATR, Feature.RSI, Feature.KD, Feature.MACD], (5, 15, 30), 365, 60),
+    ),
 }
 
 
@@ -139,11 +143,6 @@ RESEARCH_SPECS: Dict[str, StrategySpec] = {
     "breakout_channel": StrategySpec(
         "breakout_channel", "breakout", "long/short",
         _req([DataKind.BARS, DataKind.VOLUME], [Feature.ATR, Feature.CHANNEL], (5, 15, 60), 730, 60),
-        implemented=False,
-    ),
-    "rsi_kd_macd": StrategySpec(
-        "rsi_kd_macd", "momentum", "long/short",
-        _req([DataKind.BARS], [Feature.ATR, Feature.RSI, Feature.KD, Feature.MACD], (5, 15, 30), 365, 60),
         implemented=False,
     ),
     "vwap_volume_profile": StrategySpec(

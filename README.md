@@ -37,7 +37,7 @@ Gemini 2.5 Pro 的完整藍圖是「終極北極星」，GLM-5.1 的評估則指
 - **模擬撮合含成本**：手續費、期貨交易稅、滑價
 - **績效報告**：總報酬、年化、Sharpe、Sortino、Calmar、最大回撤、勝率、獲利因子、期望值、最大連續虧損
 - **Walk-forward 分析**：樣本內網格搜尋 → 樣本外驗證 → 參數穩定度，用滾動窗口檢查策略是否只是過擬合
-- **多策略比較**：內建「均線趨勢」「布林均值回歸」「PBD 拍賣結構」「Market Profile 80%」「ORB」「區間反轉」六個家族，同一組 WF 窗口比較 OOS 績效、日報酬相關性與等權組合
+- **多策略比較**：內建「均線趨勢」「布林均值回歸」「PBD 拍賣結構」「Market Profile 80%」「ORB」「區間反轉」「RSI/KD/MACD」七個家族，同一組 WF 窗口比較 OOS 績效、日報酬相關性與等權組合
 - **資料品質層**：缺 bar／重複／無效 OHLC／零成交量／日內斷層，寫入 journal 並在 dashboard 顯示
 - **日報**：從 journal 產生 Markdown 日報，寫入 reports 表，dashboard 可直接閱讀
 - **交易日誌**：SQLite 記錄 runs / decisions / orders / fills / trades / equity / data_quality / reports（可稽核）
@@ -46,7 +46,7 @@ Gemini 2.5 Pro 的完整藍圖是「終極北極星」，GLM-5.1 的評估則指
 - **即時串流品質監控**：tick/bar stale、缺 bar、重複、亂序、無效 OHLC；critical 時禁止新進場
 - **通知**：可選 Telegram（環境變數設定即可）
 - **Kill Switch**：專案根目錄出現 `KILL_SWITCH` 檔案即強制平倉停機
-- **測試**：112 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
+- **測試**：115 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
 
 ---
 
@@ -103,7 +103,7 @@ tw-futures-trader/
 │   ├── models.py               # Bar/Tick/Order/Fill/Position/TradeRecord
 │   ├── data/                   # synthetic / csv / shioaji / replay / tick 聚合
 │   ├── broker/                 # base / paper / shioaji / ledger
-│   ├── strategy/               # base / indicators / ma_cross / mean_reversion / pbd / market_profile_80 / orb / range_reversal
+│   ├── strategy/               # base / indicators / ma_cross / mean_reversion / pbd / market_profile_80 / orb / range_reversal / rsi_kd_macd
 │   ├── risk/manager.py         # 風控（核心）
 │   ├── engine/backtest.py      # 回測引擎
 │   ├── engine/live.py          # paper/live 引擎
@@ -506,10 +506,12 @@ costs:
 | `market_profile_80` | Market Profile 80% 規則（前日 VA + 30 分確認） | confirmation_periods / target_mode / value_area_pct | confirmation 1/2 × target opposite/poc |
 | `opening_range_breakout` | 台指期早盤 ORB（08:45–09:15） | or_minutes / stop_points / rr / min_or_atr | or_minutes 15/30/60 × min_or_atr |
 | `range_reversal` | 台指期 PDH/PDL 假突破反轉 | stop_points / rr / max_breakout_bars / max_or_atr | max_breakout_bars 1/2/3 × rr |
+| `rsi_kd_macd` | RSI/KD/MACD baseline（reversion/momentum） | mode / rsi_period / min_confirmations / rr | mode reversion/momentum × confirmation 2/3 |
 
 > PBD 的規則、限制與 Phase 1 回測結果見 [`docs/strategies/pbd_inspired.md`](docs/strategies/pbd_inspired.md)。
 > MP80 的規則與結果見 [`docs/strategies/market_profile_80.md`](docs/strategies/market_profile_80.md)。
 > 台指期 ORB / 區間反轉結果見 [`docs/research/PHASE2B_INDEX_STRUCTURES.md`](docs/research/PHASE2B_INDEX_STRUCTURES.md)。
+> RSI/KD/MACD baseline 見 [`docs/strategies/rsi_kd_macd.md`](docs/strategies/rsi_kd_macd.md)。
 
 ### 架構文件
 
@@ -736,7 +738,7 @@ touch KILL_SWITCH
 
 ```bash
 source .venv/bin/activate
-pytest -q                      # 112 項測試
+pytest -q                      # 115 項測試
 python -m tw_futures backtest --days 20
 ```
 
@@ -787,6 +789,7 @@ python -m tw_futures backtest --days 20
 | v0.19.0 | 2026-11-13 | WeeklyVPProvider；pbd_inspired 週線過濾改用 shared 前一週 VP |
 | v0.20.0 | 2026-11-13 | OpeningRangeProvider；ORB / range_reversal 改用 shared opening range |
 | v0.21.0 | 2026-11-13 | RSI / KD / MACD providers（特徵層；尚未接策略） |
+| v0.22.0 | 2026-11-13 | RSI/KD/MACD baseline 策略（reversion/momentum）；全期回測皆為負 |
 
 ---
 

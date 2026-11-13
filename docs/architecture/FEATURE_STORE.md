@@ -40,9 +40,9 @@ class MarketView:
 | `PriorDayVAProvider` | ✅ |
 | `WeeklyVPProvider` | ✅ |
 | `OpeningRangeProvider` | ✅ |
-| `RSIProvider` | ✅（尚未接策略） |
-| `KDProvider` | ✅（尚未接策略） |
-| `MACDProvider` | ✅（尚未接策略） |
+| `RSIProvider` | ✅（`rsi_kd_macd`） |
+| `KDProvider` | ✅（`rsi_kd_macd`） |
+| `MACDProvider` | ✅（`rsi_kd_macd`） |
 | `FeatureStore` | ✅ |
 | `MarketView` | ✅ |
 | BacktestEngine 整合 | ✅ |
@@ -71,7 +71,7 @@ class MarketView:
 - `FeatureStore` / `ATRProvider` / `MarketView` 單元測試
 - `ma_cross` 有/無 view 的訊號與 stop/tp 完全一致
 - 2330-only 5 分 K 回測：-18.3%、136 筆，與遷移前一致
-- 全測試：112 passed
+- 全測試：115 passed
 
 ## FeatureFreshness
 
@@ -100,6 +100,6 @@ class MarketView:
 ## 下一步
 
 1. 把 PBD detector 內的方框 VP 抽成 utility（暫不進 FeatureStore）。
-2. 用 RSI/KD/MACD 開新策略（下一個研究）。
+2. 若 RSI/KD/MACD baseline 要繼續，先加 trend/time filter 並做 IS/OOS。
 2. 把 `mean_reversion` 的 Bollinger 以外的指標逐步遷移。
 3. 把 `MarketView` 變成策略唯一的資料入口。

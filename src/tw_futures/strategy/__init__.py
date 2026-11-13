@@ -11,6 +11,7 @@ from .pbd import PBDStrategy
 from .market_profile_80 import MarketProfile80Strategy
 from .opening_range_breakout import OpeningRangeBreakoutStrategy
 from .range_reversal import RangeReversalStrategy
+from .rsi_kd_macd import RSIKDMACDStrategy
 
 STRATEGIES: Dict[str, Type[Strategy]] = {
     MACrossStrategy.name: MACrossStrategy,
@@ -19,6 +20,7 @@ STRATEGIES: Dict[str, Type[Strategy]] = {
     MarketProfile80Strategy.name: MarketProfile80Strategy,
     OpeningRangeBreakoutStrategy.name: OpeningRangeBreakoutStrategy,
     RangeReversalStrategy.name: RangeReversalStrategy,
+    RSIKDMACDStrategy.name: RSIKDMACDStrategy,
 }
 
 
