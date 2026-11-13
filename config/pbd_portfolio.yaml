@@ -1,0 +1,184 @@
+# =============================================================================
+# 台灣股票期貨自動交易系統 — 主設定檔
+# -----------------------------------------------------------------------------
+# mode 可選：
+#   backtest  回測（預設，不需要任何帳號）
+#   paper     模擬交易：接 Shioaji 即時行情，但由本程式模擬成交（不下真單）
+#   live      正式下單（需 API Key + CA 憑證 + 明確開啟多道安全開關）
+# =============================================================================
+
+mode: backtest
+
+# -----------------------------------------------------------------------------
+# 交易標的（股票期貨）
+# -----------------------------------------------------------------------------
+# underlying       : 標的股票代碼（例：2330 台積電）
+# product          : 期貨商品代碼（例：CDF = 台積電期貨、QFF = 小型台積電期貨）
+#                    留 null 時，程式會用 Shioaji 依「標的股票」自動找對應期貨
+# multiplier       : 契約單位。一般股票期貨 = 2000 股；小型股票期貨 = 100 股
+# margin_rate      : 原始保證金比率（期交所會依風險級距公告，常見 13.5%~24.3%）
+# tick             : 最小升降單位；null = 依股價級距自動判定
+# last_trading_date: 最後交易日（回測用；live/paper 會自動從 Shioaji 取得）
+# base_price       : 僅 synthetic 資料源使用，模擬起始價格
+symbols:
+  # PBD 多標的組合（多為 2,000 股/口；2330 用小型 QFF 降低資金門檻）
+  - underlying: "2330"
+    product: "QFF"
+    name: "小型台積電期貨"
+    multiplier: 100
+    margin_rate: 0.135
+    tick: null
+    last_trading_date: null
+    base_price: 1500.0
+
+  - underlying: "2317"
+    product: null
+    name: "鴻海期貨"
+    multiplier: 2000
+    margin_rate: 0.162
+    tick: null
+    last_trading_date: null
+    base_price: 220.0
+
+  - underlying: "2454"
+    product: null
+    name: "聯發科期貨"
+    multiplier: 2000
+    margin_rate: 0.162
+    tick: null
+    last_trading_date: null
+    base_price: 1300.0
+
+  - underlying: "2308"
+    product: null
+    name: "台達電期貨"
+    multiplier: 2000
+    margin_rate: 0.162
+    tick: null
+    last_trading_date: null
+    base_price: 400.0
+
+  - underlying: "2303"
+    product: null
+    name: "聯電期貨"
+    multiplier: 2000
+    margin_rate: 0.162
+    tick: null
+    last_trading_date: null
+    base_price: 50.0
+
+  - underlying: "2412"
+    product: null
+    name: "中華電期貨"
+    multiplier: 2000
+    margin_rate: 0.162
+    tick: null
+    last_trading_date: null
+    base_price: 120.0
+
+# -----------------------------------------------------------------------------
+# 資料源
+# -----------------------------------------------------------------------------
+data:
+  # synthetic：內建模擬行情（離線可跑，適合驗證程式與策略）
+  # csv      ：讀取 data/bars/{股票代碼}.csv（欄位 ts,open,high,low,close,volume）
+  # shioaji  ：向 Shioaji 抓 1 分 K（需 API Key）
+  source: synthetic
+
+  csv_dir: data/bars
+
+  synthetic:
+    seed: 42
+    base_price: 1500.0
+    daily_vol: 0.018      # 日波動率
+    drift: 0.00002        # 每分鐘漂移（可為負）
+    mean_reversion: 0.00003  # 均值回歸強度（避免模擬價格無限漂移）
+    spread_ticks: 1
+
+  shioaji:
+    # 單次 kbars 查詢上限 30 天，程式會自動分段
+    chunk_days: 29
+    cache_dir: data/cache
+
+# -----------------------------------------------------------------------------
+# 策略（可用 python -m tw_futures strategies 列出所有可用策略）
+# -----------------------------------------------------------------------------
+strategy:
+  name: ma_cross
+  params:
+    fast: 10              # 快線週期（以 strategy bar 為單位）
+    slow: 30              # 慢線週期
+    atr_period: 14
+    atr_stop_mult: 2.0    # 停損 = 進場價 - ATR × 倍數
+    take_profit_rr: 2.0   # 停利 = 進場價 + 風險 × RR（0 = 不設停利）
+    allow_short: false    # 是否允許做空
+    min_bars: 35          # 至少累積幾根 bar 才開始交易
+
+# -----------------------------------------------------------------------------
+# Walk-forward 分析（避免過擬合）
+# -----------------------------------------------------------------------------
+walkforward:
+  is_days: 40          # 樣本內天數（參數搜尋）
+  oos_days: 10         # 樣本外天數（驗證）
+  step_days: 10        # 每次往前滾動幾個交易日
+  objective: sharpe    # 參數選擇目標：sharpe / sortino / calmar / total_return / profit_factor / expectancy / net_profit
+  min_trades: 3        # 樣本內至少幾筆交易才納入評分
+  warmup_days: 5       # 每個窗口前先餵幾天資料暖機（不交易）
+  anchored: false      # true = 樣本內從頭累積（anchored walk-forward）
+  grid:                # 參數網格（只列出要搜尋的參數）
+    fast: [5, 10, 20]
+    slow: [20, 30, 60]
+
+# -----------------------------------------------------------------------------
+# 風控（這一層是保護資金的核心，請務必依自身資金規模調整）
+# -----------------------------------------------------------------------------
+risk:
+  equity: 1000000              # 起始權益（回測 / 模擬用）
+  risk_per_trade_pct: 0.01     # 每筆交易最大風險佔權益比例（1%）
+  max_position_contracts: 3    # 單一標的最大口數
+  max_daily_loss_pct: 0.03     # 單日虧損上限（3%）→ 觸發後當日停止交易並平倉
+  max_margin_usage_pct: 0.5    # 保證金使用上限（50%）
+  session_start: "08:50"       # 允許進場時間（避開開盤前 5 分鐘）
+  session_end: "13:30"         # 停止進場時間
+  entry_cutoff_min: 10         # 收盤前 N 分鐘不再開新倉
+  flatten_at_close: true       # 收盤前強制平倉（不留倉）
+  rollover_days: 2             # 到期前 N 天停止新倉並平倉
+  price_limit_pct: 0.10        # 漲跌停幅度（股票期貨 ±10%），用於避免追價
+
+# -----------------------------------------------------------------------------
+# 成本（回測用；實際手續費依券商合約）
+# -----------------------------------------------------------------------------
+costs:
+  fee_per_contract: 40         # 每口單邊手續費（新台幣）
+  tax_rate: 0.00002            # 期貨交易稅率（十萬分之二），買賣各課一次
+  slippage_ticks: 1            # 模擬滑價（以 tick 為單位）
+
+# -----------------------------------------------------------------------------
+# 執行
+# -----------------------------------------------------------------------------
+execution:
+  bar_interval_min: 5          # 策略 K 線週期（分鐘）
+  order_timeout_sec: 30        # 實盤委託等待成交秒數
+  poll_interval_sec: 2         # 實盤輪詢間隔
+  session_open_wait_min: 5     # 開盤後至少等幾分鐘才允許交易
+
+# -----------------------------------------------------------------------------
+# 永豐 Shioaji
+# -----------------------------------------------------------------------------
+shioaji:
+  simulation: true             # true = 模擬環境（不會動用真錢）
+  production: false            # true = 正式環境（真實下單；需另開安全開關）
+  api_key_env: SJ_API_KEY
+  secret_key_env: SJ_SEC_KEY
+  ca_path_env: SJ_CA_PATH
+  ca_passwd_env: SJ_CA_PASSWD
+
+# -----------------------------------------------------------------------------
+# 日誌與報告
+# -----------------------------------------------------------------------------
+logging:
+  level: INFO
+  dir: logs
+
+reports:
+  dir: reports

@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tw-futures 交易監控</title>
+<style>
+  :root{
+    --bg:#0b1220; --panel:#111a2b; --panel2:#0e1626; --line:#1f2a3d;
+    --text:#e5edf8; --muted:#8fa3bf; --green:#22c55e; --red:#ef4444;
+    --amber:#f59e0b; --blue:#38bdf8; --violet:#a78bfa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;
+         padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;
+         background:rgba(11,18,32,.92);backdrop-filter:blur(8px);z-index:5}
+  header h1{font-size:16px;margin:0;letter-spacing:.4px}
+  header .sub{color:var(--muted);font-size:12px;margin-left:8px}
+  .controls{display:flex;align-items:center;gap:10px}
+  select,button{background:var(--panel2);color:var(--text);border:1px solid var(--line);
+                border-radius:8px;padding:7px 10px;font-size:13px}
+  button{cursor:pointer}
+  button:hover{border-color:#33415c}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--green)}
+  .dot.bad{background:var(--red)}
+  main{padding:18px 20px 40px;max-width:1280px;margin:0 auto}
+  .banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;
+          background:linear-gradient(90deg,rgba(56,189,248,.10),rgba(167,139,250,.06));
+          border:1px solid #24405c;border-radius:12px;padding:12px 14px;margin-bottom:16px}
+  .banner.stopped{background:rgba(148,163,184,.06);border-color:#2b3a52}
+  .banner .badge{padding:2px 8px;border-radius:999px;font-size:12px;
+                 background:rgba(34,197,94,.15);color:var(--green);border:1px solid rgba(34,197,94,.3)}
+  .banner.stopped .badge{background:rgba(148,163,184,.12);color:var(--muted);border-color:#33415c}
+  .banner .k{color:var(--muted);font-size:12px}
+  .banner .v{font-variant-numeric:tabular-nums}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{background:#13233a;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:12px}
+  .chip.long{color:var(--green)} .chip.short{color:var(--red)}
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+  .metric{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .metric .label{color:var(--muted);font-size:12px}
+  .metric .value{font-size:20px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+  .metric .value.green{color:var(--green)} .metric .value.red{color:var(--red)}
+  .charts{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:16px}
+  .chart{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .chart h2{margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:500}
+  canvas{width:100%;display:block}
+  .panels{display:grid;grid-template-columns:1.45fr 1fr;gap:12px}
+  @media (max-width:980px){.panels{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .panel h2{margin:0;padding:12px 14px;font-size:13px;color:var(--muted);font-weight:500;
+            border-bottom:1px solid var(--line)}
+  .tabs{display:flex;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .tab{background:transparent;border:1px solid transparent;color:var(--muted);padding:5px 10px}
+  .tab.active{color:var(--text);border-color:var(--line);background:var(--panel2)}
+  .table-wrap{max-height:430px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+  th,td{padding:7px 10px;text-align:left;border-bottom:1px solid rgba(31,42,61,.7);white-space:nowrap}
+  th{position:sticky;top:0;background:var(--panel2);color:var(--muted);font-weight:500;z-index:1}
+  tr:hover td{background:rgba(56,189,248,.04)}
+  .buy{color:var(--green)} .sell{color:var(--red)}
+  .ok{color:var(--green)} .no{color:var(--red)}
+  pre{margin:0;padding:12px 14px;max-height:280px;overflow:auto;font-size:11.5px;
+      color:#a9bbd4;background:var(--panel2);white-space:pre-wrap;word-break:break-all}
+  footer{color:#5b6d88;font-size:11.5px;text-align:center;padding:0 0 24px}
+  .empty{padding:28px;text-align:center;color:var(--muted)}
+  .hidden{display:none}
+  .runinfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:16px}
+  .kv{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .kv .k{color:var(--muted);font-size:11.5px}
+  .kv .v{font-size:13.5px;margin-top:2px;word-break:break-word}
+  .banner.error{background:rgba(239,68,68,.10);border-color:#7f1d1d}
+  .banner.error .badge{background:rgba(239,68,68,.15);color:#fca5a5;border-color:rgba(239,68,68,.4)}
+  .research{margin-bottom:16px}
+  .research-meta{padding:10px 14px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>tw-futures 交易監控</h1>
+    <span class="sub">唯讀 · 本機監控面板</span>
+  </div>
+  <div class="controls">
+    <select id="runSelect" title="選擇執行紀錄"></select>
+    <span class="dot" id="refreshDot"></span>
+    <span id="refreshText" class="sub">自動更新</span>
+  </div>
+</header>
+
+<main>
+  <section id="statusBanner" class="banner hidden"></section>
+
+  <section class="runinfo" id="runInfo"></section>
+
+  <section class="metrics" id="metrics"></section>
+
+  <section class="panel research hidden" id="researchPanel">
+    <h2 id="researchTitle">研究結果</h2>
+    <div id="researchBody"></div>
+  </section>
+
+  <section class="panel hidden" id="qualityPanel">
+    <h2>資料品質 <span class="sub">缺 bar / 重複 / 斷層 / 零量</span></h2>
+    <div class="table-wrap" id="qualityBody"></div>
+  </section>
+
+  <section class="panel hidden" id="reportsPanel">
+    <h2>交易日報
+      <select id="reportSelect" style="margin-left:8px"></select>
+    </h2>
+    <pre id="reportView">載入中…</pre>
+  </section>
+
+  <section class="charts">
+    <div class="chart">
+      <h2>權益曲線 <span id="equityRange" class="sub"></span></h2>
+      <canvas id="equityChart" height="220"></canvas>
+    </div>
+    <div class="chart">
+      <h2>回撤</h2>
+      <canvas id="ddChart" height="110"></canvas>
+    </div>
+  </section>
+
+  <section class="panels">
+    <div class="panel">
+      <h2>交易過程</h2>
+      <div class="tabs" id="tabs">
+        <button class="tab active" data-tab="trades">交易明細</button>
+        <button class="tab" data-tab="decisions">策略決策</button>
+        <button class="tab" data-tab="orders">委託</button>
+        <button class="tab" data-tab="fills">成交</button>
+      </div>
+      <div class="table-wrap" id="tableWrap"></div>
+    </div>
+    <div class="panel">
+      <h2>系統訊息 <span id="logFile" class="sub"></span></h2>
+      <pre id="logView">載入中…</pre>
+    </div>
+  </section>
+</main>
+
+<footer>本頁僅供本機查看，無任何下單功能；請勿將 port 對外開放。</footer>
+
+<script>
+const state = {
+  runs: [], runId: null, detail: null, status: null, logs: null,
+  quality: null, reports: [], reportId: null, report: null,
+  tab: "trades", timer: null
+};
+
+const $ = (id) => document.getElementById(id);
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+function num(value, digits = 0) {
+  if (value === null || value === undefined || value === "") return "—";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  return n.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+}
+function pct(value, digits = 2) {
+  if (value === null || value === undefined) return "—";
+  const n = Number(value);
+  return Number.isFinite(n) ? (n * 100).toFixed(digits) + "%" : "—";
+}
+function ts(value) {
+  if (!value) return "—";
+  return String(value).replace("T", " ").slice(0, 19);
+}
+function sideClass(value) {
+  return String(value).toLowerCase() === "buy" ? "buy" : "sell";
+}
+function metricCard(label, value, cls = "") {
+  return `<div class="metric"><div class="label">${esc(label)}</div>
+          <div class="value ${cls}">${value}</div></div>`;
+}
+
+async function getJSON(url) {
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+function setRefresh(ok, text) {
+  $("refreshDot").className = "dot" + (ok ? "" : " bad");
+  $("refreshText").textContent = text;
+}
+
+async function fetchRuns() {
+  const data = await getJSON("/api/runs");
+  state.runs = data.runs || [];
+  const select = $("runSelect");
+  select.innerHTML = state.runs.length
+    ? state.runs.map((run) =>
+        `<option value="${esc(run.run_id)}">${ts(run.started_at)} · ${esc(run.mode)} · ${run.trades || 0} 筆</option>`
+      ).join("")
+    : `<option value="">（尚無執行紀錄）</option>`;
+  if (state.runId && !state.runs.some((run) => run.run_id === state.runId)) {
+    state.runId = null;
+  }
+  if (!state.runId && state.runs.length) {
+    state.runId = state.runs[0].run_id;
+  }
+  select.value = state.runId || "";
+}
+
+function renderStatus() {
+  const banner = $("statusBanner");
+  const payload = state.status;
+  if (!payload || !payload.status) { banner.classList.add("hidden"); return; }
+  const s = payload.status;
+  const stale = payload.stale;
+  const age = payload.age_seconds == null ? "?" : Math.round(payload.age_seconds);
+  const hasError = Number(s.error_count || 0) > 0;
+  const quality = s.quality || {};
+  const qualityCritical = Boolean(quality.critical);
+  const qualityStatus = quality.status || "—";
+  const qualitySymbols = (quality.symbols || [])
+    .map((item) => `${item.symbol}:${item.status}${item.tick_age_sec == null ? "" : " " + Math.round(item.tick_age_sec) + "s"}`)
+    .join("｜");
+  const cls = hasError || qualityCritical
+    ? "banner error"
+    : (stale || !s.running ? "banner stopped" : "banner");
+  const positions = s.positions || {};
+  const chips = Object.entries(positions).map(([symbol, pos]) => {
+    const side = pos.qty > 0 ? "多" : "空";
+    return `<span class="chip ${pos.qty > 0 ? "long" : "short"}">${esc(symbol)} ${side}${Math.abs(pos.qty)} @ ${num(pos.avg_price, 1)}</span>`;
+  }).join("");
+  banner.className = cls;
+  banner.innerHTML = `
+    <span class="badge">${s.running && !stale ? "運行中" : "已停止 / 無心跳"}</span>
+    <span><span class="k">模式</span> <span class="v">${esc(s.mode)}</span></span>
+    <span><span class="k">權益</span> <span class="v">${num(s.equity)}</span></span>
+    <span><span class="k">未實現</span> <span class="v ${Number(s.unrealized) >= 0 ? "ok" : "no"}">${num(s.unrealized)}</span></span>
+    <span><span class="k">已實現</span> <span class="v">${num(s.realized)}</span></span>
+    <span><span class="k">保證金</span> <span class="v">${num(s.margin_used)}</span></span>
+    <span><span class="k">心跳</span> <span class="v">${age}s 前</span></span>
+    <span><span class="k">資料品質</span> <span class="v ${qualityCritical ? "no" : "ok"}">${esc(qualityStatus)}</span>
+      <span class="sub">${esc(qualitySymbols)}</span></span>
+    <span><span class="k">最新訊息</span> <span class="v">${esc(s.last_event || "—")}</span></span>
+    ${hasError ? `<span><span class="k">錯誤</span> <span class="v no">${s.error_count}｜${esc(s.last_error || "")}</span></span>` : ""}
+    <span class="chips">${chips || '<span class="chip">空手</span>'}</span>`;
+}
+
+function renderMetrics() {
+  const container = $("metrics");
+  const m = (state.detail && state.detail.metrics) || {};
+  if (!m.final_equity) { container.innerHTML = ""; return; }
+  const pnlClass = Number(m.total_return) >= 0 ? "green" : "red";
+  container.innerHTML = [
+    metricCard("期末權益", num(m.final_equity)),
+    metricCard("總報酬", pct(m.total_return), pnlClass),
+    metricCard("最大回撤", pct(m.max_drawdown), "red"),
+    metricCard("交易筆數", num(m.trades)),
+    metricCard("勝率", pct(m.win_rate, 1)),
+    metricCard("獲利因子", m.profit_factor == null ? "—" : num(m.profit_factor, 2)),
+    metricCard("手續費+稅", num(m.total_fees)),
+  ].join("");
+}
+
+function drawLine(canvas, values, color, areaBaseline) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.floor(rect.width * dpr);
+  canvas.height = Math.floor(rect.height * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const w = rect.width, h = rect.height;
+  ctx.clearRect(0, 0, w, h);
+  if (!values || values.length < 2) {
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "12px sans-serif";
+    ctx.fillText("尚無資料", 12, 20);
+    return;
+  }
+  const padL = 6, padR = 6, padT = 10, padB = 8;
+  let min = Math.min(...values), max = Math.max(...values);
+  if (areaBaseline === "zero") { min = Math.min(min, 0); max = Math.max(max, 0); }
+  if (min === max) { min -= 1; max += 1; }
+  const span = max - min;
+  min -= span * 0.06; max += span * 0.06;
+  const x = (i) => padL + (w - padL - padR) * (i / (values.length - 1));
+  const y = (v) => padT + (h - padT - padB) * (1 - (v - min) / (max - min));
+
+  ctx.strokeStyle = "rgba(148,163,184,.13)";
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) {
+    const yy = padT + (h - padT - padB) * (i / 3);
+    ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke();
+  }
+
+  const zeroY = areaBaseline === "zero" ? y(0) : (h - padB);
+  ctx.beginPath();
+  ctx.moveTo(x(0), zeroY);
+  values.forEach((v, i) => ctx.lineTo(x(i), y(v)));
+  ctx.lineTo(x(values.length - 1), zeroY);
+  ctx.closePath();
+  ctx.fillStyle = color + "22";
+  ctx.fill();
+
+  ctx.beginPath();
+  values.forEach((v, i) => { i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)); });
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.7;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+}
+
+function renderCharts() {
+  const rows = (state.detail && state.detail.equity) || [];
+  drawLine($("equityChart"), rows.map((row) => Number(row.equity)), "#38bdf8", "bottom");
+  drawLine($("ddChart"), rows.map((row) => Number(row.drawdown || 0)), "#ef4444", "zero");
+  $("equityRange").textContent = rows.length
+    ? `${ts(rows[0].ts)} ~ ${ts(rows[rows.length - 1].ts)}`
+    : "";
+}
+
+function tableHTML(columns, rows) {
+  if (!rows || !rows.length) return '<div class="empty">尚無資料</div>';
+  const head = columns.map((col) => `<th>${esc(col.label)}</th>`).join("");
+  const body = rows.map((row) => {
+    const cells = columns.map((col) => {
+      const raw = typeof col.value === "function" ? col.value(row) : row[col.value];
+      return `<td class="${col.cls ? col.cls(row) : ""}">${col.html ? raw : esc(raw ?? "—")}</td>`;
+    }).join("");
+    return `<tr>${cells}</tr>`;
+  }).join("");
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function renderTables() {
+  const detail = state.detail || {};
+  const wrap = $("tableWrap");
+  if (!detail.run) {
+    wrap.innerHTML = '<div class="empty">尚無執行紀錄。先跑一次 backtest / replay，或在 paper/live 模式下啟動引擎。</div>';
+    return;
+  }
+  if (state.tab === "trades") {
+    wrap.innerHTML = tableHTML([
+      { label: "標的", value: "symbol" },
+      { label: "方向", value: "side", cls: (r) => sideClass(r.side) },
+      { label: "口數", value: "qty" },
+      { label: "進場", value: (r) => ts(r.entry_ts) },
+      { label: "進場價", value: (r) => num(r.entry_price, 1) },
+      { label: "出場", value: (r) => ts(r.exit_ts) },
+      { label: "出場價", value: (r) => num(r.exit_price, 1) },
+      { label: "淨損益", value: (r) => num(r.pnl), cls: (r) => Number(r.pnl) >= 0 ? "ok" : "no" },
+      { label: "出場原因", value: "exit_reason" },
+    ], detail.trades);
+  } else if (state.tab === "decisions") {
+    wrap.innerHTML = tableHTML([
+      { label: "時間", value: (r) => ts(r.ts) },
+      { label: "標的", value: "symbol" },
+      { label: "動作", value: "action" },
+      { label: "核准", value: (r) => Number(r.approved) ? "✓" : "✗",
+        cls: (r) => Number(r.approved) ? "ok" : "no" },
+      { label: "原因", value: "reason" },
+    ], detail.decisions);
+  } else if (state.tab === "orders") {
+    wrap.innerHTML = tableHTML([
+      { label: "時間", value: (r) => ts(r.ts) },
+      { label: "標的", value: "symbol" },
+      { label: "方向", value: "side", cls: (r) => sideClass(r.side) },
+      { label: "口數", value: "qty" },
+      { label: "價格", value: (r) => num(r.price, 1) },
+      { label: "狀態", value: "status" },
+      { label: "原因", value: "reason" },
+    ], detail.orders);
+  } else {
+    wrap.innerHTML = tableHTML([
+      { label: "時間", value: (r) => ts(r.ts) },
+      { label: "標的", value: "symbol" },
+      { label: "方向", value: "side", cls: (r) => sideClass(r.side) },
+      { label: "口數", value: "qty" },
+      { label: "成交價", value: (r) => num(r.price, 1) },
+      { label: "手續費", value: (r) => num(r.fee) },
+      { label: "稅", value: (r) => num(r.tax) },
+      { label: "原因", value: "reason" },
+    ], detail.fills);
+  }
+}
+
+function renderLogs() {
+  if (!state.logs) return;
+  $("logFile").textContent = state.logs.file || "";
+  $("logView").textContent = (state.logs.lines || []).join("\n") || "（沒有 log）";
+  const pre = $("logView");
+  pre.scrollTop = pre.scrollHeight;
+}
+
+function renderRunInfo() {
+  const container = $("runInfo");
+  const detail = state.detail || {};
+  const cfg = detail.config;
+  if (!cfg) { container.innerHTML = ""; return; }
+  if (typeof cfg === "string") {
+    container.innerHTML = `<div class="kv"><div class="k">Run 設定</div><div class="v">${esc(cfg)}</div></div>`;
+    return;
+  }
+  const strategy = cfg.strategy || {};
+  const risk = cfg.risk || {};
+  const shioaji = cfg.shioaji || {};
+  const params = Object.entries(strategy.params || {}).map(([key, value]) => `${key}=${value}`).join("、");
+  const symbols = (cfg.symbols || []).map((item) => `${item.underlying}(${item.product || "auto"})`).join("、");
+  const items = [
+    ["模式", cfg.mode],
+    ["資料源", cfg.data_source],
+    ["策略", `${strategy.name || "?"}${params ? "（" + params + "）" : ""}`],
+    ["標的", symbols],
+    ["K 線", `${(cfg.execution || {}).bar_interval_min ?? "?"} 分`],
+    ["起始權益", num(risk.equity)],
+    ["單筆風險", pct(risk.risk_per_trade_pct, 1)],
+    ["單日虧損上限", pct(risk.max_daily_loss_pct, 1)],
+    ["保證金上限", pct(risk.max_margin_usage_pct, 1)],
+    ["交易時段", `${risk.session_start || "?"}–${risk.session_end || "?"}`],
+    ["Shioaji", shioaji.production ? "正式環境" : shioaji.simulation ? "模擬環境" : "—"],
+  ];
+  container.innerHTML = items.map(([key, value]) =>
+    `<div class="kv"><div class="k">${esc(key)}</div><div class="v">${esc(value ?? "—")}</div></div>`
+  ).join("");
+}
+
+function renderResearch() {
+  const panel = $("researchPanel");
+  const body = $("researchBody");
+  const title = $("researchTitle");
+  const rows = (state.detail && state.detail.research) || [];
+  if (!rows.length) { panel.classList.add("hidden"); body.innerHTML = ""; return; }
+  const latest = rows[rows.length - 1];
+  const payload = latest.payload || {};
+  panel.classList.remove("hidden");
+
+  if (latest.kind === "walkforward") {
+    title.textContent = "Walk-forward 研究";
+    const windows = payload.windows || [];
+    const windowsTable = tableHTML([
+      { label: "#", value: "index" },
+      { label: "IS 期間", value: (r) => `${r.is_start} ~ ${r.is_end}` },
+      { label: "OOS 期間", value: (r) => `${r.oos_start} ~ ${r.oos_end}` },
+      { label: "參數", value: (r) => Object.entries(r.params || {}).map(([k, v]) => `${k}=${v}`).join("/") },
+      { label: "IS 分數", value: (r) => num(r.is_score, 2) },
+      { label: "OOS 報酬", value: (r) => pct((r.oos_metrics || {}).total_return) },
+      { label: "OOS 筆數", value: (r) => (r.oos_metrics || {}).trades ?? "—" },
+      { label: "達門檻", value: (r) => (r.meets_min_trades ? "✓" : "✗"), cls: (r) => (r.meets_min_trades ? "ok" : "no") },
+    ], windows);
+    const stability = (payload.param_stability || [])
+      .map((item) => `${item.param}=${item.value}(${item.count})`).join("、");
+    const wfe = payload.walk_forward_efficiency;
+    body.innerHTML = `<div class="table-wrap">${windowsTable}</div>
+      <div class="research-meta">WFE：${wfe == null ? "n/a" : num(wfe, 2)} ｜ 參數穩定度：${esc(stability || "—")}</div>`;
+    return;
+  }
+
+  if (latest.kind === "compare") {
+    title.textContent = "多策略比較";
+    const strategyTable = tableHTML([
+      { label: "策略", value: "strategy" },
+      { label: "權重", value: (r) => pct(r.weight, 0) },
+      { label: "總報酬", value: (r) => pct(r.total_return) },
+      { label: "年化", value: (r) => pct(r.annualized_return) },
+      { label: "最大回撤", value: (r) => pct(r.max_drawdown) },
+      { label: "夏普", value: (r) => num(r.sharpe, 2) },
+      { label: "筆數", value: "trades" },
+      { label: "WFE", value: (r) => (r.wfe == null ? "n/a" : num(r.wfe, 2)) },
+    ], payload.strategy_metrics || []);
+    const correlation = payload.correlation || {};
+    const names = Object.keys(correlation);
+    const corrRows = names.map((name) => ({ _name: name, ...correlation[name] }));
+    const corrTable = tableHTML(
+      [{ label: "", value: (r) => r._name }].concat(
+        names.map((name) => ({ label: name, value: (r) => (r[name] == null ? "—" : num(r[name], 2)) }))
+      ),
+      corrRows
+    );
+    body.innerHTML = `<div class="table-wrap">${strategyTable}</div>
+      <div class="table-wrap" style="margin-top:8px">${corrTable}</div>
+      <div class="research-meta">相關性為 OOS 日報酬；越接近 0 越能分散。</div>`;
+    return;
+  }
+
+  title.textContent = "研究結果";
+  body.innerHTML = `<div class="table-wrap"><pre>${esc(JSON.stringify(payload, null, 2))}</pre></div>`;
+}
+
+async function fetchQuality() {
+  state.quality = await getJSON("/api/quality");
+  renderQuality();
+}
+
+function renderQuality() {
+  const panel = $("qualityPanel");
+  const body = $("qualityBody");
+  const rows = (state.quality && state.quality.quality) || [];
+  if (!rows.length) {
+    panel.classList.add("hidden");
+    body.innerHTML = "";
+    return;
+  }
+  panel.classList.remove("hidden");
+  body.innerHTML = tableHTML(
+    [
+      { label: "標的", value: "symbol" },
+      { label: "分數", value: (r) => num(r.score, 1), cls: (r) => (Number(r.score) >= 90 ? "buy" : Number(r.score) >= 70 ? "" : "sell") },
+      { label: "筆數", value: (r) => num(r.rows) },
+      { label: "缺 bar", value: (r) => num(r.missing_bars) },
+      { label: "重複", value: (r) => num(r.duplicates) },
+      { label: "斷層", value: (r) => num(r.gaps) },
+      { label: "最後時間", value: (r) => ts(r.last_ts) },
+      { label: "警示", value: (r) => (r.warnings || []).join("；") || "—" },
+    ],
+    rows
+  );
+}
+
+async function fetchReports() {
+  const payload = await getJSON("/api/reports");
+  state.reports = payload.reports || [];
+  const panel = $("reportsPanel");
+  const select = $("reportSelect");
+  if (!state.reports.length) {
+    panel.classList.add("hidden");
+    state.report = null;
+    return;
+  }
+  panel.classList.remove("hidden");
+  const previous = state.reportId || select.value;
+  select.innerHTML = state.reports
+    .map((r) => `<option value="${esc(r.id)}">${esc(r.report_date)} · ${esc(r.kind)}</option>`)
+    .join("");
+  if (previous && state.reports.some((r) => String(r.id) === String(previous))) {
+    select.value = String(previous);
+  } else {
+    select.value = String(state.reports[0].id);
+  }
+  state.reportId = select.value;
+  await fetchReport(state.reportId);
+}
+
+async function fetchReport(reportId) {
+  if (!reportId) return;
+  const payload = await getJSON(`/api/report?id=${encodeURIComponent(reportId)}`);
+  state.report = payload.report || null;
+  renderReport();
+}
+
+function renderReport() {
+  const view = $("reportView");
+  if (!state.report) {
+    view.textContent = "尚無日報";
+    return;
+  }
+  view.textContent = state.report.content_md || state.report.summary || "（空白報告）";
+}
+
+async function fetchDetail() {
+  if (!state.runId) {
+    state.detail = null;
+    renderMetrics(); renderCharts(); renderTables(); renderRunInfo(); renderResearch();
+    return;
+  }
+  state.detail = await getJSON(`/api/run?run_id=${encodeURIComponent(state.runId)}`);
+  renderMetrics(); renderCharts(); renderTables(); renderRunInfo(); renderResearch();
+}
+async function fetchStatus() {
+  state.status = await getJSON("/api/status");
+  renderStatus();
+}
+async function fetchLogs() {
+  state.logs = await getJSON("/api/logs?lines=200");
+  renderLogs();
+}
+
+async function tick() {
+  try {
+    await fetchRuns();
+    await fetchStatus();
+    await fetchDetail();
+    await fetchLogs();
+    await fetchQuality();
+    await fetchReports();
+    setRefresh(true, "自動更新 · " + new Date().toLocaleTimeString());
+  } catch (err) {
+    setRefresh(false, "更新失敗：" + err.message);
+  }
+}
+
+async function init() {
+  $("runSelect").addEventListener("change", async (event) => {
+    state.runId = event.target.value || null;
+    await fetchDetail();
+  });
+  $("reportSelect").addEventListener("change", async (event) => {
+    state.reportId = event.target.value || null;
+    await fetchReport(state.reportId);
+  });
+  $("tabs").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-tab]");
+    if (!button) return;
+    state.tab = button.dataset.tab;
+    document.querySelectorAll(".tab").forEach((tab) => tab.classList.toggle("active", tab === button));
+    renderTables();
+  });
+  try {
+    await fetchRuns();
+    await tick();
+    state.timer = setInterval(tick, 3000);
+  } catch (err) {
+    setRefresh(false, "初始化失敗：" + err.message);
+  }
+}
+
+init();
+</script>
+</body>
+</html>

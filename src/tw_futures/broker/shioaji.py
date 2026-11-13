@@ -1,0 +1,601 @@
+"""Shioaji（永豐金證券）轉接層。
+
+對應 Shioaji Python SDK 1.7.x：
+- 登入：`sj.Shioaji(simulation=...)` + `api.login(api_key=..., secret_key=...)`
+- 商品：`api.contracts.get()` / `api.contracts.futures()` / `futures_by_underlying()`
+- 行情：`api.subscribe(contract, quote_type=sj.QuoteType.Tick)`
+- 下單：`sj.FuturesOrder(...)` + `api.place_order(contract, order)`
+- 部位：`api.list_positions(account=api.futopt_account)`
+- 保證金：`api.margin(account=api.futopt_account)`
+
+重要：
+- `api.kbars()/ticks()` 的 `ts` 已是台灣牆鐘時間，不要再 +8 小時。
+- 期交所不接受「市價 + ROD」；本層一律使用「可成交限價 + IOC」。
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import queue
+import time
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from ..config import Config
+from ..constants import TAIPEI
+from ..contracts import ContractSpec
+from ..logger import get_logger
+from ..models import Fill, Position, Side, Tick
+from ..security import redact_secrets
+from .base import Broker, BrokerError, OrderRejected
+from .ledger import apply_fill
+
+log = get_logger("broker.shioaji")
+
+
+def _as_float(value: Any, default: float = 0.0) -> float:
+    try:
+        result = float(value)
+        return result if result == result else default  # 排除 NaN
+    except (TypeError, ValueError):
+        return default
+
+
+def _enum_text(value: Any) -> str:
+    text = getattr(value, "value", None)
+    if isinstance(text, str):
+        return text
+    return str(value).split(".")[-1] if value is not None else ""
+
+
+class ShioajiSession:
+    """封裝登入、商品解析、訂閱與即時行情佇列。"""
+
+    def __init__(self, config: Config):
+        self.config = config
+        self.sj = None
+        self.api = None
+        self.accounts: List[Any] = []
+        self.tick_queue: "queue.Queue[Tick]" = queue.Queue(maxsize=20000)
+        self.latest: Dict[str, Tick] = {}
+        self._contracts: Dict[str, Any] = {}
+        self._resolved_specs: Dict[str, ContractSpec] = {}
+        self._code_to_symbol: Dict[str, str] = {}
+        self._quotes: Dict[str, Dict[str, float]] = {}
+        self._subscribed: set = set()
+        self._connected = False
+
+    # -- 連線 -------------------------------------------------------------
+    def connect(self) -> "ShioajiSession":
+        cfg = self.config.shioaji
+        if not cfg.api_key or not cfg.secret_key:
+            raise BrokerError(
+                "缺少 Shioaji 憑證。請複製 .env.example 為 .env，填入 "
+                f"{cfg.api_key_env} / {cfg.secret_key_env}。"
+            )
+        try:
+            import shioaji as sj
+        except ImportError as exc:  # pragma: no cover - 環境問題
+            raise BrokerError("尚未安裝 shioaji，請執行 pip install shioaji") from exc
+
+        if cfg.production and not cfg.ca_path:
+            raise BrokerError(
+                "正式環境下單需要 CA 憑證，請在 .env 設定 "
+                f"{cfg.ca_path_env} / {cfg.ca_passwd_env}"
+            )
+
+        self.sj = sj
+        api = sj.Shioaji(simulation=bool(cfg.simulation))
+        try:
+            self.accounts = api.login(api_key=cfg.api_key, secret_key=cfg.secret_key) or []
+        except Exception as exc:
+            message = redact_secrets(f"{type(exc).__name__}: {exc}", cfg.api_key, cfg.secret_key)
+            raise BrokerError(f"Shioaji 登入失敗：{message}") from exc
+        self.api = api
+
+        if cfg.production and cfg.ca_path:
+            try:
+                api.activate_ca(ca_path=cfg.ca_path, ca_passwd=cfg.ca_passwd)
+            except TypeError:
+                account = getattr(api, "futopt_account", None)
+                person_id = getattr(account, "person_id", None)
+                api.activate_ca(
+                    ca_path=cfg.ca_path, ca_passwd=cfg.ca_passwd, person_id=person_id
+                )
+            except Exception as exc:
+                raise BrokerError(f"CA 憑證啟用失敗：{exc}") from exc
+
+        self._install_callbacks()
+        self._connected = True
+        mode = "正式" if cfg.production else "模擬"
+        log.info("Shioaji 登入成功（%s環境，%d 個帳戶）", mode, len(self.accounts))
+        return self
+
+    def _install_callbacks(self) -> None:
+        def _on_tick(exchange, tick):  # noqa: ANN001
+            try:
+                self._handle_tick(tick)
+            except Exception as exc:  # pragma: no cover - callback 不應中斷
+                log.debug("tick callback 錯誤：%s", exc)
+
+        def _on_bidask(exchange, bidask):  # noqa: ANN001
+            try:
+                self._handle_bidask(bidask)
+            except Exception as exc:  # pragma: no cover
+                log.debug("bidask callback 錯誤：%s", exc)
+
+        try:
+            self.api.set_on_tick_fop_v1_callback(_on_tick)
+            self.api.set_on_bidask_fop_v1_callback(_on_bidask)
+        except Exception as exc:  # pragma: no cover - 需真實環境
+            raise BrokerError(f"行情 callback 註冊失敗：{exc}") from exc
+
+    # -- 行情 -------------------------------------------------------------
+    @staticmethod
+    def _to_datetime(value: Any) -> datetime:
+        if isinstance(value, datetime):
+            return value if value.tzinfo else value.replace(tzinfo=TAIPEI)
+        if isinstance(value, (tuple, list)) and len(value) >= 6:
+            parts = list(value) + [0] * 7
+            return datetime(
+                int(parts[0]),
+                int(parts[1]),
+                int(parts[2]),
+                int(parts[3]),
+                int(parts[4]),
+                int(parts[5]),
+                int(parts[6]),
+                tzinfo=TAIPEI,
+            )
+        if isinstance(value, str):
+            try:
+                parsed = datetime.fromisoformat(value)
+                return parsed if parsed.tzinfo else parsed.replace(tzinfo=TAIPEI)
+            except ValueError:
+                pass
+        return datetime.now(tz=TAIPEI)
+
+    def _symbol(self, code: Any) -> Optional[str]:
+        return self._code_to_symbol.get(str(code)) if code is not None else None
+
+    def _handle_tick(self, tick: Any) -> None:
+        symbol = self._symbol(getattr(tick, "code", None))
+        if symbol is None:
+            return
+        price = _as_float(getattr(tick, "close", 0))
+        if price <= 0:
+            return
+        quote = self._quotes.get(symbol, {})
+        item = Tick(
+            symbol=symbol,
+            ts=self._to_datetime(getattr(tick, "datetime", None)),
+            price=price,
+            volume=_as_float(getattr(tick, "volume", 0)),
+            bid=quote.get("bid") or None,
+            ask=quote.get("ask") or None,
+            bid_volume=quote.get("bid_volume", 0.0),
+            ask_volume=quote.get("ask_volume", 0.0),
+        )
+        self.latest[symbol] = item
+        try:
+            self.tick_queue.put_nowait(item)
+        except queue.Full:  # pragma: no cover
+            try:
+                self.tick_queue.get_nowait()
+                self.tick_queue.put_nowait(item)
+            except queue.Empty:
+                pass
+
+    def _handle_bidask(self, bidask: Any) -> None:
+        symbol = self._symbol(getattr(bidask, "code", None))
+        if symbol is None:
+            return
+
+        def first_price(values: Any) -> float:
+            try:
+                return _as_float(values[0]) if values else 0.0
+            except (TypeError, IndexError, KeyError):
+                return 0.0
+
+        bid = first_price(getattr(bidask, "bid_price", None))
+        ask = first_price(getattr(bidask, "ask_price", None))
+        bid_vol = first_price(getattr(bidask, "bid_volume", None))
+        ask_vol = first_price(getattr(bidask, "ask_volume", None))
+        self._quotes[symbol] = {
+            "bid": bid,
+            "ask": ask,
+            "bid_volume": bid_vol,
+            "ask_volume": ask_vol,
+        }
+        existing = self.latest.get(symbol)
+        if existing is not None:
+            self.latest[symbol] = dataclasses.replace(
+                existing, bid=bid or None, ask=ask or None
+            )
+
+    # -- 商品 -------------------------------------------------------------
+    @staticmethod
+    def _choose_front(infos: List[Any], preferred_size: Optional[float] = None) -> Any:
+        """優先連續近月（R1）；同一標的有大小型契約時，先篩選符合設定乘數者。"""
+        pool = list(infos)
+        if preferred_size:
+            tolerance = max(1.0, float(preferred_size) * 0.01)
+            matching = [
+                info
+                for info in pool
+                if abs(_as_float(getattr(info, "contract_size", 0)) - float(preferred_size))
+                <= tolerance
+            ]
+            if not matching:
+                matching = [
+                    info
+                    for info in pool
+                    if abs(_as_float(getattr(info, "multiplier", 0)) - float(preferred_size))
+                    <= tolerance
+                ]
+            if matching:
+                pool = matching
+
+        for info in pool:
+            if str(getattr(info, "code", "")).endswith("R1"):
+                return info
+        now = datetime.now(tz=TAIPEI)
+        current = f"{now.year:04d}{now.month:02d}"
+        dated = [
+            info
+            for info in pool
+            if str(getattr(info, "delivery_month", "") or "") >= current
+        ]
+        candidates = dated or pool
+        return sorted(candidates, key=lambda i: str(getattr(i, "delivery_month", "") or ""))[0]
+
+    def resolve(self, spec: ContractSpec) -> ContractSpec:
+        """解析並快取契約；回傳補上 Shioaji 規格的 ContractSpec。"""
+        if spec.underlying in self._contracts:
+            return self._resolved_specs[spec.underlying]
+
+        api = self.api
+        if api is None:
+            raise BrokerError("尚未登入 Shioaji")
+
+        infos: List[Any] = []
+        if spec.product:
+            try:
+                infos = list(api.contracts.futures(spec.product) or [])
+            except Exception as exc:
+                raise BrokerError(f"查詢期貨商品 {spec.product} 失敗：{exc}") from exc
+        else:
+            base = api.contracts.get(spec.underlying)
+            if base is None:
+                raise BrokerError(
+                    f"找不到標的 {spec.underlying}；請確認是有效股票代碼，"
+                    "或在設定檔填入 product（期貨商品代碼）。"
+                )
+            infos = list(api.contracts.futures_by_underlying(base) or [])
+
+        if not infos:
+            raise BrokerError(f"{spec.underlying} 找不到對應的股票期貨契約")
+
+        chosen = self._choose_front(infos, spec.multiplier)
+        code = str(getattr(chosen, "code", "") or "")
+        contract = api.contracts.get(code) or chosen
+
+        changes: Dict[str, Any] = {}
+        size = _as_float(getattr(chosen, "contract_size", 0)) or _as_float(
+            getattr(chosen, "multiplier", 0)
+        )
+        if size >= 1:
+            changes["multiplier"] = size
+        tick = _as_float(getattr(chosen, "tick", 0))
+        if tick > 0:
+            changes["tick"] = tick
+        last_td = getattr(chosen, "last_trading_date", None)
+        if last_td:
+            changes["last_trading_date"] = last_td
+        month = getattr(chosen, "delivery_month", None)
+        if month:
+            changes["delivery_month"] = str(month)
+
+        resolved = dataclasses.replace(spec, **changes)
+        self._contracts[spec.underlying] = contract
+        self._resolved_specs[spec.underlying] = resolved
+        self._code_to_symbol[code] = spec.underlying
+        target = getattr(chosen, "target_code", None)
+        if target:
+            self._code_to_symbol[str(target)] = spec.underlying
+
+        log.info(
+            "解析契約 %s → %s（%s，乘數 %.0f）",
+            spec.underlying,
+            code,
+            getattr(chosen, "name", ""),
+            resolved.multiplier,
+        )
+        return resolved
+
+    def contract_for(self, spec: ContractSpec):
+        if spec.underlying not in self._contracts:
+            self.resolve(spec)
+        return self._contracts[spec.underlying]
+
+    def symbol_for_code(self, code: Any) -> Optional[str]:
+        return self._symbol(code)
+
+    def subscribe(self, spec: ContractSpec) -> None:
+        if self.api is None:
+            raise BrokerError("尚未登入 Shioaji")
+        key = spec.underlying
+        if key in self._subscribed:
+            return
+        contract = self.contract_for(spec)
+        sj = self.sj
+        try:
+            self.api.subscribe(contract, quote_type=sj.QuoteType.Tick)
+            self.api.subscribe(contract, quote_type=sj.QuoteType.BidAsk)
+        except Exception as exc:  # pragma: no cover - 需真實環境
+            raise BrokerError(f"{spec.underlying} 訂閱行情失敗：{exc}") from exc
+        self._subscribed.add(key)
+        log.info("%s 已訂閱即時行情", spec.underlying)
+
+    def snapshot(self, spec: ContractSpec) -> Dict[str, float]:
+        contract = self.contract_for(spec)
+        try:
+            snaps = self.api.snapshots([contract])
+        except Exception as exc:
+            raise BrokerError(f"{spec.underlying} 取得快照失敗：{exc}") from exc
+        if not snaps:
+            raise BrokerError(f"{spec.underlying} 沒有可用快照（可能非交易時段）")
+        snap = snaps[0]
+        return {
+            "close": _as_float(getattr(snap, "close", 0)),
+            "bid": _as_float(getattr(snap, "buy_price", 0)),
+            "ask": _as_float(getattr(snap, "sell_price", 0)),
+        }
+
+    # -- 資源釋放 ---------------------------------------------------------
+    def close(self) -> None:
+        if self.api is None or not self._connected:
+            return
+        try:
+            for symbol in list(self._subscribed):
+                spec = self._resolved_specs.get(symbol)
+                if spec is None:
+                    continue
+                contract = self._contracts.get(symbol)
+                if contract is None:
+                    continue
+                for quote_type in (self.sj.QuoteType.Tick, self.sj.QuoteType.BidAsk):
+                    try:
+                        self.api.unsubscribe(contract, quote_type=quote_type)
+                    except Exception:  # pragma: no cover
+                        pass
+        finally:
+            try:
+                self.api.logout()
+            except Exception:  # pragma: no cover
+                pass
+            self._connected = False
+            log.info("Shioaji 已登出")
+
+
+class ShioajiBroker(Broker):
+    """真正送到永豐的券商轉接（可切 simulation / production）。"""
+
+    def __init__(self, session: ShioajiSession, config: Config):
+        super().__init__()
+        self.session = session
+        self.config = config
+        self._positions: Dict[str, Position] = {}
+        self._realized = 0.0
+        self._fees = 0.0
+        self._taxes = 0.0
+
+    # -- 查詢 -------------------------------------------------------------
+    @property
+    def positions(self) -> Dict[str, Position]:
+        return self._positions
+
+    @property
+    def realized_pnl(self) -> float:
+        return self._realized
+
+    @property
+    def equity(self) -> float:
+        api = self.session.api
+        try:
+            margin = api.margin(account=api.futopt_account)
+            value = _as_float(getattr(margin, "equity", 0))
+            if value > 0:
+                return value
+        except Exception as exc:  # pragma: no cover - 需真實環境
+            log.debug("查詢保證金失敗：%s", exc)
+        return (
+            self.config.risk.equity
+            + self._realized
+            - self._fees
+            - self._taxes
+            + self.unrealized_pnl()
+        )
+
+    @property
+    def margin_used(self) -> float:
+        total = 0.0
+        for symbol, pos in self._positions.items():
+            if pos.qty == 0:
+                continue
+            price = self._last_prices.get(symbol, pos.avg_price)
+            rate = getattr(pos, "margin_rate", 0.162)
+            total += abs(pos.qty) * price * pos.multiplier * rate
+        return total
+
+    # -- 下單 -------------------------------------------------------------
+    def _account(self):
+        account = getattr(self.session.api, "futopt_account", None)
+        if account is None:
+            raise BrokerError("此帳號沒有期貨帳戶，無法下單（請確認已開立期貨帳戶）")
+        return account
+
+    @staticmethod
+    def _status_text(trade) -> str:
+        try:
+            return _enum_text(trade.status.status)
+        except Exception:  # pragma: no cover
+            return "Unknown"
+
+    def _wait_for(self, trade) -> str:
+        api = self.session.api
+        deadline = time.monotonic() + float(self.config.execution.order_timeout_sec)
+        status = self._status_text(trade)
+        while time.monotonic() < deadline:
+            if status in ("Filled", "Cancelled", "Failed", "Rejected"):
+                break
+            time.sleep(0.2)
+            try:
+                api.update_status(trade=trade)
+            except Exception as exc:  # pragma: no cover
+                log.debug("update_status 失敗：%s", exc)
+            status = self._status_text(trade)
+        if status not in ("Filled", "Cancelled", "Failed", "Rejected"):
+            try:
+                api.cancel_order(trade)
+                status = "Cancelled" if status in ("PendingSubmit", "Submitted") else status
+            except Exception as exc:  # pragma: no cover
+                log.warning("委託逾時且取消失敗，請人工確認：%s", exc)
+        return status
+
+    def place_market_order(
+        self,
+        spec: ContractSpec,
+        side: Side,
+        qty: int,
+        ref_price: float,
+        ts: Optional[datetime] = None,
+        reason: str = "",
+    ) -> Fill:
+        if qty <= 0:
+            raise ValueError("qty 必須 > 0")
+        session = self.session
+        api = session.api
+        sj = session.sj
+        contract = session.contract_for(spec)
+        account = self._account()
+
+        snap = session.snapshot(spec)
+        base = snap["ask"] if side is Side.BUY else snap["bid"]
+        if base <= 0:
+            base = ref_price or snap["close"]
+        if base <= 0:
+            raise OrderRejected(f"{spec.underlying} 沒有有效報價，放棄下單")
+        price = spec.marketable_price(base, side is Side.BUY)
+
+        order = sj.FuturesOrder(
+            price=float(price),
+            quantity=int(qty),
+            action=sj.Action.Buy if side is Side.BUY else sj.Action.Sell,
+            price_type=sj.FuturesPriceType.LMT,
+            time_in_force=sj.TimeInForce.IOC,
+            octype=sj.FuturesOCType.Auto,
+            account=account,
+        )
+        try:
+            trade = api.place_order(contract, order)
+        except Exception as exc:
+            raise BrokerError(f"{spec.underlying} 下單失敗：{exc}") from exc
+
+        status = self._wait_for(trade)
+        if status in ("Cancelled", "Failed", "Rejected"):
+            raise OrderRejected(f"{spec.underlying} 委託 {status}：{reason}")
+
+        fill = self._trade_to_fill(spec, side, qty, trade, price, ts, reason)
+        delta = apply_fill(self._positions, spec, fill)
+        self._realized += delta
+        self._fees += fill.fee
+        self._taxes += fill.tax
+        self._last_prices[spec.underlying] = fill.price
+        return fill
+
+    def _trade_to_fill(
+        self,
+        spec: ContractSpec,
+        side: Side,
+        requested_qty: int,
+        trade,
+        fallback_price: float,
+        ts: Optional[datetime],
+        reason: str,
+    ) -> Fill:
+        status_obj = trade.status
+        deals = list(getattr(status_obj, "deals", None) or [])
+        filled_qty = 0
+        notional = 0.0
+        for deal in deals:
+            q = int(_as_float(getattr(deal, "quantity", 0)))
+            p = _as_float(getattr(deal, "price", 0))
+            if q > 0 and p > 0:
+                filled_qty += q
+                notional += p * q
+
+        if filled_qty == 0:
+            status = self._status_text(trade)
+            if status == "Filled" or status == "PartFilled":
+                deal_qty = int(_as_float(getattr(status_obj, "deal_quantity", 0)))
+                filled_qty = deal_qty or requested_qty
+                notional = filled_qty * fallback_price
+        if filled_qty <= 0:
+            raise OrderRejected(
+                f"{spec.underlying} 委託未成交（狀態 {self._status_text(trade)}）"
+            )
+
+        price = notional / filled_qty if notional > 0 else fallback_price
+        fee = float(self.config.costs.fee_per_contract) * filled_qty
+        tax = float(self.config.costs.tax_rate) * price * filled_qty * spec.multiplier
+        return Fill(
+            symbol=spec.underlying,
+            side=side,
+            qty=filled_qty,
+            price=price,
+            ts=ts or datetime.now(tz=TAIPEI),
+            fee=fee,
+            tax=tax,
+            reason=reason,
+            order_id=str(getattr(getattr(trade, "order", None), "id", "") or "") or None,
+        )
+
+    # -- 同步既有部位 -----------------------------------------------------
+    def sync_positions(self, specs: List[ContractSpec]) -> None:
+        api = self.session.api
+        by_symbol = {s.underlying: s for s in specs}
+        try:
+            raw = api.list_positions(account=self._account()) or []
+        except Exception as exc:  # pragma: no cover - 需真實環境
+            log.warning("查詢既有部位失敗：%s", exc)
+            return
+
+        positions: Dict[str, Position] = {}
+        for item in raw:
+            code = getattr(item, "code", None)
+            symbol = self.session.symbol_for_code(code)
+            if symbol is None or symbol not in by_symbol:
+                continue
+            qty = int(_as_float(getattr(item, "quantity", 0)))
+            direction = _enum_text(getattr(item, "direction", ""))
+            if "Sell" in direction:
+                qty = -qty
+            if qty == 0:
+                continue
+            price = _as_float(getattr(item, "price", 0))
+            spec = by_symbol[symbol]
+            pos = Position(
+                symbol=symbol, qty=qty, avg_price=price, multiplier=spec.multiplier
+            )
+            setattr(pos, "margin_rate", spec.margin_rate)
+            positions[symbol] = pos
+        self._positions = positions
+        if positions:
+            log.warning(
+                "偵測到既有部位：%s（將沿用並由風控接管）",
+                {s: p.qty for s, p in positions.items()},
+            )
+
+    def shutdown(self) -> None:
+        self.session.close()
