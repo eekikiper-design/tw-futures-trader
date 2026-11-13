@@ -94,6 +94,11 @@ class LiveEngine:
         self._exit_blocked_until: Dict[str, float] = {}
         self._current_tick = None
         self._last_equity_ts = None
+        self._account_halted = False
+        self._account_reason = ""
+        self._account_notified = False
+        self._last_account_check = 0.0
+        self._last_reconcile = 0.0
         self.kernel = ExecutionKernel(
             config,
             risk,
@@ -197,6 +202,9 @@ class LiveEngine:
                 self._flatten_all(tick.ts, "daily_loss_limit")
                 return
 
+        # 3.5) 帳戶層級 gate（每 5 秒）
+        self._update_account_risk()
+
         # 4) 停損 / 停利（逐 tick 檢查）
         pos = self.broker.positions.get(symbol)
         if pos is None or pos.qty == 0:
@@ -241,7 +249,7 @@ class LiveEngine:
             self._feature_notified = False
 
         position = self.broker.positions.get(bar.symbol)
-        if self.stream_quality.critical or features_critical:
+        if self.stream_quality.critical or features_critical or self._account_halted:
             # 資料不可信：禁止新進場，但仍允許策略「出場」訊號
             if not self._quality_notified:
                 self._quality_notified = True
@@ -332,6 +340,7 @@ class LiveEngine:
 
     # ------------------------------------------------------------------
     def _on_idle(self) -> None:
+        self._reconcile_account()
         self.stream_quality.evaluate()
         if self.stream_quality.critical and not self._quality_notified:
             self._quality_notified = True
@@ -475,6 +484,10 @@ class LiveEngine:
             "quality": self.stream_quality.snapshot(),
             "features": feature_health,
             "account": account_payload,
+            "account_gate": {
+                "halted": self._account_halted,
+                "reason": self._account_reason,
+            },
             "order_health": order_health,
             "config": self.config.summary(),
             "config_detail": self.config.to_summary_dict(),
@@ -488,6 +501,60 @@ class LiveEngine:
             os.replace(tmp, self.status_path)
         except OSError as exc:  # pragma: no cover - 寫狀態失敗不影響交易
             log.debug("寫入 status.json 失敗：%s", exc)
+
+    def _update_account_risk(self, force: bool = False) -> None:
+        """每 5 秒檢查 AccountSnapshot；只擋新進場，不平倉。"""
+        if not hasattr(self.broker, "account_snapshot"):
+            return
+        now = time.monotonic()
+        if not force and now - self._last_account_check < 5.0:
+            return
+        self._last_account_check = now
+        try:
+            snapshot = self.broker.account_snapshot()
+        except Exception as exc:  # pragma: no cover - 防禦性
+            self._account_halted = True
+            self._account_reason = f"account snapshot 失敗：{exc}"
+            if not self._account_notified:
+                self._account_notified = True
+                self._record_error(self._account_reason)
+            return
+        ok, reason = self.risk.check_account(snapshot)
+        if not ok:
+            self._account_halted = True
+            self._account_reason = reason
+            if not self._account_notified:
+                self._account_notified = True
+                self._record_error(f"帳戶風控 gate：{reason}（僅阻擋新進場）")
+        else:
+            if self._account_halted:
+                self.notifier.info("帳戶風控 gate 恢復")
+            self._account_halted = False
+            self._account_reason = ""
+            self._account_notified = False
+
+    def _reconcile_account(self) -> None:
+        """每 account_reconcile_sec 同步 positions + order health；不平倉。"""
+        interval = float(self.config.risk.account_reconcile_sec)
+        if interval <= 0:
+            return
+        now = time.monotonic()
+        if now - self._last_reconcile < interval:
+            return
+        self._last_reconcile = now
+        if hasattr(self.broker, "sync_positions"):
+            try:
+                self.broker.sync_positions(list(self.specs.values()))
+            except Exception as exc:  # pragma: no cover - 防禦性
+                log.warning("定期部位對帳失敗：%s", exc)
+        if hasattr(self.session, "reconcile_orders"):
+            try:
+                result = self.session.reconcile_orders()
+                if not result.get("ok"):
+                    log.warning("定期委託對帳失敗：%s", result.get("reason"))
+            except Exception as exc:  # pragma: no cover - 防禦性
+                log.warning("定期委託對帳失敗：%s", exc)
+        self._update_account_risk(force=True)
 
     def _ref_price(self, symbol: str, side: Side) -> Optional[float]:
         tick = getattr(self, "_current_tick", None)

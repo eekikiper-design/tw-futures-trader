@@ -212,6 +212,11 @@ class RiskConfig:
     rollover_days: int = 2
     price_limit_pct: float = 0.10
     default_stop_pct: float = 0.02
+    account_reconcile_sec: float = 60.0
+    account_block_on_stale: bool = True
+    account_halt_on_margin_call: bool = True
+    account_risk_indicator_halt: float = 0.0
+    account_min_available_margin: float = 0.0
 
     def __post_init__(self) -> None:
         if self.equity <= 0:
@@ -222,6 +227,10 @@ class RiskConfig:
                 raise ConfigError(f"risk.{name} 必須介於 0 與 1")
         if self.max_position_contracts <= 0:
             raise ConfigError("risk.max_position_contracts 必須 > 0")
+        if self.account_reconcile_sec < 0:
+            raise ConfigError("risk.account_reconcile_sec 不可為負")
+        if self.account_risk_indicator_halt < 0:
+            raise ConfigError("risk.account_risk_indicator_halt 不可為負")
 
 
 @dataclass
@@ -460,6 +469,23 @@ class Config:
             ),
             default_stop_pct=_to_float(
                 risk_raw.get("default_stop_pct"), 0.02, "default_stop_pct"
+            ),
+            account_reconcile_sec=_to_float(
+                risk_raw.get("account_reconcile_sec"), 60.0, "account_reconcile_sec"
+            ),
+            account_block_on_stale=_to_bool(
+                risk_raw.get("account_block_on_stale"), True
+            ),
+            account_halt_on_margin_call=_to_bool(
+                risk_raw.get("account_halt_on_margin_call"), True
+            ),
+            account_risk_indicator_halt=_to_float(
+                risk_raw.get("account_risk_indicator_halt"), 0.0,
+                "account_risk_indicator_halt",
+            ),
+            account_min_available_margin=_to_float(
+                risk_raw.get("account_min_available_margin"), 0.0,
+                "account_min_available_margin",
             ),
         )
 

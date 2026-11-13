@@ -192,3 +192,29 @@ def test_critical_quality_still_allows_strategy_exit(tmp_path):
     assert broker.positions["2330"].qty == 0
     assert len(engine.trades) == 1
     assert engine.trades[0].exit_reason == "strategy_exit"
+
+
+def test_live_engine_blocks_entry_when_account_gate_halts(tmp_path):
+    cfg, broker, engine = build_engine(tmp_path)
+    from tw_futures.constants import TAIPEI
+    from tw_futures.models import AccountSnapshot, Tick
+
+    broker.account_snapshot = lambda force=False: AccountSnapshot(
+        ts=datetime(2026, 1, 5, 9, 0, tzinfo=TAIPEI),
+        equity=1_000_000,
+        available_margin=0,
+        margin_call=10_000,
+        source="shioaji",
+    )
+    engine._update_account_risk(force=True)
+    assert engine._account_halted is True
+
+    for ts, price in [
+        (datetime(2026, 1, 5, 8, 56, tzinfo=TAIPEI), 100.0),
+        (datetime(2026, 1, 5, 8, 59, tzinfo=TAIPEI), 101.0),
+        (datetime(2026, 1, 5, 9, 0, 1, tzinfo=TAIPEI), 102.0),
+    ]:
+        engine.session.tick_queue.put(Tick(symbol="2330", ts=ts, price=price))
+
+    engine.run(duration_sec=1)
+    assert engine.trades == []

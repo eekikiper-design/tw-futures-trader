@@ -102,13 +102,19 @@
 4. 真實 simulation 的 PartFilled smoke test。
 5. 部分成交後與 `list_positions` 對帳（H3）。
 
-### H3 — 部位/權益對帳不足（部分處理）
+### H3 — 部位/權益對帳（基本處理）
 
 現況（2026-11-13 更新）：
 
-- 已新增 `AccountSnapshot`（equity / available / initial / maintenance / margin_call / risk_indicator）。
-- 但 `list_positions` 仍只在啟動同步；尚未週期對帳。
-- `margin_call` / `risk_indicator` 尚未觸發 halt。
+- `AccountSnapshot` 已包含 equity / available / initial / maintenance / margin_call / risk_indicator。
+- `LiveEngine._reconcile_account()` 每 `account_reconcile_sec` 同步 positions + order health。
+- `RiskManager.check_account()` 會用 margin_call / available / stale 阻擋新進場。
+- `sync_positions()` 保留同 qty 部位的停損/停利，避免對帳抹掉風控狀態。
+
+待完成：
+
+- 部位不一致時自動 halt + Telegram（目前 sync 以券商為準）。
+- `risk_indicator` 實際門檻未驗證。
 
 原始問題：
 

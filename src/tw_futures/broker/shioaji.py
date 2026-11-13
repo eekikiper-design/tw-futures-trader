@@ -770,6 +770,14 @@ class ShioajiBroker(Broker):
             pos = Position(
                 symbol=symbol, qty=qty, avg_price=price, multiplier=spec.multiplier
             )
+            previous = self._positions.get(symbol)
+            if previous is not None and previous.qty == qty:
+                # 定期對帳不應抹掉本地停損/停利/進場時間
+                pos.stop_price = previous.stop_price
+                pos.take_profit_price = previous.take_profit_price
+                pos.opened_ts = previous.opened_ts
+                pos.entry_fees = previous.entry_fees
+                pos.entry_tax = previous.entry_tax
             setattr(pos, "margin_rate", spec.margin_rate)
             positions[symbol] = pos
         self._positions = positions

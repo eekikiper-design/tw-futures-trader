@@ -93,6 +93,34 @@ class RiskManager:
     def after_session(self, ts: datetime) -> bool:
         return self._to_time(ts) >= self.cfg.session_end
 
+    def check_account(self, snapshot: AccountSnapshot) -> tuple[bool, str]:
+        """帳戶層級 gate：只阻擋新進場，不平倉。"""
+        if snapshot is None:
+            return False, "沒有帳戶快照"
+        if (
+            self.cfg.account_halt_on_margin_call
+            and snapshot.margin_call is not None
+            and snapshot.margin_call > 0
+        ):
+            return False, f"margin_call={snapshot.margin_call:,.0f}"
+        if (
+            self.cfg.account_risk_indicator_halt > 0
+            and snapshot.risk_indicator is not None
+            and snapshot.risk_indicator < self.cfg.account_risk_indicator_halt
+        ):
+            return False, (
+                f"risk_indicator={snapshot.risk_indicator:.1f}"
+                f" < {self.cfg.account_risk_indicator_halt:.1f}"
+            )
+        if (
+            snapshot.available_margin is not None
+            and snapshot.available_margin <= self.cfg.account_min_available_margin
+        ):
+            return False, f"available_margin={snapshot.available_margin:,.0f}"
+        if self.cfg.account_block_on_stale and snapshot.stale:
+            return False, "account snapshot stale"
+        return True, "通過"
+
     # -- 進場前檢查 -------------------------------------------------------
     def screen_entry(
         self,

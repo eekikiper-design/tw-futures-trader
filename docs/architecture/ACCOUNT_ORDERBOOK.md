@@ -114,7 +114,6 @@ Dashboard 顯示：
 ## 5. 尚未做
 
 - OrderBook 尚未進 ExecutionKernel 的 liquidity/slippage guard
-- AccountSnapshot 尚未週期性 `list_positions` 對帳
-- `margin_call` / `risk_indicator` 尚未觸發 halt
 - BidAsk depth 尚未做 dashboard 深度圖
 - 尚未用真實模擬行情驗證 5 檔 callback
+- `risk_indicator` 實際單位/門檻尚未用真實帳戶驗證

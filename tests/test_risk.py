@@ -4,7 +4,7 @@ import pytest
 
 from tw_futures.constants import TAIPEI
 from tw_futures.contracts import ContractSpec
-from tw_futures.models import Bar, Position
+from tw_futures.models import AccountSnapshot, Bar, Position
 from tw_futures.risk.manager import RiskManager
 
 from conftest import make_config
@@ -93,3 +93,29 @@ def test_tick_exit_levels():
     assert risk.tick_exit_levels(pos, 1512)[1] == "stop"
     assert risk.tick_exit_levels(pos, 1479)[1] == "take_profit"
     assert risk.tick_exit_levels(pos, 1495) is None
+
+
+def test_account_gate_blocks_margin_call_and_stale():
+    cfg, risk = make_risk()
+    ts = datetime(2026, 1, 5, 9, 30, tzinfo=TAIPEI)
+    healthy = AccountSnapshot(
+        ts=ts,
+        equity=1_000_000,
+        available_margin=500_000,
+        risk_indicator=250,
+        source="shioaji",
+        stale=False,
+    )
+    assert risk.check_account(healthy) == (True, "通過")
+
+    margin_call = AccountSnapshot(
+        ts=ts, equity=900_000, available_margin=0, margin_call=50_000
+    )
+    ok, reason = risk.check_account(margin_call)
+    assert ok is False
+    assert "margin_call" in reason
+
+    stale = AccountSnapshot(ts=ts, equity=1_000_000, source="local_fallback", stale=True)
+    ok, reason = risk.check_account(stale)
+    assert ok is False
+    assert "stale" in reason

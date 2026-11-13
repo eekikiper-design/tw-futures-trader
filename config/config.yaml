@@ -122,6 +122,11 @@ risk:
   flatten_at_close: true       # 收盤前強制平倉（不留倉）
   rollover_days: 2             # 到期前 N 天停止新倉並平倉
   price_limit_pct: 0.10        # 漲跌停幅度（股票期貨 ±10%），用於避免追價
+  account_reconcile_sec: 60     # 定期同步 positions / order health（秒）
+  account_block_on_stale: true  # 帳務快照 stale 時阻擋新進場
+  account_halt_on_margin_call: true
+  account_risk_indicator_halt: 0  # 0=停用；設定後低於此值阻擋新進場
+  account_min_available_margin: 0
 
 # -----------------------------------------------------------------------------
 # 成本（回測用；實際手續費依券商合約）
