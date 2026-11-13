@@ -523,6 +523,7 @@ costs:
 - [Shioaji 資料盤點 × 資料流](docs/architecture/SHIOAJI_DATA_MAP.md)
 - [OrderBook / AccountSnapshot](docs/architecture/ACCOUNT_ORDERBOOK.md)
 - [AccountSnapshot 風控 Gate / 定期對帳](docs/architecture/ACCOUNT_RISK_GATE.md)
+- [Shioaji Simulation Smoke Test](docs/research/SHIOAJI_SMOKE_TEST.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -802,6 +803,7 @@ python -m tw_futures backtest --days 20
 | v0.25.0 | 2026-11-13 | H1/H2 修正（order callback、account reconcile、PartFilled policy）＋ Shioaji 資料盤點 |
 | v0.26.0 | 2026-11-13 | OrderBook 5 檔深度、AccountSnapshot margin/position、status/dashboard 顯示 |
 | v0.27.0 | 2026-11-13 | AccountSnapshot 風控 gate + 每 60 秒 positions/order health 對帳 |
+| v0.27.1 | 2026-11-13 | 新增 Shioaji simulation smoke test 腳本（預設 dry-run） |
 
 ---
 
