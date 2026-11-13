@@ -46,7 +46,7 @@ Gemini 2.5 Pro 的完整藍圖是「終極北極星」，GLM-5.1 的評估則指
 - **即時串流品質監控**：tick/bar stale、缺 bar、重複、亂序、無效 OHLC；critical 時禁止新進場
 - **通知**：可選 Telegram（環境變數設定即可）
 - **Kill Switch**：專案根目錄出現 `KILL_SWITCH` 檔案即強制平倉停機
-- **測試**：90 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
+- **測試**：91 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
 
 ---
 
@@ -725,7 +725,7 @@ touch KILL_SWITCH
 
 ```bash
 source .venv/bin/activate
-pytest -q                      # 90 項測試
+pytest -q                      # 91 項測試
 python -m tw_futures backtest --days 20
 ```
 
@@ -765,6 +765,7 @@ python -m tw_futures backtest --days 20
 | v0.12.0 | 2026-11-13 | 自動 Quality Gate：CSV 回測/啟動前檢查，低於門檻拒絕；`--no-quality-gate` 可略過 |
 | v0.13.0 | 2026-11-13 | 即時串流品質監控：tick/bar stale、gap/duplicate/out-of-order、status.json quality、dashboard badge |
 | v0.14.0 | 2026-11-13 | 架構 review：策略資料需求/資料源能力 registry、資料流分層與解耦設計、code review 文件 |
+| v0.14.1 | 2026-11-13 | Git baseline + GitHub Actions CI；修正 quality critical 時仍允許策略出場 |
 
 ---
 

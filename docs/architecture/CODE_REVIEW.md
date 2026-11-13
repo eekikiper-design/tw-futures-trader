@@ -26,11 +26,11 @@
 
 ## 2. 主要發現（依嚴重度）
 
-### [MAJOR] 沒有版本控制 baseline
+### [已處理] 沒有版本控制 baseline
 
-- 現象：專案目錄不是 git repo；無法看 diff、rollback、branch。
-- 風險：任何重構都無法安全比較；code review 只能看全檔。
-- 建議：`git init` + 首個 commit（含 `.gitignore`），之後每個 Phase 一個 commit。
+- 現象：專案目錄原本不是 git repo；無法看 diff、rollback、branch。
+- 已處理（2026-11-13）：`git init` + 首個 commit `96e0ed4`；新增 `.github/workflows/ci.yml`。
+- 後續：remote / branch protection 尚未設定；CI 尚未在遠端跑過。
 
 ### [MAJOR] Backtest / Live 雙軌 execution
 
