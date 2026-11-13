@@ -50,13 +50,14 @@
 
 ## 3. 高風險發現
 
-### H1 — 委託回報只用 polling，沒有 order callback / account 對帳（高）
+### H1 — 委託回報（部分處理）
 
-現況：
+現況（2026-11-13 更新）：
 
-- `_wait_for()` 每 0.2 秒呼叫 `api.update_status(trade=trade)`。
-- 沒有 `set_order_callback` / `subscribe_trade` / order event。
-- 沒有 `api.update_status(account)` 的 account-level 對帳。
+- 已加 `set_order_callback`、`subscribe_trade(futopt_account)`、`order_health()`、`reconcile_orders()`。
+- `_wait_for()` 仍保留 0.2 秒 `update_status(trade=trade)` 作為 polling fallback。
+- `reconcile_orders()` 尚未由 LiveEngine 定期呼叫。
+- order health 尚未進 dashboard。
 
 官方語意：
 
@@ -69,32 +70,37 @@
 - 漏回報、sequence gap、pending report 時，程式可能等到 timeout 才取消。
 - 沒有 order health 可觀測性，live 事故難診斷。
 
-建議：
+已完成：
 
-1. 加 `set_order_callback`，以 callback 更新 Trade 狀態。
-2. 保留 polling 作為 reconciliation fallback。
-3. 啟動/定期呼叫 `api.update_status(account)`，讀 order health。
-4. smoke test 要驗證 callback → status → fill 的順序。
+1. `set_order_callback` 已註冊，event_id / operation / trade_id / code / price / quantity 會記錄。
+2. `subscribe_trade` 已加入；失敗會 fallback polling。
+3. `reconcile_orders()` 已封裝 `update_status(account)` + health。
 
-### H2 — 部分成交（PartFilled）沒有明確策略（高）
+待完成：
 
-現況：
+4. LiveEngine 定期呼叫 `reconcile_orders()`。
+5. Dashboard 顯示 order health / last event。
+6. smoke test 驗證 callback → status → fill 的順序。
 
-- `_wait_for()` 的 final 狀態只認 `Filled/Cancelled/Failed/Rejected`，**不認 PartFilled**。
-- 若 PartFilled 後沒再成交，會等到 timeout，再 `cancel_order`。
-- `_trade_to_fill()` 接受 PartFilled，並用 `deal_quantity` 或 `requested_qty` fallback。
+### H2 — 部分成交（已處理，仍需 live 驗證）
 
-風險：
+現況（2026-11-13 更新）：
 
-- `status == Filled` 但 `deals` 空、`deal_quantity == 0` 時，會 fallback 成 `requested_qty`，可能**高估成交量**。
-- 部分成交後取消剩餘量，本地部位與券商部位可能不一致。
-- 沒有「部分成交政策」（接受 / 取消剩餘 / 補單）。
+- `_wait_for()` 將 `PartFilled` 視為 IOC 終端狀態。
+- `_trade_to_fill()` 不再用 `requested_qty` fallback；只接受 `deals` 加總或 `deal_quantity`。
+- `deal_quantity == 0` 且無 deals → `OrderRejected`，不建立 Fill。
+- Cancelled 但 `deal_quantity > 0` 可建立部分成交 Fill；完全沒成交則拒絕。
 
-建議：
+已完成：
 
-1. 明確 policy：IOC 允許部分成交，成交多少算多少；剩餘自動取消，不再補。
-2. 不得用 `requested_qty` 猜成交量；`deal_quantity == 0` 且無 deals 應視為未成交/待確認。
-3. 每次成交後與 `list_positions` 對帳。
+1. IOC policy：成交多少算多少；剩餘自動取消。
+2. 不得用 requested_qty 猜成交量。
+3. 新增 3 個 mock tests（無成交量、PartFilled、order callback）。
+
+待完成：
+
+4. 真實 simulation 的 PartFilled smoke test。
+5. 部分成交後與 `list_positions` 對帳（H3）。
 
 ### H3 — 部位/權益對帳不足（高）
 

@@ -8,6 +8,7 @@ from tw_futures.broker.shioaji import ShioajiBroker, ShioajiSession
 from tw_futures.constants import TAIPEI
 from tw_futures.contracts import ContractSpec
 from tw_futures.data.shioaji_feed import date_chunks, kbars_to_frame
+from tw_futures.broker.base import OrderRejected
 from tw_futures.models import Side
 
 from conftest import make_config
@@ -73,3 +74,45 @@ def test_trade_to_fill_uses_weighted_deal_price():
     assert fill.fee == pytest.approx(80.0)
     assert fill.tax == pytest.approx(0.00002 * 1501 * 2 * 100)
     assert fill.order_id == "order-1"
+
+
+def test_trade_to_fill_does_not_guess_requested_quantity():
+    cfg = make_config()
+    broker = ShioajiBroker(session=SimpleNamespace(), config=cfg)
+    spec = ContractSpec(underlying="2330", product="QFF", multiplier=100, margin_rate=0.135)
+    trade = SimpleNamespace(
+        status=SimpleNamespace(status="Filled", deals=[], deal_quantity=0),
+        order=SimpleNamespace(id="order-2"),
+    )
+    with pytest.raises(OrderRejected):
+        broker._trade_to_fill(spec, Side.BUY, 3, trade, 1500.0, None, "test")
+
+
+def test_trade_to_fill_accepts_partial_deal_quantity():
+    cfg = make_config()
+    broker = ShioajiBroker(session=SimpleNamespace(), config=cfg)
+    spec = ContractSpec(underlying="2330", product="QFF", multiplier=100, margin_rate=0.135)
+    trade = SimpleNamespace(
+        status=SimpleNamespace(status="PartFilled", deals=[], deal_quantity=2),
+        order=SimpleNamespace(id="order-3"),
+    )
+    fill = broker._trade_to_fill(spec, Side.BUY, 3, trade, 1500.0, None, "test")
+    assert fill.qty == 2
+    assert fill.price == 1500.0
+
+
+def test_order_event_callback_records_event_id():
+    session = ShioajiSession(make_config())
+    session._on_order_event(
+        "FuturesDeal",
+        {
+            "event_id": "v1:test:1",
+            "trade_id": "trade-1",
+            "code": "QFFR1",
+            "price": 1500.0,
+            "quantity": 1,
+        },
+    )
+    assert session.order_events[-1]["event_id"] == "v1:test:1"
+    assert session.order_events[-1]["state"] == "FuturesDeal"
+    assert session._last_order_event["trade_id"] == "trade-1"

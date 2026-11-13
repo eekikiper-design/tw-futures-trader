@@ -18,6 +18,7 @@ from __future__ import annotations
 import dataclasses
 import queue
 import time
+from collections import deque
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -64,6 +65,9 @@ class ShioajiSession:
         self._quotes: Dict[str, Dict[str, float]] = {}
         self._subscribed: set = set()
         self._connected = False
+        self.order_events: deque = deque(maxlen=1000)
+        self.order_report_subscribed = False
+        self._last_order_event: Optional[dict] = None
 
     # -- 連線 -------------------------------------------------------------
     def connect(self) -> "ShioajiSession":
@@ -106,6 +110,8 @@ class ShioajiSession:
                 raise BrokerError(f"CA 憑證啟用失敗：{exc}") from exc
 
         self._install_callbacks()
+        self._install_order_callback()
+        self._subscribe_trade()
         self._connected = True
         mode = "正式" if cfg.production else "模擬"
         log.info("Shioaji 登入成功（%s環境，%d 個帳戶）", mode, len(self.accounts))
@@ -129,6 +135,79 @@ class ShioajiSession:
             self.api.set_on_bidask_fop_v1_callback(_on_bidask)
         except Exception as exc:  # pragma: no cover - 需真實環境
             raise BrokerError(f"行情 callback 註冊失敗：{exc}") from exc
+
+    def _install_order_callback(self) -> None:
+        """註冊 order/deal callback；callback 只記錄，不阻塞。"""
+        try:
+            self.api.set_order_callback(self._on_order_event)
+        except Exception as exc:  # pragma: no cover - 需真實環境
+            raise BrokerError(f"委託回報 callback 註冊失敗：{exc}") from exc
+
+    def _subscribe_trade(self) -> None:
+        """訂閱期貨帳戶回報；失敗時保留 polling fallback，但標記未訂閱。"""
+        account = getattr(self.api, "futopt_account", None)
+        if account is None:
+            log.warning("沒有 futopt_account，略過交易回報訂閱")
+            return
+        try:
+            self.api.subscribe_trade(account)
+            self.order_report_subscribed = True
+            log.info("已訂閱期貨交易回報")
+        except Exception as exc:  # pragma: no cover - 需真實環境
+            self.order_report_subscribed = False
+            log.warning("交易回報訂閱失敗，將使用 update_status polling：%s", exc)
+
+    def _on_order_event(self, stat: Any, message: Any) -> None:
+        try:
+            payload = dict(message or {})
+            event = {
+                "state": _enum_text(stat),
+                "event_id": payload.get("event_id"),
+                "operation": payload.get("operation"),
+                "order_id": (payload.get("order") or {}).get("id"),
+                "trade_id": payload.get("trade_id"),
+                "code": payload.get("code"),
+                "price": payload.get("price"),
+                "quantity": payload.get("quantity"),
+                "ts": datetime.now(tz=TAIPEI).isoformat(),
+            }
+            self.order_events.append(event)
+            self._last_order_event = event
+            log.info("order event %s id=%s", event["state"], event.get("event_id"))
+        except Exception as exc:  # pragma: no cover - callback 不應中斷
+            log.debug("order callback 解析失敗：%s", exc)
+
+    def order_health(self) -> Dict[str, Any]:
+        """讀取 process-local trade cache health；不做 API 呼叫。"""
+        if self.api is None:
+            return {"available": False, "reason": "not_connected"}
+        account = getattr(self.api, "futopt_account", None)
+        if account is None:
+            return {"available": False, "reason": "no_futopt_account"}
+        try:
+            health = self.api.trade_cache_health(account)
+            return {
+                "available": True,
+                "state": _enum_text(getattr(health, "state", health)),
+                "reasons": list(getattr(health, "reasons", []) or []),
+                "report_subscribed": self.order_report_subscribed,
+                "last_event_id": (self._last_order_event or {}).get("event_id"),
+            }
+        except Exception as exc:  # pragma: no cover - 需真實環境
+            return {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
+
+    def reconcile_orders(self) -> Dict[str, Any]:
+        """帳號層級 update_status，修復漏回報與 trade cache health。"""
+        if self.api is None:
+            return {"ok": False, "reason": "not_connected"}
+        account = getattr(self.api, "futopt_account", None)
+        if account is None:
+            return {"ok": False, "reason": "no_futopt_account"}
+        try:
+            self.api.update_status(account)
+            return {"ok": True, "health": self.order_health()}
+        except Exception as exc:  # pragma: no cover - 需真實環境
+            return {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
     # -- 行情 -------------------------------------------------------------
     @staticmethod
@@ -371,6 +450,14 @@ class ShioajiSession:
                         pass
         finally:
             try:
+                self.api.clear_order_callback()
+            except Exception:  # pragma: no cover
+                pass
+            try:
+                self.api.unsubscribe_trade(getattr(self.api, "futopt_account", None))
+            except Exception:  # pragma: no cover
+                pass
+            try:
                 self.api.logout()
             except Exception:  # pragma: no cover
                 pass
@@ -446,8 +533,10 @@ class ShioajiBroker(Broker):
         api = self.session.api
         deadline = time.monotonic() + float(self.config.execution.order_timeout_sec)
         status = self._status_text(trade)
+        # IOC 的 PartFilled 代表「成交一部分、其餘立刻取消」，可視為終端狀態。
+        final_states = ("Filled", "PartFilled", "Cancelled", "Failed", "Rejected")
         while time.monotonic() < deadline:
-            if status in ("Filled", "Cancelled", "Failed", "Rejected"):
+            if status in final_states:
                 break
             time.sleep(0.2)
             try:
@@ -455,7 +544,7 @@ class ShioajiBroker(Broker):
             except Exception as exc:  # pragma: no cover
                 log.debug("update_status 失敗：%s", exc)
             status = self._status_text(trade)
-        if status not in ("Filled", "Cancelled", "Failed", "Rejected"):
+        if status not in final_states:
             try:
                 api.cancel_order(trade)
                 status = "Cancelled" if status in ("PendingSubmit", "Submitted") else status
@@ -503,9 +592,11 @@ class ShioajiBroker(Broker):
             raise BrokerError(f"{spec.underlying} 下單失敗：{exc}") from exc
 
         status = self._wait_for(trade)
-        if status in ("Cancelled", "Failed", "Rejected"):
+        if status in ("Failed", "Rejected"):
             raise OrderRejected(f"{spec.underlying} 委託 {status}：{reason}")
 
+        # Cancelled 可能是 IOC 完全未成交（正常 no-fill），也可能是部分成交後取消。
+        # 只有實際 deal_quantity/deals > 0 才建立 Fill；不得用 requested_qty 猜。
         fill = self._trade_to_fill(spec, side, qty, trade, price, ts, reason)
         delta = apply_fill(self._positions, spec, fill)
         self._realized += delta
@@ -536,14 +627,13 @@ class ShioajiBroker(Broker):
                 notional += p * q
 
         if filled_qty == 0:
-            status = self._status_text(trade)
-            if status == "Filled" or status == "PartFilled":
-                deal_qty = int(_as_float(getattr(status_obj, "deal_quantity", 0)))
-                filled_qty = deal_qty or requested_qty
+            deal_qty = int(_as_float(getattr(status_obj, "deal_quantity", 0)))
+            if deal_qty > 0:
+                filled_qty = deal_qty
                 notional = filled_qty * fallback_price
         if filled_qty <= 0:
             raise OrderRejected(
-                f"{spec.underlying} 委託未成交（狀態 {self._status_text(trade)}）"
+                f"{spec.underlying} 委託未成交或無成交量（狀態 {self._status_text(trade)}）"
             )
 
         price = notional / filled_qty if notional > 0 else fallback_price
