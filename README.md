@@ -519,6 +519,7 @@ costs:
 - [FeatureStore / MarketView](docs/architecture/FEATURE_STORE.md)
 - [ExecutionKernel](docs/architecture/EXECUTION_KERNEL.md)
 - [MonitorSnapshotBuilder / SnapshotRepository](docs/architecture/MONITOR_SNAPSHOT.md)
+- [Shioaji 使用稽核](docs/research/SHIOAJI_USAGE_AUDIT.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -794,6 +795,7 @@ python -m tw_futures backtest --days 20
 | v0.22.0 | 2026-11-13 | RSI/KD/MACD baseline 策略（reversion/momentum）；全期回測皆為負 |
 | v0.23.0 | 2026-11-13 | ExecutionKernel：backtest/live 共用 entry/close/risk/broker/journal |
 | v0.24.0 | 2026-11-13 | SnapshotRepository / MonitorSnapshotBuilder；dashboard 不再直接查 SQLite |
+| v0.24.1 | 2026-11-13 | 新增 Shioaji 使用稽核；標記 live 前高風險項目與 simulation smoke test |
 
 ---
 
