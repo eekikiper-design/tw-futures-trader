@@ -2,6 +2,7 @@
 
 from .packet import DecisionPacketBuilder, load_packet, write_packet
 from .schema import SCHEMA_VERSION, DailyDecisionPacket, validate_packet
+from .twse_history import DownloadSummary, T86HistoryDownloader
 from .twse import (
     InstitutionalFlow,
     SectorFlow,
@@ -28,4 +29,6 @@ __all__ = [
     "parse_sector_indices",
     "parse_institutional",
     "aggregate_sector_flow",
+    "T86HistoryDownloader",
+    "DownloadSummary",
 ]
