@@ -26,6 +26,11 @@ class DecisionPacketBuilder:
             "breadth": None if heat.breadth is None else round(float(heat.breadth), 4),
             "coverage": f"{heat.coverage}/{heat.members}",
             "confirmed_inflow": bool(heat.confirmed_inflow),
+            "flow_mode": heat.flow_mode,
+            "price_score": None if heat.price_score is None else round(float(heat.price_score), 6),
+            "institutional_score": None if heat.institutional_score is None else round(float(heat.institutional_score), 6),
+            "institutional_flow_20d": None if heat.institutional_flow_20d is None else round(float(heat.institutional_flow_20d), 2),
+            "flow_ratio": None if heat.flow_ratio is None else round(float(heat.flow_ratio), 6),
             "leaders": [
                 {
                     "symbol": leader.symbol,

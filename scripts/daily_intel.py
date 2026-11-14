@@ -63,6 +63,9 @@ def main() -> int:
     parser.add_argument("--end", default="2026-11-12")
     parser.add_argument("--as-of", default=None)
     parser.add_argument("--confirm-days", type=int, default=3)
+    parser.add_argument("--flow-mode", choices=["price_volume", "institutional", "blended"], default="blended")
+    parser.add_argument("--institutional-file", default="data/twse/sector_flows.csv")
+    parser.add_argument("--institutional-lookback", type=int, default=20)
     parser.add_argument("--write", action="store_true", help="寫入 data/intel/")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
@@ -79,7 +82,26 @@ def main() -> int:
     except (FileNotFoundError, KeyError):
         market = None
 
-    monitor = SectorHeatMonitor(registry, bars, market=market, confirm_days=args.confirm_days)
+    institutional = None
+    inst_path = Path(args.institutional_file)
+    if inst_path.exists():
+        try:
+            inst_frame = pd.read_csv(inst_path)
+            inst_frame["date"] = pd.to_datetime(inst_frame["date"])
+            institutional = inst_frame.pivot_table(
+                index="date", columns="sector", values="net_value", aggfunc="last"
+            )
+        except Exception as exc:
+            print(f"WARN institutional file ignored: {exc}")
+    monitor = SectorHeatMonitor(
+        registry,
+        bars,
+        market=market,
+        confirm_days=args.confirm_days,
+        institutional=institutional,
+        flow_mode=args.flow_mode,
+        institutional_lookback=args.institutional_lookback,
+    )
     heats = monitor.compute(as_of)
     regime = market_regime(market)
     selected = SectorRotationPolicy(max_total=3, max_per_sector=1).select(
@@ -91,6 +113,7 @@ def main() -> int:
         "confirm_days": args.confirm_days,
         "sizing_mode": "risk",
         "max_hold_days": 10,
+        "flow_mode": args.flow_mode,
     }
     packet = DecisionPacketBuilder(market_regime=regime).build(
         as_of=as_of,

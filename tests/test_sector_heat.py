@@ -1,3 +1,4 @@
+import pytest
 from datetime import date
 
 import pandas as pd
@@ -88,3 +89,32 @@ def test_rotation_policy_caps_and_dedupes():
     selected = policy.select([heat])
     assert [item.symbol for item in selected] == ["2330"]
     assert policy.select([heat], market_regime="risk_off") == []
+
+
+def test_institutional_flow_mode_uses_20d_net_value():
+    bars = {"2330": make_bars(), "2454": make_bars(drift=0.8), "2303": make_bars(drift=0.6)}
+    index = next(iter(bars.values())).index
+    positive = pd.Series(100_000_000.0, index=index[-25:])
+    monitor = SectorHeatMonitor(
+        SectorRegistry([sector()]),
+        bars,
+        market=make_bars(drift=0.2)["close"],
+        institutional={"semi": positive},
+        flow_mode="institutional",
+        institutional_lookback=20,
+    )
+    heat = monitor.compute(date(2026, 2, 25))[0]
+    assert heat.status == "inflow"
+    assert heat.institutional_flow_20d == pytest.approx(2_000_000_000.0)
+    assert heat.institutional_score is not None
+
+    negative = pd.Series(-100_000_000.0, index=index[-25:])
+    monitor = SectorHeatMonitor(
+        SectorRegistry([sector()]),
+        bars,
+        institutional={"semi": negative},
+        flow_mode="institutional",
+        institutional_lookback=20,
+    )
+    heat = monitor.compute(date(2026, 2, 25))[0]
+    assert heat.status == "outflow"

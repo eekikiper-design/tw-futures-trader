@@ -67,6 +67,11 @@ class SectorHeat:
     inflow_days: int = 0
     confirmed_inflow: bool = False
     leaders: List[LeaderSignal] = field(default_factory=list)
+    flow_mode: str = "price_volume"
+    price_score: Optional[float] = None
+    institutional_score: Optional[float] = None
+    institutional_flow_20d: Optional[float] = None
+    flow_ratio: Optional[float] = None
 
 
 class SectorRegistry:
@@ -116,11 +121,33 @@ class SectorHeatMonitor:
         bars: Dict[str, pd.DataFrame],
         market: Optional[pd.Series] = None,
         confirm_days: int = 3,
+        institutional: Optional[Any] = None,
+        flow_mode: str = "price_volume",
+        institutional_lookback: int = 20,
     ):
+        if flow_mode not in ("price_volume", "institutional", "blended"):
+            raise ValueError("flow_mode 必須是 price_volume / institutional / blended")
         self.registry = registry
         self.bars = bars
         self.market = market
         self.confirm_days = confirm_days
+        self.institutional = institutional
+        self.flow_mode = flow_mode
+        self.institutional_lookback = int(institutional_lookback)
+
+    def _institutional_series(self, sector_id: str) -> Optional[pd.Series]:
+        if self.institutional is None:
+            return None
+        if isinstance(self.institutional, pd.DataFrame):
+            if sector_id not in self.institutional.columns:
+                return None
+            series = self.institutional[sector_id]
+        else:
+            series = self.institutional.get(sector_id) if hasattr(self.institutional, "get") else None
+        if series is None or len(series) == 0:
+            return None
+        series = pd.Series(series).sort_index()
+        return series
 
     @staticmethod
     def _slice(frame: pd.DataFrame, as_of: date) -> pd.DataFrame:
@@ -184,13 +211,39 @@ class SectorHeatMonitor:
         vol_component = float(np.tanh((volume_ratio - 1.0) / 0.5))
         breadth_component = 2.0 * breadth - 1.0
         rs_component = float(np.tanh((relative_strength or 0.0) / 0.05))
-        score = 0.4 * ret_component + 0.25 * vol_component + 0.2 * breadth_component + 0.15 * rs_component
-        if score >= 0.35 and ret20 > 0 and breadth >= 0.5:
-            status = "inflow"
-        elif score <= -0.35 and ret20 < 0:
-            status = "outflow"
+        price_score = 0.4 * ret_component + 0.25 * vol_component + 0.2 * breadth_component + 0.15 * rs_component
+
+        institutional_score = None
+        institutional_flow_20d = None
+        flow_ratio = None
+        inst_series = self._institutional_series(sector.sector_id)
+        if inst_series is not None:
+            inst_series = inst_series.loc[: pd.Timestamp(as_of)]
+            window = inst_series.tail(self.institutional_lookback)
+            if len(window) >= max(5, self.institutional_lookback // 2):
+                institutional_flow_20d = float(window.sum())
+                turnover = (close_frame * volume_frame).sum(axis=1).tail(len(window)).sum()
+                if turnover > 0:
+                    flow_ratio = institutional_flow_20d / turnover
+                    institutional_score = float(np.tanh(flow_ratio / 0.05))
+
+        if self.flow_mode == "institutional" and institutional_score is not None:
+            score = institutional_score
+        elif self.flow_mode == "blended" and institutional_score is not None:
+            score = 0.6 * price_score + 0.4 * institutional_score
         else:
-            status = "neutral"
+            score = price_score
+
+        if self.flow_mode == "institutional" and institutional_score is not None:
+            inflow = score >= 0.35 and (institutional_flow_20d or 0.0) > 0
+            outflow = score <= -0.35 and (institutional_flow_20d or 0.0) < 0
+        elif self.flow_mode == "blended" and institutional_score is not None:
+            inflow = score >= 0.35 and ret20 > 0 and (institutional_flow_20d or 0.0) > 0
+            outflow = score <= -0.35 and ret20 < 0 and (institutional_flow_20d or 0.0) < 0
+        else:
+            inflow = score >= 0.35 and ret20 > 0 and breadth >= 0.5
+            outflow = score <= -0.35 and ret20 < 0
+        status = "inflow" if inflow else "outflow" if outflow else "neutral"
 
         leaders = []
         for symbol in sector.leaders:
@@ -229,6 +282,11 @@ class SectorHeatMonitor:
             coverage=len(closes),
             members=len(sector.members),
             leaders=leaders,
+            flow_mode=self.flow_mode,
+            price_score=price_score,
+            institutional_score=institutional_score,
+            institutional_flow_20d=institutional_flow_20d,
+            flow_ratio=flow_ratio,
         )
 
     def compute(self, as_of: date) -> List[SectorHeat]:

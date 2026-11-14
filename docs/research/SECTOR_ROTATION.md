@@ -35,7 +35,17 @@ Shioaji 沒有直接的三大法人買賣超/資金流欄位。這裡的「資�
 
 > 不是每個代碼都有流動性足夠的股票期貨；實際交易前要再解析契約與成交量。
 
-## 4. 演算法
+## 4. flow_mode
+
+`SectorHeatMonitor` 支援：
+
+- `price_volume`：原本的量價 proxy
+- `institutional`：20 日法人淨買超金額 ÷ 20 日成交金額
+- `blended`：0.6 × 價量 + 0.4 × 法人
+
+沒有足夠法人資料時，institutional-only 會 fallback 價量；不會假裝有真資金流。
+
+## 5. 演算法
 
 ```text
 score =

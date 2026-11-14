@@ -95,11 +95,16 @@ auto           index=294.81    chg%=2.11    net_shares=1,707,982
 - 類股指數是 TWSE 官方指數； sector 的 `twse_index` mapping 在 `config/sectors.yaml`。
 - T86 是盤後資料，不能拿來做當日盤中即時訊號。
 - 資料日期若為非交易日，TWSE 可能回空/錯誤；adapter 會保留 `stat` 檢查。
-- 尚未把 institutional flow 接進 `SectorHeatMonitor` 的 score；目前是獨立 adapter + 聚合 CSV。
+- `SectorHeatMonitor` 已支援 `flow_mode`：
+  - `price_volume`：原量價 proxy
+  - `institutional`：20 日法人淨買超金額 ÷ 20 日成交金額
+  - `blended`：0.6 × 價量 + 0.4 × 法人
+- 目前 `data/twse/sector_flows.csv` 只有 6 個交易日（2026-11-02～11-09），所以預設 20-day lookback 會 fallback 價量；用 `--institutional-lookback 5` 可先看 5 日版本。
+- 要完整 20 日，需先抓更多日期：
+  `python scripts/twse_data.py --start 2026-10-01 --end 2026-11-13`
 
 ## 6. 下一步
 
-1. 加 `flow_mode`：price_volume / institutional / blended
-2. 用 T86 20 日累計法人流做 sector score
-3. 用官方類股指數取代成分股等權報酬
-4. 再做 sector rotation 回測
+1. 補滿 20 個交易日的 T86
+2. 用官方類股指數取代成分股等權報酬
+3. 再用 blended flow 做 sector rotation 回測
