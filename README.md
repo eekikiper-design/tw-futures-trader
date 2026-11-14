@@ -529,6 +529,7 @@ costs:
 - [板塊熱力 / 龍頭輪動](docs/research/SECTOR_ROTATION.md)
 - [Phase 0/1：資料補齊與 intel 子系統](docs/architecture/INTEL_SUBSYSTEM.md)
 - [TWSE 類股指數 / 三大法人 adapter](docs/architecture/TWSE_DATA_ADAPTER.md)
+- [Blended sector rotation 回測（20 日 prototype）](docs/research/BLENDED_SECTOR_BACKTEST.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -815,6 +816,7 @@ python -m tw_futures backtest --days 20
 | v0.31.0 | 2026-11-13 | Phase 0 資料下載/覆蓋率；Phase 1 intel 決策包（不含新聞、不下單） |
 | v0.32.0 | 2026-11-14 | TWSE 類股指數 + T86 三大法人 adapter / CSV |
 | v0.33.0 | 2026-11-14 | SectorHeat flow_mode（price_volume / institutional / blended） |
+| v0.34.0 | 2026-11-14 | 20 日 T86 補滿；blended sector rotation 回測 prototype |
 
 ---
 

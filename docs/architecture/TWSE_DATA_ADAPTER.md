@@ -99,9 +99,8 @@ auto           index=294.81    chg%=2.11    net_shares=1,707,982
   - `price_volume`：原量價 proxy
   - `institutional`：20 日法人淨買超金額 ÷ 20 日成交金額
   - `blended`：0.6 × 價量 + 0.4 × 法人
-- 目前 `data/twse/sector_flows.csv` 只有 6 個交易日（2026-11-02～11-09），所以預設 20-day lookback 會 fallback 價量；用 `--institutional-lookback 5` 可先看 5 日版本。
-- 要完整 20 日，需先抓更多日期：
-  `python scripts/twse_data.py --start 2026-10-01 --end 2026-11-13`
+- `data/twse/sector_flows.csv` 已補到 20 個交易日（2026-10-15～11-13）。
+- 20 日版本可在 `daily_intel --flow-mode blended` 使用。
 
 ## 6. 下一步
 

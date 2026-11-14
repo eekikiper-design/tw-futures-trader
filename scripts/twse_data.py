@@ -20,8 +20,9 @@ from tw_futures.intel.twse import TwseClient, aggregate_sector_flow
 from tw_futures.research import SectorRegistry
 
 
-def load_closes(symbols, bars_dir: Path, day: date) -> Dict[str, float]:
-    closes = {}
+def load_close_series(symbols, bars_dir: Path) -> Dict[str, pd.Series]:
+    """每個 symbol 只讀一次，回傳 index=date, value=last close。"""
+    result: Dict[str, pd.Series] = {}
     for symbol in symbols:
         path = bars_dir / f"{symbol}.csv"
         if not path.exists():
@@ -29,22 +30,38 @@ def load_closes(symbols, bars_dir: Path, day: date) -> Dict[str, float]:
         try:
             frame = pd.read_csv(path, usecols=["ts", "close"])
             frame["ts"] = pd.to_datetime(frame["ts"])
-            frame = frame[frame["ts"].dt.date <= day]
-            if not frame.empty:
-                closes[symbol] = float(frame.iloc[-1]["close"])
+            frame["day"] = frame["ts"].dt.date
+            series = frame.groupby("day")["close"].last()
+            series.index = pd.to_datetime(series.index)
+            result[symbol] = series.astype(float)
         except Exception:
             continue
+    return result
+
+
+def closes_for_day(close_series: Dict[str, pd.Series], day: date) -> Dict[str, float]:
+    closes = {}
+    cutoff = pd.Timestamp(day)
+    for symbol, series in close_series.items():
+        subset = series.loc[:cutoff]
+        if not subset.empty:
+            closes[symbol] = float(subset.iloc[-1])
     return closes
 
 
-def fetch_day(client: TwseClient, registry: SectorRegistry, day: date, bars_dir: Path) -> List[dict]:
+def fetch_day(
+    client: TwseClient,
+    registry: SectorRegistry,
+    day: date,
+    close_series: Dict[str, pd.Series],
+) -> List[dict]:
     indices = client.sector_indices(day)
     flows = client.institutional(day)
     if not indices or not flows:
         return []
     by_name = {q.name: q for q in indices}
     all_symbols = sorted({m.symbol for s in registry.all() for m in s.members})
-    closes = load_closes(all_symbols, bars_dir, day)
+    closes = closes_for_day(close_series, day)
     rows = []
     for sector in registry.all():
         quote = by_name.get(sector.twse_index)
@@ -98,12 +115,14 @@ def main() -> int:
         parser.error("需要 --date 或 --start/--end")
 
     registry = SectorRegistry.load(args.sectors)
+    all_symbols = sorted({m.symbol for s in registry.all() for m in s.members})
+    close_series = load_close_series(all_symbols, Path(args.bars_dir))
     client = TwseClient(cache_dir=None if args.no_cache else Path(args.out))
     all_rows: List[dict] = []
 
     for day in days:
         try:
-            rows = fetch_day(client, registry, day, Path(args.bars_dir))
+            rows = fetch_day(client, registry, day, close_series)
         except Exception as exc:
             print(f"SKIP {day}: {type(exc).__name__}: {exc}")
             time.sleep(max(0.0, args.sleep))
