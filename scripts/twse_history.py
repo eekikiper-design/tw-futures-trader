@@ -46,6 +46,7 @@ def main() -> int:
     parser.add_argument("--max-days", type=int, default=None)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--raw-cache", action="store_true", help="另存原始 JSON（容量很大）")
+    parser.add_argument("--workers", type=int, default=1, help="並行抓取數（建議 2-4，勿過高）")
     args = parser.parse_args()
 
     registry = SectorRegistry.load(args.sectors)
@@ -63,6 +64,7 @@ def main() -> int:
         date.fromisoformat(args.start),
         date.fromisoformat(args.end),
         max_days=args.max_days,
+        workers=args.workers,
     )
     t86_all = downloader.consolidate()
     closes = load_close_series(registry, Path(args.bars_dir))

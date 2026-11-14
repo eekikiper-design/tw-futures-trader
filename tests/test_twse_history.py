@@ -3,7 +3,7 @@ from datetime import date
 import pandas as pd
 
 from tw_futures.intel import T86HistoryDownloader
-from tw_futures.intel.twse import InstitutionalFlow
+from tw_futures.intel.twse import InstitutionalFlow, TwseRateLimited
 from tw_futures.research import SectorConfig, SectorMember, SectorRegistry
 
 
@@ -79,3 +79,20 @@ def test_failed_day_is_recorded_and_continues(tmp_path):
     summary = downloader.download(date(2026, 11, 2), date(2026, 11, 4))
     assert "2026-11-03" in summary.failed
     assert "2026-11-04" in summary.downloaded
+
+
+def test_waf_rate_limit_stops_batch(tmp_path):
+    class WafClient:
+        def __init__(self):
+            self.calls = 0
+
+        def institutional(self, day):
+            self.calls += 1
+            raise TwseRateLimited("WAF blocked")
+
+    client = WafClient()
+    downloader = T86HistoryDownloader(client, registry(), tmp_path, sleep_sec=0)
+    summary = downloader.download(date(2026, 11, 2), date(2026, 11, 6))
+    assert summary.stopped_reason
+    assert client.calls == 1
+    assert len(summary.failed) == 1

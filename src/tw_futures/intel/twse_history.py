@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence
 import pandas as pd
 
 from ..research import SectorRegistry
-from .twse import InstitutionalFlow, SectorFlow, TwseApiError, aggregate_sector_flow
+from .twse import InstitutionalFlow, SectorFlow, TwseApiError, TwseRateLimited, aggregate_sector_flow
 
 
 @dataclass
@@ -19,12 +20,14 @@ class DownloadSummary:
     downloaded: List[str] = field(default_factory=list)
     skipped: List[str] = field(default_factory=list)
     failed: Dict[str, str] = field(default_factory=dict)
+    stopped_reason: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "downloaded": len(self.downloaded),
             "skipped": len(self.skipped),
             "failed": len(self.failed),
+            "stopped_reason": self.stopped_reason,
             "downloaded_dates": self.downloaded,
             "failed_dates": self.failed,
         }
@@ -76,35 +79,69 @@ class T86HistoryDownloader:
         tmp.replace(path)
         return len(rows)
 
-    def download(self, start: date, end: date, max_days: Optional[int] = None) -> DownloadSummary:
+    def _fetch_day(self, day: date) -> tuple[str, str, Optional[str]]:
+        path = self.path_for(day)
+        if path.exists() and not self.force:
+            return "skipped", day.isoformat(), None
+        try:
+            flows = self.client.institutional(day)
+            count = self._write_day(day, flows)
+            if count == 0:
+                return "failed", day.isoformat(), "no matching sector symbols"
+            return "downloaded", day.isoformat(), None
+        except TwseRateLimited as exc:
+            return "failed", day.isoformat(), f"WAF: {exc}"
+        except TwseApiError as exc:
+            return "failed", day.isoformat(), str(exc)
+        except Exception as exc:  # pragma: no cover - network
+            return "failed", day.isoformat(), f"{type(exc).__name__}: {exc}"
+
+    def download(
+        self,
+        start: date,
+        end: date,
+        max_days: Optional[int] = None,
+        workers: int = 1,
+    ) -> DownloadSummary:
         summary = DownloadSummary()
+        dates: List[date] = []
         cursor = start
-        processed = 0
         while cursor <= end:
-            if cursor.weekday() >= 5:
-                cursor += timedelta(days=1)
-                continue
-            if max_days is not None and processed >= max_days:
-                break
-            processed += 1
-            path = self.path_for(cursor)
-            if path.exists() and not self.force:
-                summary.skipped.append(cursor.isoformat())
-                cursor += timedelta(days=1)
-                continue
-            try:
-                flows = self.client.institutional(cursor)
-                count = self._write_day(cursor, flows)
-                if count == 0:
-                    summary.failed[cursor.isoformat()] = "no matching sector symbols"
-                else:
-                    summary.downloaded.append(cursor.isoformat())
-            except TwseApiError as exc:
-                summary.failed[cursor.isoformat()] = str(exc)
-            except Exception as exc:  # pragma: no cover - network
-                summary.failed[cursor.isoformat()] = f"{type(exc).__name__}: {exc}"
-            time.sleep(max(0.0, self.sleep_sec))
+            if cursor.weekday() < 5:
+                dates.append(cursor)
+                if max_days is not None and len(dates) >= max_days:
+                    break
             cursor += timedelta(days=1)
+
+        if workers <= 1:
+            for day in dates:
+                status, key, error = self._fetch_day(day)
+                if status == "downloaded":
+                    summary.downloaded.append(key)
+                elif status == "skipped":
+                    summary.skipped.append(key)
+                else:
+                    summary.failed[key] = error or "unknown"
+                    if error and error.startswith("WAF:"):
+                        summary.stopped_reason = error
+                        break
+                time.sleep(max(0.0, self.sleep_sec))
+            return summary
+
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            futures = {pool.submit(self._fetch_day, day): day for day in dates}
+            for future in as_completed(futures):
+                status, key, error = future.result()
+                if status == "downloaded":
+                    summary.downloaded.append(key)
+                elif status == "skipped":
+                    summary.skipped.append(key)
+                else:
+                    summary.failed[key] = error or "unknown"
+                    if error and error.startswith("WAF:"):
+                        summary.stopped_reason = error
+        summary.downloaded.sort()
+        summary.skipped.sort()
         return summary
 
     def consolidate(self) -> Path:

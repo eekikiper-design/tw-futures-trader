@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
+import urllib.error
 import urllib.request
+from http.cookiejar import CookieJar
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -25,8 +28,19 @@ SECTOR_INDEX_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
 INSTITUTIONAL_URL = "https://www.twse.com.tw/rwd/zh/fund/T86"
 
 
+class _RedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Python 3.9 的 urllib 不支援 308；TWSE CDN 會用 308 + cookie。"""
+
+    def http_error_308(self, req, fp, code, msg, headers):  # noqa: N802
+        return self.http_error_302(req, fp, code, msg, headers)
+
+
 class TwseApiError(RuntimeError):
     pass
+
+
+class TwseRateLimited(TwseApiError):
+    """TWSE WAF 安全性阻擋（307 + 安全頁），不是一般重定向。"""
 
 
 def _num(value: Any) -> Optional[float]:
@@ -78,6 +92,17 @@ class TwseClient:
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.timeout = timeout
         self.retries = retries
+        self._local = threading.local()
+
+    def _opener(self):
+        opener = getattr(self._local, "opener", None)
+        if opener is None:
+            opener = urllib.request.build_opener(
+                urllib.request.HTTPCookieProcessor(CookieJar()),
+                _RedirectHandler(),
+            )
+            self._local.opener = opener
+        return opener
 
     def _cache_path(self, kind: str, day: date) -> Optional[Path]:
         if self.cache_dir is None:
@@ -98,13 +123,34 @@ class TwseClient:
             try:
                 request = urllib.request.Request(
                     url,
-                    headers={"User-Agent": "tw-futures-trader/0.31 (+research)"},
+                    headers={
+                        "User-Agent": (
+                            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                            "AppleWebKit/537.36 (KHTML, like Gecko) "
+                            "Chrome/125.0 Safari/537.36"
+                        ),
+                        "Accept": "application/json,text/plain,*/*",
+                        "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
+                        "Referer": "https://www.twse.com.tw/zh/",
+                    },
                 )
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                with self._opener().open(request, timeout=self.timeout) as response:
                     payload = json.loads(response.read().decode("utf-8"))
                 if cache is not None:
                     cache.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
                 return payload
+            except urllib.error.HTTPError as exc:
+                try:
+                    body = exc.read().decode("utf-8", errors="replace")
+                except Exception:
+                    body = ""
+                if "FOR SECURITY REASONS" in body or "安全性考量" in body:
+                    raise TwseRateLimited(
+                        f"TWSE WAF blocked {kind} {day} (HTTP {exc.code}); stop and cooldown"
+                    ) from exc
+                last_error = exc
+                if attempt < self.retries:
+                    time.sleep(1.0 + attempt)
             except Exception as exc:  # pragma: no cover - network
                 last_error = exc
                 if attempt < self.retries:

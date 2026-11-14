@@ -59,7 +59,24 @@ data/twse/history/
 - 假日 / 無資料：記錄在 `failed`，繼續下一個日期
 - `--max-days` 可分批跑，下次再續
 
-## 5. 注意
+## 5. TWSE WAF 限流
+
+2026-11-14 實測 1 年下載時，抓到 124/261 個交易日後 TWSE CDN 開始回：
+
+```text
+HTTP 307 + 安全性考量 / FOR SECURITY REASONS
+```
+
+這不是一般 redirect，是 WAF 阻擋。
+
+已加入：
+
+- `TwseRateLimited` 例外
+- 批次遇到 WAF 會 `stopped_reason` 並停止，不再把剩餘日期全部打成 failed
+- browser headers（User-Agent / Accept / Referer）
+- 307/308 cookie redirect 處理
+
+## 6. 注意
 
 - T86 是**股數**，`net_value` 用本地收盤價近似。
 - 只保留板塊名單中的股票；不是全市場歷史。
@@ -69,6 +86,7 @@ data/twse/history/
 
 ## 6. 驗證
 
-- 3 個下載器測試：續傳、合併/聚合、失敗續跑
+- 4 個下載器測試：續傳、合併/聚合、失敗續跑、WAF 停止
 - 實際 smoke：2026-11-02～11-03 成功
-- 全測試 **144 passed**
+- 1 年實測：124/261 日後被 WAF 阻擋
+- 全測試 **145 passed**
