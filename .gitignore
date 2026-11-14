@@ -19,3 +19,6 @@ shioaji.log
 
 # intel daily decision packets
 data/intel/
+
+# TWSE raw/normalized cache
+data/twse/

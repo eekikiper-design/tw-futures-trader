@@ -46,7 +46,7 @@ Gemini 2.5 Pro 的完整藍圖是「終極北極星」，GLM-5.1 的評估則指
 - **即時串流品質監控**：tick/bar stale、缺 bar、重複、亂序、無效 OHLC；critical 時禁止新進場
 - **通知**：可選 Telegram（環境變數設定即可）
 - **Kill Switch**：專案根目錄出現 `KILL_SWITCH` 檔案即強制平倉停機
-- **測試**：136 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
+- **測試**：140 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
 
 ---
 
@@ -528,6 +528,7 @@ costs:
 - [日線 × 多標的 preliminary research](docs/research/DAILY_MULTI_SYMBOL.md)
 - [板塊熱力 / 龍頭輪動](docs/research/SECTOR_ROTATION.md)
 - [Phase 0/1：資料補齊與 intel 子系統](docs/architecture/INTEL_SUBSYSTEM.md)
+- [TWSE 類股指數 / 三大法人 adapter](docs/architecture/TWSE_DATA_ADAPTER.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -749,7 +750,7 @@ touch KILL_SWITCH
 
 ```bash
 source .venv/bin/activate
-pytest -q                      # 136 項測試
+pytest -q                      # 140 項測試
 python -m tw_futures backtest --days 20
 ```
 
@@ -812,6 +813,7 @@ python -m tw_futures backtest --days 20
 | v0.29.0 | 2026-11-13 | 日線多標的 research harness（cross-sectional momentum / long-short / robustness） |
 | v0.30.0 | 2026-11-13 | 板塊熱力、龍頭名單、sector rotation selection policy |
 | v0.31.0 | 2026-11-13 | Phase 0 資料下載/覆蓋率；Phase 1 intel 決策包（不含新聞、不下單） |
+| v0.32.0 | 2026-11-14 | TWSE 類股指數 + T86 三大法人 adapter / CSV |
 
 ---
 

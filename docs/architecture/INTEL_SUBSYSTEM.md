@@ -126,8 +126,8 @@ python scripts/daily_intel.py --as-of 2026-11-12 --json
 ## 4. 還沒做
 
 - 新聞收集 / 實體標註 / 事件分類
-- 法人買賣超（真正的資金流）— 目前仍是量價 proxy
-- 台股官方類股指數（TWSE）— 目前用成分股等權
+- 法人買賣超（真正的資金流）— ✅ TWSE T86 adapter 已完成
+- 台股官方類股指數（TWSE）— ✅ MI_INDEX adapter 已完成
 - sector rotation 回測
 - execution policy 消費決策包
 - dashboard 顯示決策包

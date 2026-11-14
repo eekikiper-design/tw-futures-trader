@@ -2,6 +2,16 @@
 
 from .packet import DecisionPacketBuilder, load_packet, write_packet
 from .schema import SCHEMA_VERSION, DailyDecisionPacket, validate_packet
+from .twse import (
+    InstitutionalFlow,
+    SectorFlow,
+    SectorIndexQuote,
+    TwseApiError,
+    TwseClient,
+    aggregate_sector_flow,
+    parse_institutional,
+    parse_sector_indices,
+)
 
 __all__ = [
     "DecisionPacketBuilder",
@@ -10,4 +20,12 @@ __all__ = [
     "load_packet",
     "validate_packet",
     "write_packet",
+    "TwseClient",
+    "TwseApiError",
+    "SectorIndexQuote",
+    "InstitutionalFlow",
+    "SectorFlow",
+    "parse_sector_indices",
+    "parse_institutional",
+    "aggregate_sector_flow",
 ]

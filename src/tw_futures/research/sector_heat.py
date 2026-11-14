@@ -33,6 +33,7 @@ class SectorConfig:
     name: str
     leaders: List[str] = field(default_factory=list)
     members: List[SectorMember] = field(default_factory=list)
+    twse_index: str = ""
 
     @property
     def symbols(self) -> List[str]:
@@ -94,6 +95,7 @@ class SectorRegistry:
                     name=str(item.get("name") or sector_id),
                     leaders=leaders,
                     members=members,
+                    twse_index=str(item.get("twse_index") or ""),
                 )
             )
         if not sectors:
