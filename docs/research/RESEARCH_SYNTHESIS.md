@@ -166,6 +166,9 @@ cost = 5 bps
 - 2015–2022 +78.0%、Sharpe 0.50、MDD -24.9%
 - 純 SMA100：+87.5%，但 MDD -34.2%
 - 三態 + 3 日確認 + buffer：過度過濾，只剩 +35%
+- TAIEX regime 優於 MTX：+97.4% vs +78.0%
+- 雙確認 AND 過度過濾：+82.6%
+- 建議 TAIEX 為主、MTX 為輔
 - 詳見 [`REGIME_DESIGN.md`](REGIME_DESIGN.md)
 
 ### P1.5：Re-entry（已確認必要性）

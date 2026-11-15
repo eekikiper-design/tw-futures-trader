@@ -98,7 +98,8 @@ def build_dynamic(dates, regime, snap_dates, snapshots, normal_dates, market, fa
 def main() -> int:
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--regime-mode", choices=["sma100", "slope", "cross_slope", "three_state"], default="three_state")
+    parser.add_argument("--regime-mode", choices=["sma100", "slope", "cross_slope", "three_state"], default="slope")
+    parser.add_argument("--index-mode", choices=["mtx", "taiex", "both", "either"], default="both")
     args = parser.parse_args()
     snapshots = load_snapshots("data/asof/asof_leaders.csv")
     snap_dates = pd.DatetimeIndex(sorted(snapshots))
@@ -108,17 +109,29 @@ def main() -> int:
     sma20 = market.rolling(20, min_periods=10).mean()
     sma60 = market.rolling(60, min_periods=30).mean()
     sma100 = market.rolling(100, min_periods=50).mean()
+    taiex = pd.read_csv("data/finmind/market/TAIEX.csv", parse_dates=["date"]).set_index("date")["close"].reindex(dates).ffill()
+    taiex_sma100 = taiex.rolling(100, min_periods=50).mean()
+    taiex_bull = (taiex > taiex_sma100) & (taiex_sma100 > taiex_sma100.shift(10))
+
     above = market > sma100
     slope_up = sma100 > sma100.shift(10)
     if args.regime_mode == "sma100":
-        bull = above
+        mtx_bull = above
     elif args.regime_mode == "slope":
-        bull = above & slope_up
+        mtx_bull = above & slope_up
     elif args.regime_mode == "cross_slope":
-        bull = above & slope_up & (sma20 > sma60)
+        mtx_bull = above & slope_up & (sma20 > sma60)
     else:
         confirmed = above.rolling(3, min_periods=3).sum() == 3
-        bull = confirmed & slope_up & (sma20 > sma60)
+        mtx_bull = confirmed & slope_up & (sma20 > sma60)
+    if args.index_mode == "mtx":
+        bull = mtx_bull
+    elif args.index_mode == "taiex":
+        bull = taiex_bull
+    elif args.index_mode == "both":
+        bull = mtx_bull & taiex_bull
+    else:
+        bull = mtx_bull | taiex_bull
     regime = bull.shift(1).fillna(False).astype(bool)
     normal_dates = set(dates[::20])
     symbols = sorted({s for v in snapshots.values() for s in v})
