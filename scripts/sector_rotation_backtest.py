@@ -19,6 +19,22 @@ from tw_futures.intel.loader import load_daily_frame, load_registry_bars
 from tw_futures.research import SectorHeatMonitor, SectorRegistry, SectorRotationPolicy
 
 
+def load_finmind_frames(registry: SectorRegistry, price_dir: Path) -> Dict[str, pd.DataFrame]:
+    frames = {}
+    for sector in registry.all():
+        for member in sector.members:
+            if member.symbol in frames:
+                continue
+            path = price_dir / f"{member.symbol}.csv"
+            if not path.exists():
+                continue
+            frame = pd.read_csv(path)
+            frame["date"] = pd.to_datetime(frame["date"])
+            frame = frame.set_index("date").sort_index()
+            frames[member.symbol] = frame[["open", "close", "volume"]].astype(float)
+    return frames
+
+
 def load_institutional(path: Path) -> pd.DataFrame | None:
     if not path.exists():
         return None
@@ -59,13 +75,20 @@ def main() -> int:
     parser.add_argument("--cost-bps", type=float, default=5.0)
     parser.add_argument("--ignore-regime", action="store_true")
     parser.add_argument("--output", default="reports/sector_rotation")
+    parser.add_argument("--price-source", choices=["bars", "finmind"], default="finmind")
+    parser.add_argument("--price-dir", default="data/finmind/prices")
+    parser.add_argument("--execution", choices=["close", "next_open"], default="close")
+    parser.add_argument("--rebalance-days", type=int, default=5)
     args = parser.parse_args()
 
     registry = SectorRegistry.load(args.sectors)
     start = date.fromisoformat(args.start)
     end = date.fromisoformat(args.end)
     bars_dir = Path(args.bars_dir)
-    bars = load_registry_bars(registry, bars_dir, date(2023, 1, 3), end)
+    if args.price_source == "finmind":
+        bars = load_finmind_frames(registry, Path(args.price_dir))
+    else:
+        bars = load_registry_bars(registry, bars_dir, date(2023, 1, 3), end)
     if not bars:
         raise SystemExit("no bars")
     market = load_daily_frame("MTX", bars_dir, date(2023, 1, 3), end)["close"]
@@ -82,9 +105,14 @@ def main() -> int:
     policy = SectorRotationPolicy(max_total=3, max_per_sector=1)
 
     close = pd.DataFrame({s: f["close"] for s, f in bars.items()}).sort_index()
+    open_px = pd.DataFrame({s: f["open"] for s, f in bars.items() if "open" in f}).sort_index()
     volume = pd.DataFrame({s: f["volume"] for s, f in bars.items()}).sort_index()
     dates = close.index[(close.index >= pd.Timestamp(start)) & (close.index <= pd.Timestamp(end))]
-    returns = close.pct_change().fillna(0.0)
+    returns = close.pct_change(fill_method=None).replace([np.inf, -np.inf], 0.0).fillna(0.0)
+    open_to_close = (
+        (close / open_px - 1.0).replace([np.inf, -np.inf], 0.0).fillna(0.0)
+        if not open_px.empty else returns
+    )
     weights = pd.DataFrame(0.0, index=dates, columns=close.columns)
     turnover = pd.Series(0.0, index=dates)
     portfolio = pd.Series(0.0, index=dates)
@@ -92,32 +120,39 @@ def main() -> int:
     current = pd.Series(0.0, index=close.columns)
     regime_series = (market > market.rolling(100).mean()).astype(float)
 
+    entry_pending = False
     for i, day in enumerate(dates):
-        regime = "risk_on" if bool(regime_series.loc[:day].iloc[-1]) else "risk_off"
-        if args.ignore_regime:
-            regime = "risk_on"
-        heats = monitor.compute(day.date())
-        selected = policy.select(heats, market_regime=regime)
-        target = pd.Series(0.0, index=close.columns)
-        if selected:
-            for leader in selected:
-                target.loc[leader.symbol] = 1.0 / len(selected)
-            trades.append(
-                {
-                    "date": day.date().isoformat(),
-                    "regime": regime,
-                    "leaders": ",".join(l.symbol for l in selected),
-                    "sectors": ",".join(l.symbol for l in selected),
-                }
-            )
-        delta = target - current
-        turnover.loc[day] = float(delta.abs().sum())
-        current = target
+        if i % max(1, args.rebalance_days) == 0:
+            regime = "risk_on" if bool(regime_series.loc[:day].iloc[-1]) else "risk_off"
+            if args.ignore_regime:
+                regime = "risk_on"
+            heats = monitor.compute(day.date())
+            selected = policy.select(heats, market_regime=regime)
+            target = pd.Series(0.0, index=close.columns)
+            if selected:
+                for leader in selected:
+                    target.loc[leader.symbol] = 1.0 / len(selected)
+                trades.append(
+                    {
+                        "date": day.date().isoformat(),
+                        "regime": regime,
+                        "leaders": ",".join(l.symbol for l in selected),
+                        "sectors": ",".join(l.symbol for l in selected),
+                    }
+                )
+            delta = target - current
+            turnover.loc[day] = float(delta.abs().sum())
+            current = target
+            entry_pending = True
         weights.loc[day] = current
         if i + 1 < len(dates):
             nxt = dates[i + 1]
-            portfolio.loc[nxt] = float((current * returns.loc[nxt]).sum())
+            if args.execution == "next_open" and entry_pending and not open_px.empty:
+                portfolio.loc[nxt] = float((current * open_to_close.loc[nxt]).sum())
+            else:
+                portfolio.loc[nxt] = float((current * returns.loc[nxt]).sum())
             portfolio.loc[nxt] -= float(turnover.loc[day] * args.cost_bps / 10000.0)
+            entry_pending = False
 
     result = metrics(portfolio, weights, turnover)
     benchmark = returns.loc[dates].mean(axis=1)
@@ -125,6 +160,15 @@ def main() -> int:
     out = Path(args.output) / f"{start}_{end}_{args.flow_mode}"
     out.mkdir(parents=True, exist_ok=True)
     pd.DataFrame([result]).to_csv(out / "metrics.csv", index=False, encoding="utf-8")
+    daily = pd.DataFrame(
+        {
+            "strategy_return": portfolio,
+            "benchmark_return": benchmark,
+            "strategy_equity": (1 + portfolio.fillna(0)).cumprod(),
+            "benchmark_equity": (1 + benchmark.fillna(0)).cumprod(),
+        }
+    )
+    daily.to_csv(out / "daily.csv", encoding="utf-8")
     pd.DataFrame(trades).to_csv(out / "trades.csv", index=False, encoding="utf-8")
     pd.DataFrame([bench_stats]).to_csv(out / "benchmark_metrics.csv", index=False, encoding="utf-8")
     print("strategy:", result)

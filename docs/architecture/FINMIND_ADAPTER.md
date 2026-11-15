@@ -15,7 +15,22 @@ FINMIND_TOKEN=...
 - 不進 git、不輸出 token
 - Free 方案：600 次/小時（註冊會員）
 
-## 2. Dataset
+## 2. Datasets
+
+### 法人
+
+`TaiwanStockInstitutionalInvestorsBuySell`
+
+### 日線價格
+
+`TaiwanStockPrice`
+
+- 33 檔 × 932 天
+- 欄位：`date, open, max, min, close, Trading_Volume`
+- 正規化：`open/high/low/close/volume`
+- 輸出：`data/finmind/prices/*.csv`
+
+## 3. 法人 Dataset
 
 ```text
 TaiwanStockInstitutionalInvestorsBuySell
@@ -38,7 +53,7 @@ date, stock_id, buy, sell, name
 
 官方資料範圍：2005-01-01 ~ now。
 
-## 3. 正規化
+## 4. 正規化
 
 ```text
 foreign = Foreign_Investor(buy - sell)
@@ -50,15 +65,18 @@ total   = foreign + trust + dealer
 
 `Foreign_Dealer_Self` **不併入外資**，以對齊 T86「外陸資不含外資自營商」的定義。
 
-## 4. 抓取
+## 5. 抓取
 
 ```bash
 python scripts/finmind_history.py \
   --start 2023-01-03 --end 2026-11-13
+
+python scripts/finmind_prices.py \
+  --start 2023-01-03 --end 2026-11-13
 ```
 
 - 每檔一次抓完整區間
-- 33 檔 = 33 requests
+- 33 檔 = 33 requests（法人）＋ 33 requests（價格）
 - 快取：`data/finmind/institutional/<symbol>.csv`
 - 已存在就 skip；`--force` 重抓
 - 先後查 `user_info` 用量
@@ -72,7 +90,7 @@ data/finmind/
   sector_flows.csv
 ```
 
-## 5. 對帳
+## 6. 對帳
 
 ```bash
 python scripts/finmind_overlap.py
@@ -95,13 +113,13 @@ Symbols: 32
 
 **124 天 overlap 全部完全相等。**
 
-## 6. 覆蓋
+## 7. 覆蓋
 
 - FinMind：33 檔 × 932 交易日（2023-01-03～2026-11-13）
 - TWSE T86：124 天（仍受 WAF 限制）
 - overlap 完全一致，因此可用 FinMind 做歷史回補、T86 做官方對帳
 
-## 7. 使用限制
+## 8. 使用限制
 
 - Free/Backer/Sponsor：非商業用途
 - Sponsor Pro：商業用途
@@ -109,7 +127,7 @@ Symbols: 32
 - 需標示資料來源 FinMind
 - 不同年份的 dealer 欄位結構不同，已做相容
 
-## 8. 指令
+## 9. 指令
 
 ```bash
 # 抓 33 檔

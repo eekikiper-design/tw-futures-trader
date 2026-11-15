@@ -61,6 +61,26 @@ class FinMindClient:
             api_request_limit=int(payload.get("api_request_limit") or 0),
         )
 
+    def fetch_price(self, symbol: str, start: date, end: date) -> List[Dict[str, Any]]:
+        params = {
+            "dataset": "TaiwanStockPrice",
+            "data_id": symbol,
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+        }
+        url = f"{BASE_URL}?{urllib.parse.urlencode(params)}"
+        request = urllib.request.Request(url, headers=self._headers())
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 402:
+                raise FinMindRateLimited("FinMind API request limit exceeded (402)") from exc
+            raise FinMindError(f"FinMind HTTP {exc.code} for price {symbol}") from exc
+        if int(payload.get("status") or 0) != 200:
+            raise FinMindError(f"FinMind status={payload.get('status')} msg={payload.get('msg')}")
+        return parse_finmind_price(payload.get("data") or [], symbol)
+
     def fetch_institutional(self, symbol: str, start: date, end: date) -> List[InstitutionalFlow]:
         params = {
             "dataset": "TaiwanStockInstitutionalInvestorsBuySell",
@@ -80,6 +100,25 @@ class FinMindClient:
         if int(payload.get("status") or 0) != 200:
             raise FinMindError(f"FinMind status={payload.get('status')} msg={payload.get('msg')}")
         return parse_finmind_long(payload.get("data") or [], symbol)
+
+
+def parse_finmind_price(rows: Iterable[Dict[str, Any]], symbol: str) -> List[Dict[str, Any]]:
+    result = []
+    for row in rows:
+        if not all(k in row for k in ("date", "open", "max", "min", "close")):
+            continue
+        result.append(
+            {
+                "date": str(row["date"]),
+                "symbol": symbol,
+                "open": float(row["open"]),
+                "high": float(row["max"]),
+                "low": float(row["min"]),
+                "close": float(row["close"]),
+                "volume": float(row.get("Trading_Volume") or 0.0),
+            }
+        )
+    return sorted(result, key=lambda x: x["date"])
 
 
 def parse_finmind_long(rows: Iterable[Dict[str, Any]], symbol: str) -> List[InstitutionalFlow]:

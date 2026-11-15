@@ -1,6 +1,6 @@
 from datetime import date
 
-from tw_futures.intel.finmind import parse_finmind_long
+from tw_futures.intel.finmind import parse_finmind_long, parse_finmind_price
 
 
 def test_parse_finmind_dealer_components():
@@ -29,3 +29,15 @@ def test_parse_finmind_legacy_dealer_does_not_double_count():
     ]
     flows = parse_finmind_long(rows, "2330")
     assert flows[0].dealer_net_shares == 40
+
+
+def test_parse_finmind_price_columns():
+    rows = [
+        {"date": "2026-11-02", "stock_id": "2330", "open": 100, "max": 103, "min": 99, "close": 102, "Trading_Volume": 1000},
+        {"date": "2026-11-03", "stock_id": "2330", "open": 102, "max": 104, "min": 101, "close": 103, "Trading_Volume": 900},
+    ]
+    prices = parse_finmind_price(rows, "2330")
+    assert prices[0]["high"] == 103
+    assert prices[0]["low"] == 99
+    assert prices[0]["volume"] == 1000
+    assert prices[1]["date"] == "2026-11-03"
