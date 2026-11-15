@@ -26,7 +26,19 @@ FOLDS = [
 ]
 
 
-def run_one(root: Path, start: str, end: str, rebalance: int, confirm: int, tag: str, reuse: bool = False) -> dict:
+def run_one(
+    root: Path,
+    start: str,
+    end: str,
+    rebalance: int,
+    confirm: int,
+    tag: str,
+    reuse: bool = False,
+    price_dir: str = "data/finmind/prices",
+    institutional: str = "data/finmind/sector_flows.csv",
+    market_symbol: str = "MTX",
+    market_price_dir: str | None = None,
+) -> dict:
     out = root / tag
     run_dir = out / f"{start}_{end}_blended"
     if reuse and (run_dir / "metrics.csv").exists():
@@ -42,7 +54,10 @@ def run_one(root: Path, start: str, end: str, rebalance: int, confirm: int, tag:
         "--confirm-days", str(confirm),
         "--start", start,
         "--end", end,
-        "--institutional", "data/finmind/sector_flows.csv",
+        "--institutional", institutional,
+        "--price-dir", price_dir,
+        "--market-symbol", market_symbol,
+        *(["--market-price-dir", market_price_dir] if market_price_dir else []),
         "--output", str(out),
         "--cost-bps", "5",
     ]

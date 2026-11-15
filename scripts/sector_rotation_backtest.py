@@ -77,6 +77,8 @@ def main() -> int:
     parser.add_argument("--output", default="reports/sector_rotation")
     parser.add_argument("--price-source", choices=["bars", "finmind"], default="finmind")
     parser.add_argument("--price-dir", default="data/finmind/prices")
+    parser.add_argument("--market-symbol", default="MTX")
+    parser.add_argument("--market-price-dir", default=None)
     parser.add_argument("--execution", choices=["close", "next_open"], default="close")
     parser.add_argument("--rebalance-days", type=int, default=5)
     args = parser.parse_args()
@@ -91,7 +93,13 @@ def main() -> int:
         bars = load_registry_bars(registry, bars_dir, date(2023, 1, 3), end)
     if not bars:
         raise SystemExit("no bars")
-    market = load_daily_frame("MTX", bars_dir, date(2023, 1, 3), end)["close"]
+    if args.market_price_dir:
+        mpath = Path(args.market_price_dir) / f"{args.market_symbol}.csv"
+        mframe = pd.read_csv(mpath)
+        mframe["date"] = pd.to_datetime(mframe["date"])
+        market = mframe.set_index("date")["close"].astype(float)
+    else:
+        market = load_daily_frame(args.market_symbol, bars_dir, date(2023, 1, 3), end)["close"]
     institutional = load_institutional(Path(args.institutional))
     monitor = SectorHeatMonitor(
         registry,

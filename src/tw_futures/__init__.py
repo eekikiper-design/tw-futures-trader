@@ -4,4 +4,4 @@ Taiwan Single-Stock Futures Trader — a small, readable, testable trading stack
 data -> strategy -> risk -> broker -> engine, with paper trading and backtesting.
 """
 
-__version__ = "0.44.0"
+__version__ = "0.45.0"

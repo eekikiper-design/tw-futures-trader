@@ -537,6 +537,7 @@ costs:
 - [Sector rotation walk-forward / OOS](docs/research/SECTOR_WALKFORWARD.md)
 - [Sector rotation 12% 停損 / 移動停損](docs/research/SECTOR_STOPS.md)
 - [賣出 / 轉倉 / 空方評估](docs/research/EXIT_AND_SHORT_EVAL.md)
+- [2015–2022 熊市 OOS](docs/research/BEAR_OOS_2015_2022.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -834,6 +835,7 @@ python -m tw_futures backtest --days 20
 | v0.42.0 | 2026-11-15 | Sector rotation walk-forward / OOS；結果不穩定、無 alpha |
 | v0.43.0 | 2026-11-15 | Sector rotation 12% 固定/移動停損 overlay |
 | v0.44.0 | 2026-11-15 | 停損版 walk-forward、max hold、空方先導評估 |
+| v0.45.0 | 2026-11-15 | 2018/2020/2022 熊市 OOS；熊市保護不穩定 |
 
 ---
 

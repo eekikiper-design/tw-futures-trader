@@ -25,6 +25,7 @@ def load_dotenv():
 
 
 def load_close_series(registry: SectorRegistry, bars_dir: Path) -> Dict[str, pd.Series]:
+    """支援 1-min bars（ts/close）或 FinMind 日線（date/close）。"""
     symbols = {m.symbol for s in registry.all() for m in s.members}
     result = {}
     for symbol in symbols:
@@ -32,9 +33,10 @@ def load_close_series(registry: SectorRegistry, bars_dir: Path) -> Dict[str, pd.
         if not path.exists():
             continue
         try:
-            frame = pd.read_csv(path, usecols=["ts", "close"])
-            frame["ts"] = pd.to_datetime(frame["ts"])
-            frame["day"] = frame["ts"].dt.date
+            frame = pd.read_csv(path)
+            date_col = "ts" if "ts" in frame.columns else "date"
+            frame[date_col] = pd.to_datetime(frame[date_col])
+            frame["day"] = frame[date_col].dt.date
             series = frame.groupby("day")["close"].last()
             series.index = pd.to_datetime(series.index)
             result[symbol] = series.astype(float)
@@ -108,6 +110,7 @@ def main() -> int:
     parser.add_argument("--end", default="2026-11-13")
     parser.add_argument("--sectors", default="config/sectors.yaml")
     parser.add_argument("--bars-dir", default="data/bars")
+    parser.add_argument("--price-dir", default=None, help="FinMind 日線目錄；預設 out/prices")
     parser.add_argument("--out", default="data/finmind")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--max-symbols", type=int, default=None)
@@ -157,7 +160,10 @@ def main() -> int:
     if frames:
         all_frame = pd.concat(frames, ignore_index=True).drop_duplicates(["date", "symbol"], keep="last")
         all_frame.sort_values(["date", "symbol"]).to_csv(out / "all.csv", index=False, encoding="utf-8")
-        closes = load_close_series(registry, Path(args.bars_dir))
+        price_dir = Path(args.price_dir) if args.price_dir else out / "prices"
+        if not price_dir.exists():
+            price_dir = Path(args.bars_dir)
+        closes = load_close_series(registry, price_dir)
         flows_path = build_sector_flows(all_frame, registry, closes, out)
         print(f"wrote {out / 'all.csv'}")
         print(f"wrote {flows_path}")

@@ -30,3 +30,6 @@ data/catalog/*.db
 # FinMind cache
 data/finmind/
 
+
+# FinMind 2015-2022 cache
+data/finmind_2015_2022/
