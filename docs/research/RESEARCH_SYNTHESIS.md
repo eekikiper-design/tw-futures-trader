@@ -177,7 +177,10 @@ cost = 5 bps
   - 2015–2022 +69.9% → +93.7%
   - 2024–2026 OOS +30.4% → +42.8%
   - 2022 -13.5% → -9.4%
-- 詳見 [`REGIME_DESIGN.md`](REGIME_DESIGN.md)
+- 2015–2026 全期：策略 +214.8%、CAGR 10.5%、Sharpe 0.62、MDD -23.9%
+- 同期 TAIEX +615.2%、CAGR 18.7%、Sharpe 1.03、MDD -28.6%
+- **防禦型策略，牛市參與不足**
+- 詳見 [`FULL_PERIOD_VALIDATION.md`](FULL_PERIOD_VALIDATION.md)
 
 ### P1.5：Re-entry（已確認必要性）
 
