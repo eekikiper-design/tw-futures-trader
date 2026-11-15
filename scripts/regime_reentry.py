@@ -83,15 +83,20 @@ def build_dynamic(dates, regime, snap_dates, snapshots, normal_dates, market, fa
                 fast_until = None
                 next_rebalance = i + 20
         elif i >= next_rebalance:
-            target, last = target_at(day, snap_dates, snapshots, last)
-            targets[key] = target
-            next_rebalance = i + (5 if fast_until is not None and i < fast_until else 20)
+            if fast_until is not None and i < fast_until:
+                # fast window: rebalance same group, do NOT re-select leaders
+                targets[key] = list(last)
+                next_rebalance = i + 5
+            else:
+                target, last = target_at(day, snap_dates, snapshots, last)
+                targets[key] = target
+                next_rebalance = i + 20
         prev_on = True
     return targets
 
 
 def main() -> int:
-    snapshots = load_snapshots("data/asof/asof_leaders_5.csv")
+    snapshots = load_snapshots("data/asof/asof_leaders.csv")
     snap_dates = pd.DatetimeIndex(sorted(snapshots))
     dates = pd.DatetimeIndex(pd.read_csv("data/finmind/market/TAIEX.csv", parse_dates=["date"])["date"])
     dates = dates[(dates >= "2015-01-05") & (dates <= "2022-12-30")].sort_values()

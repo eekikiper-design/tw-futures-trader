@@ -166,8 +166,9 @@ cost = 5 bps
 - 2024–2026：5 日 +26.6%、20 日 +115.5%
 - **單一 rebalance 速度不夠，需 regime-dependent re-entry**
 - 詳見 [`REENTRY_NECESSITY.md`](REENTRY_NECESSITY.md)
-- 每日出場：固定 20 日 +61.9%；但 5 日 fast window 重選龍頭失敗（-28.9%）
-- fast window 需改成「只重平衡同一組 20 日龍頭」
+- 每日出場：固定 20 日 +61.9%
+- 隔日 re-entry + 20 日龍頭：+87.5%、Sharpe 0.53、MDD -34.2%（目前最佳總報酬）
+- fast window（同一組龍頭 5 日重平衡）：+70.9%，仍否決
 
 ### P2：出場與停利
 
