@@ -36,3 +36,6 @@ data/finmind_2015_2022/
 
 # as-of universe cache
 data/universe/
+
+# as-of universe data
+data/asof/

@@ -25,9 +25,18 @@ def load_prices(price_dir: Path, symbols: List[str]) -> Dict[str, pd.DataFrame]:
         if not path.exists():
             continue
         frame = pd.read_csv(path)
+        if frame.empty:
+            continue
+        frame = frame.rename(columns={"max": "high", "min": "low", "Trading_Volume": "volume"})
         frame["date"] = pd.to_datetime(frame["date"])
         frame = frame.set_index("date").sort_index()
-        out[symbol] = frame[["open", "high", "low", "close"]].astype(float)
+        cols = ["open", "high", "low", "close"]
+        if "volume" in frame.columns:
+            cols.append("volume")
+        else:
+            frame["volume"] = 0.0
+            cols.append("volume")
+        out[symbol] = frame[cols].astype(float)
     return out
 
 
