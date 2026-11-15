@@ -153,6 +153,9 @@ cost = 5 bps
 ### P1：因子拆解
 
 1. price-only vs institutional vs blended 的增量
+   - 初步：as-of 2015–2022，price-only +101.8%、Sharpe 0.68；blended +54.2%、Sharpe 0.42
+   - **法人流 overlay 在此近似設定下沒有增量 alpha**
+   - 仍需完整板塊法人流（非 top3 龍頭）驗證
 2. 板塊 score / 龍頭 relative strength / 停損的 alpha 歸因
 3. 牛熊 regime 互動項
 4. 2020 反彈期間的快速 re-entry

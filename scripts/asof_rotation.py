@@ -29,7 +29,11 @@ def build_panel(prices: dict, sector_map: dict, dates: pd.DatetimeIndex) -> pd.D
     return pd.DataFrame(rows)
 
 
-def make_targets(panel: pd.DataFrame, top_n: int = 3) -> dict:
+def make_targets(panel: pd.DataFrame, top_n: int = 3, flows: pd.DataFrame | None = None, mode: str = "price") -> dict:
+    flow_map = {}
+    if flows is not None and mode == "blended":
+        for _, row in flows.iterrows():
+            flow_map[(str(row["date"]), str(row["sector"]))] = (float(row["flow_ratio"]), float(row["inst_score"]))
     targets = {}
     for day, group in panel.groupby("date"):
         sectors = []
@@ -38,8 +42,19 @@ def make_targets(panel: pd.DataFrame, top_n: int = 3) -> dict:
                 continue
             sec = sec.sort_values("turnover_20d", ascending=False).head(3)
             leader = sec.iloc[0]
-            score = float(sec.ret20.mean())
-            if score > 0 and leader.ret20 > 0 and leader.above:
+            price_score = float(np.tanh(float(sec.ret20.mean()) / 0.10))
+            flow_ratio, inst_score = flow_map.get((str(day), str(sector)), (float("nan"), float("nan")))
+            if mode == "blended":
+                if pd.isna(flow_ratio) or flow_ratio <= 0:
+                    continue
+                score = 0.6 * price_score + 0.4 * inst_score
+                if score < 0.2:
+                    continue
+            else:
+                score = price_score
+                if score <= 0:
+                    continue
+            if leader.ret20 > 0 and leader.above:
                 sectors.append((score, sector, str(leader.symbol)))
         sectors.sort(reverse=True)
         targets[day] = [s[2] for s in sectors[:top_n]]
@@ -47,6 +62,10 @@ def make_targets(panel: pd.DataFrame, top_n: int = 3) -> dict:
 
 
 def main() -> int:
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--flow-mode", choices=["price", "blended"], default="price")
+    args = parser.parse_args()
     dates = pd.read_csv("data/finmind/market/TAIEX.csv", parse_dates=["date"])["date"]
     dates = pd.DatetimeIndex(dates[(dates >= "2015-01-05") & (dates <= "2022-12-30")].sort_values())
     rebalance_dates = set(dates[::20][:-1])
@@ -64,8 +83,9 @@ def main() -> int:
     fixed_prices = load_prices(Path("data/finmind_2015_2022/prices"), fixed_symbols)
     asof_panel = build_panel(asof_prices, sector_map, dates)
     fixed_panel = build_panel(fixed_prices, sector_map, dates)
-    asof_targets = make_targets(asof_panel)
-    fixed_targets = make_targets(fixed_panel)
+    flows = pd.read_csv("data/asof/flows.csv", dtype={"date": str, "sector": str}) if Path("data/asof/flows.csv").exists() else None
+    asof_targets = make_targets(asof_panel, flows=flows, mode=args.flow_mode)
+    fixed_targets = make_targets(fixed_panel, flows=None, mode="price")
     # risk_off -> cash
     for day in list(asof_targets):
         if not bool(regime.get(pd.Timestamp(day), False)):
@@ -75,11 +95,14 @@ def main() -> int:
             fixed_targets[day] = []
 
     out = Path("reports/asof_rotation"); out.mkdir(parents=True, exist_ok=True)
+    runs = [("asof", asof_prices, asof_targets)]
+    if args.flow_mode == "price":
+        runs.append(("fixed", fixed_prices, fixed_targets))
     rows = []
-    for label, prices, targets in [("asof", asof_prices, asof_targets), ("fixed", fixed_prices, fixed_targets)]:
+    for label, prices, targets in runs:
         daily, stops = simulate(prices, dates, rebalance_dates, targets, 0.12, 0.12, 5.0)
         rows.append({"version": label, **metrics(daily), "stops": len(stops)})
-        daily.to_csv(out / f"{label}_daily.csv", encoding="utf-8")
+        daily.to_csv(out / f"{label}_{args.flow_mode}_daily.csv", encoding="utf-8")
     pd.DataFrame(rows).to_csv(out / "metrics.csv", index=False, encoding="utf-8")
     print(pd.DataFrame(rows).to_string(index=False))
     return 0

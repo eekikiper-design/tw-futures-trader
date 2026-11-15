@@ -842,6 +842,7 @@ python -m tw_futures backtest --days 20
 | v0.47.0 | 2026-11-15 | TAIEX/MTX 歷史、143 次 roll、as-of universe 覆蓋 |
 | v0.48.0 | 2026-11-15 | 股票期貨 availability filter；2020 熊市由 -10.7% 轉 +3.5% |
 | v0.49.0 | 2026-11-15 | 近似 as-of universe：272 檔期貨候選、歷史成交金額龍頭、selection bias 量化 |
+| v0.50.0 | 2026-11-15 | as-of 龍頭法人流；price-only 優於 blended，法人流無增量 alpha |
 
 ---
 
