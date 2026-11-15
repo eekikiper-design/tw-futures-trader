@@ -534,6 +534,7 @@ costs:
 - [歷史資料覆蓋稽核](docs/research/DATA_COVERAGE_AUDIT.md)
 - [資料目錄 Metadata 索引](docs/architecture/DATA_CATALOG.md)
 - [FinMind 三大法人 adapter](docs/architecture/FINMIND_ADAPTER.md)
+- [Sector rotation walk-forward / OOS](docs/research/SECTOR_WALKFORWARD.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -828,6 +829,7 @@ python -m tw_futures backtest --days 20
 | v0.39.0 | 2026-11-15 | 官方 holidaySchedule adapter；catalog examples |
 | v0.40.0 | 2026-11-15 | FinMind 33 檔 932 天歷史；T86 overlap 完全一致；完整 blended 回測 |
 | v0.41.0 | 2026-11-15 | FinMind 日線價格、weekly rebalance、next-open 回測、熊市 window |
+| v0.42.0 | 2026-11-15 | Sector rotation walk-forward / OOS；結果不穩定、無 alpha |
 
 ---
 

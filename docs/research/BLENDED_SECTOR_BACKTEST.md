@@ -155,7 +155,11 @@ FinMind 補齊 33 檔日線與法人資料後，重跑：
 - 最大回撤 -35%，不是安全資產。
 - **目前仍不建議 live。**
 
-## 11. 下一步
+## 11. Walk-forward OOS
+
+見 [`SECTOR_WALKFORWARD.md`](SECTOR_WALKFORWARD.md)：OOS +22.1% vs 基準 +51.3%，Sharpe 0.40 vs 0.85，MDD -50.6%。**參數不穩定、OOS 沒有 alpha。**
+
+## 12. 下一步
 
 1. 用官方類股指數取代成分股等權
 2. walk-forward / OOS
