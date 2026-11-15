@@ -1,0 +1,9 @@
+capital_twd: 1000000
+market: TMF
+name: 微型臺指期貨
+multiplier_twd: 10
+tick_points: 1.0
+target_vol: 0.10
+commission_twd_per_side: 50
+tax_rate: 0.00002
+slippage_ticks_per_side: 1
