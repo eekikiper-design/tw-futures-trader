@@ -861,6 +861,7 @@ python -m tw_futures backtest --days 20
 | v0.66.0 | 2026-11-15 | Walk-forward + PBO 29.9% + DSR 0.99997 |
 | v0.67.0 | 2026-11-15 | Roll-adjusted ensemble；PBO 18.8%、OOS Sharpe 1.66 |
 | v0.68.0 | 2026-11-15 | 第二市場驗證：TX/MTX 通過 PBO；TE 高報酬但 PBO 43.8% |
+| v0.69.0 | 2026-11-15 | 多市場 TX+TF+XIF+GTF 組合；Sharpe 2.0、OOS 1.9 |
 
 ---
 
