@@ -7,6 +7,7 @@ import pytest
 from tw_futures.intel.twse import (
     TwseApiError,
     aggregate_sector_flow,
+    parse_holidays,
     parse_institutional,
     parse_sector_indices,
 )
@@ -53,3 +54,11 @@ def test_aggregate_sector_flow():
 def test_missing_t86_fields_raises():
     with pytest.raises(TwseApiError):
         parse_institutional({"stat": "OK", "fields": ["證券代號"], "data": [["2330"]]}, date(2026, 7, 30))
+
+
+def test_parse_holidays_roc_dates():
+    payload = json.loads((FIXTURES / "twse_holiday.json").read_text(encoding="utf-8"))
+    entries = parse_holidays(payload)
+    assert entries[0].date == date(2027, 1, 1)
+    assert entries[1].date == date(2027, 1, 4)
+    assert "開國" in entries[0].name

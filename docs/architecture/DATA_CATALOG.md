@@ -1,7 +1,7 @@
 # 資料目錄 Metadata 索引
 
 > 日期：2026-11-15 ｜ 版本：0.38.0
-> 索引：OpenAPI 143 endpoints + 5 個本地資料集 = 148 entries
+> 索引：OpenAPI 143 endpoints + 6 個本地資料集 = 149 entries
 
 ## 1. 目的
 
@@ -68,6 +68,7 @@ notes
 - `twse.t86`
 - `twse.sector_flows`
 - `local.intel_packet`
+- `twse.holiday_schedule`
 - `local.sectors`
 
 ## 5. 查詢
@@ -83,7 +84,12 @@ python scripts/data_catalog.py search 指數
 
 # 看單一資料集
 python scripts/data_catalog.py show twse.t86
+
+# 常用查詢範例
+python scripts/data_catalog.py examples
 ```
+
+`holidaySchedule` 目前只回 2027（民國116年），**不能用來校正 2023–2026 T86 缺漏**。
 
 ## 6. 已知限制
 
@@ -102,4 +108,4 @@ python scripts/data_catalog.py show twse.t86
 ## 8. 驗證
 
 - 3 個 catalog 測試：swagger parser、local entries、中文搜尋/show
-- 全測試 **148 passed**
+- 全測試 **149 passed**

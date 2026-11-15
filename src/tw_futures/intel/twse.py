@@ -26,6 +26,7 @@ from ..research import SectorConfig
 
 SECTOR_INDEX_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
 INSTITUTIONAL_URL = "https://www.twse.com.tw/rwd/zh/fund/T86"
+HOLIDAY_URL = "https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule"
 
 
 class _RedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -51,6 +52,14 @@ def _num(value: Any) -> Optional[float]:
         return float(text)
     except ValueError:
         return None
+
+
+@dataclass(frozen=True)
+class HolidayEntry:
+    date: date
+    name: str
+    weekday: str
+    description: str
 
 
 @dataclass(frozen=True)
@@ -165,6 +174,9 @@ class TwseClient:
         url = f"{INSTITUTIONAL_URL}?date={day.strftime('%Y%m%d')}&selectType=ALL&response=json"
         return parse_institutional(self.fetch_json(url, "t86", day), day)
 
+    def holidays(self, day: date) -> List[HolidayEntry]:
+        return parse_holidays(self.fetch_json(HOLIDAY_URL, "holiday", day))
+
 
 def parse_sector_indices(payload: Dict[str, Any], day: date) -> List[SectorIndexQuote]:
     if payload.get("stat") not in (None, "OK"):
@@ -190,6 +202,28 @@ def parse_sector_indices(payload: Dict[str, Any], day: date) -> List[SectorIndex
         if result:
             return result
     return []
+
+
+def parse_holidays(payload: Any) -> List[HolidayEntry]:
+    if not isinstance(payload, list):
+        raise TwseApiError("holidaySchedule payload is not a list")
+    result = []
+    for row in payload:
+        raw = str(row.get("Date") or "").strip()
+        if len(raw) != 7 or not raw.isdigit():
+            continue
+        roc_year = int(raw[:3])
+        month = int(raw[3:5])
+        day = int(raw[5:7])
+        result.append(
+            HolidayEntry(
+                date=date(roc_year + 1911, month, day),
+                name=str(row.get("Name") or ""),
+                weekday=str(row.get("Weekday") or ""),
+                description=str(row.get("Description") or ""),
+            )
+        )
+    return sorted(result, key=lambda x: x.date)
 
 
 def parse_institutional(payload: Dict[str, Any], day: date) -> List[InstitutionalFlow]:

@@ -163,6 +163,17 @@ def local_entries(today: Optional[date] = None) -> List[CatalogEntry]:
             notes="schema_version=1；news_available 目前 false；不直接下單。",
         ),
         CatalogEntry(
+            dataset_id="twse.holiday_schedule",
+            name="TWSE 官方交易日曆（開休市）",
+            source="TWSE OpenAPI",
+            endpoint="https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule",
+            history_mode="snapshot",
+            update_frequency="yearly",
+            coverage="目前回傳 2027（民國116年）；不含 2023-2026",
+            last_verified=verified,
+            notes="可用於未來交易日曆；不能校正 2023-2026 T86 缺漏。",
+        ),
+        CatalogEntry(
             dataset_id="local.sectors",
             name="板塊/龍頭名單",
             source="local/config",

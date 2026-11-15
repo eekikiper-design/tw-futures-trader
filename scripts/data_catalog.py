@@ -40,6 +40,9 @@ def main() -> int:
     p_search.add_argument("--limit", type=int, default=20)
     p_search.add_argument("--root", default="data/catalog")
 
+    p_examples = sub.add_parser("examples")
+    p_examples.add_argument("--root", default="data/catalog")
+
     p_show = sub.add_parser("show")
     p_show.add_argument("dataset_id")
     p_show.add_argument("--root", default="data/catalog")
@@ -56,6 +59,20 @@ def main() -> int:
         catalog = DataCatalog(args.root)
         for row in catalog.search(args.query, args.limit):
             print(f"{row['dataset_id']}\t{row['name']}\t{row['tags']}")
+        return 0
+    if args.cmd == "examples":
+        catalog = DataCatalog(args.root)
+        examples = [
+            ("外資", "哪個 endpoint 有外資資料？"),
+            ("歷史", "哪些資料集可查歷史？"),
+            ("t86", "T86 本地覆蓋與限制"),
+            ("指數", "類股/大盤指數"),
+            ("交易日曆", "開休市"),
+        ]
+        for query, purpose in examples:
+            print(f"\n# {query} — {purpose}")
+            for row in catalog.search(query, 5):
+                print(f"  {row['dataset_id']}\t{row['name']}")
         return 0
     if args.cmd == "show":
         catalog = DataCatalog(args.root)

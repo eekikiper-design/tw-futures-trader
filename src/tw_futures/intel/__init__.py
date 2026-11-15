@@ -4,12 +4,14 @@ from .packet import DecisionPacketBuilder, load_packet, write_packet
 from .schema import SCHEMA_VERSION, DailyDecisionPacket, validate_packet
 from .twse_history import DownloadSummary, T86HistoryDownloader
 from .twse import (
+    HolidayEntry,
     InstitutionalFlow,
     SectorFlow,
     SectorIndexQuote,
     TwseApiError,
     TwseClient,
     aggregate_sector_flow,
+    parse_holidays,
     parse_institutional,
     parse_sector_indices,
 )
@@ -25,6 +27,8 @@ __all__ = [
     "TwseApiError",
     "SectorIndexQuote",
     "InstitutionalFlow",
+    "HolidayEntry",
+    "parse_holidays",
     "SectorFlow",
     "parse_sector_indices",
     "parse_institutional",
