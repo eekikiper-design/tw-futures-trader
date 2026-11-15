@@ -1,0 +1,25 @@
+# 多市場 trend portfolio / paper 設定
+capital_twd: 1000000
+target_portfolio_vol: 0.10
+cost:
+  commission_twd_per_side: 50
+  tax_rate: 0.00002      # 期交稅，買賣各一次（待券商/期交所確認）
+  slippage_ticks_per_side: 1
+
+markets:
+  TX:
+    name: 臺股期貨
+    multiplier_twd: 200
+    tick_points: 1.0
+  TF:
+    name: 金融期貨
+    multiplier_twd: 1000
+    tick_points: 0.2
+  XIF:
+    name: 非金電期貨
+    multiplier_twd: 1000
+    tick_points: 1.0
+  GTF:
+    name: 櫃買期貨
+    multiplier_twd: 1000
+    tick_points: 0.05

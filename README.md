@@ -863,6 +863,7 @@ python -m tw_futures backtest --days 20
 | v0.68.0 | 2026-11-15 | 第二市場驗證：TX/MTX 通過 PBO；TE 高報酬但 PBO 43.8% |
 | v0.69.0 | 2026-11-15 | 多市場 TX+TF+XIF+GTF 組合；Sharpe 2.0、OOS 1.9 |
 | v0.70.0 | 2026-11-15 | 組合 PBO 10.7%、DSR≈1、OOS Sharpe 2.17 |
+| v0.71.0 | 2026-11-15 | 實際成本模型；1,000,000 元無法執行多市場契約 |
 
 ---
 
