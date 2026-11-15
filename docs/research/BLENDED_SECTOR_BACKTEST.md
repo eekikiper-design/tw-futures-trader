@@ -162,7 +162,9 @@ FinMind 補齊 33 檔日線與法人資料後，重跑：
 
 ## 12. Walk-forward OOS
 
-見 [`SECTOR_WALKFORWARD.md`](SECTOR_WALKFORWARD.md)：OOS +22.1% vs 基準 +51.3%，Sharpe 0.40 vs 0.85，MDD -50.6%。**參數不穩定、OOS 沒有 alpha。**
+無停損 OOS：+22.1% vs 基準 +51.3%，Sharpe 0.40 vs 0.85。
+加上 12% 移動停損後：固定 20/2 OOS +115.5%、Sharpe 1.07、MDD -20.4%。
+詳見 [`SECTOR_WALKFORWARD.md`](SECTOR_WALKFORWARD.md) 與 [`EXIT_AND_SHORT_EVAL.md`](EXIT_AND_SHORT_EVAL.md)。
 
 ## 13. 下一步
 

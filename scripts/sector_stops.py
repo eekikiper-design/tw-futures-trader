@@ -54,6 +54,7 @@ def simulate(
     stop_loss: float,
     trailing: float,
     cost_bps: float,
+    max_hold_days: int = 0,
 ) -> tuple[pd.Series, list]:
     result = pd.Series(0.0, index=dates)
     trades = []
@@ -80,7 +81,9 @@ def simulate(
             if frame is None or nxt not in frame.index:
                 continue
             entry = float(frame.loc[nxt, "open"])
-            active[symbol] = {"entry": entry, "peak": entry, "prev": entry, "active": True, "stopped": False, "stop": entry * (1 - stop_loss)}
+            if entry <= 0:
+                continue
+            active[symbol] = {"entry": entry, "peak": entry, "prev": entry, "active": True, "stopped": False, "stop": entry * (1 - stop_loss), "held": 0}
         if not active:
             continue
         # cost: entry + eventual exit (approx 2x one-way) only once per period
@@ -93,6 +96,9 @@ def simulate(
                     continue
                 row = frame.loc[d]
                 high = float(row["high"]); low = float(row["low"]); close = float(row["close"]); openp = float(row["open"])
+                if min(high, low, close, openp, pos["prev"]) <= 0:
+                    continue
+                pos["held"] += 1
                 pos["peak"] = max(pos["peak"], high)
                 stop = None
                 if use_stops:
@@ -107,8 +113,14 @@ def simulate(
                     pos["stopped"] = True
                     trades.append({"date": d.date().isoformat(), "symbol": symbol, "reason": "stop", "price": exit_price})
                 else:
-                    daily += (close / pos["prev"] - 1.0) / n
-                    pos["prev"] = close
+                    if max_hold_days > 0 and pos["held"] >= max_hold_days:
+                        daily += (close / pos["prev"] - 1.0) / n
+                        pos["active"] = False
+                        pos["stopped"] = True
+                        trades.append({"date": d.date().isoformat(), "symbol": symbol, "reason": "max_hold", "price": close})
+                    else:
+                        daily += (close / pos["prev"] - 1.0) / n
+                        pos["prev"] = close
             result.loc[d] += daily
     return result, trades
 
@@ -123,6 +135,7 @@ def main() -> int:
     parser.add_argument("--stop-loss", type=float, default=0.12)
     parser.add_argument("--trailing", type=float, default=0.12)
     parser.add_argument("--cost-bps", type=float, default=5.0)
+    parser.add_argument("--max-hold-days", type=int, default=0)
     parser.add_argument("--output", default="reports/sector_rotation/stops_12pct")
     args = parser.parse_args()
 
@@ -140,13 +153,15 @@ def main() -> int:
     prices = load_prices(Path(args.price_dir), symbols)
 
     stopped_returns, trades = simulate(
-        prices, dates, rebalance_dates, targets, args.stop_loss, args.trailing, args.cost_bps
+        prices, dates, rebalance_dates, targets, args.stop_loss, args.trailing, args.cost_bps, args.max_hold_days
     )
     # baseline: no stops, same period targets and entry/cost
-    base_returns, _ = simulate(prices, dates, rebalance_dates, targets, 0.0, 0.0, args.cost_bps)
+    base_returns, _ = simulate(prices, dates, rebalance_dates, targets, 0.0, 0.0, args.cost_bps, 0)
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame([metrics(base_returns), metrics(stopped_returns)]).to_csv(out / "metrics.csv", index=False, encoding="utf-8")
+    baseline_metrics = {"version": "baseline", **metrics(base_returns)}
+    stopped_metrics = {"version": "stopped", **metrics(stopped_returns)}
+    pd.DataFrame([baseline_metrics, stopped_metrics]).to_csv(out / "metrics.csv", index=False, encoding="utf-8")
     daily_out = pd.DataFrame(
         {
             "baseline_return": base_returns,

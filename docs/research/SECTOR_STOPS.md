@@ -70,7 +70,19 @@ reports/sector_rotation/stops_12pct/
   stops.csv
 ```
 
-## 7. 結論
+## 7. OOS 與 max hold
+
+固定 20/2 OOS：
+
+| 版本 | OOS 報酬 | Sharpe | MDD |
+|---|---:|---:|---:|
+| 無停損 | +42.1% | 0.53 | -45.8% |
+| 12% 移動 | +115.5% | 1.07 | -20.4% |
+| 12% 移動 + max hold 10 | +81.1% | 1.05 | **-13.6%** |
+
+詳見 [`EXIT_AND_SHORT_EVAL.md`](EXIT_AND_SHORT_EVAL.md)。
+
+## 8. 結論
 
 **12% 移動停損值得保留在研究中**：
 

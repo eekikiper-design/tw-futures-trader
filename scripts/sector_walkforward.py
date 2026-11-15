@@ -26,8 +26,13 @@ FOLDS = [
 ]
 
 
-def run_one(root: Path, start: str, end: str, rebalance: int, confirm: int, tag: str) -> dict:
+def run_one(root: Path, start: str, end: str, rebalance: int, confirm: int, tag: str, reuse: bool = False) -> dict:
     out = root / tag
+    run_dir = out / f"{start}_{end}_blended"
+    if reuse and (run_dir / "metrics.csv").exists():
+        metrics = pd.read_csv(run_dir / "metrics.csv").iloc[0].to_dict()
+        daily = pd.read_csv(run_dir / "daily.csv", index_col=0, parse_dates=True)
+        return {"metrics": metrics, "daily": daily, "dir": run_dir}
     cmd = [
         sys.executable,
         "scripts/sector_rotation_backtest.py",
@@ -46,6 +51,30 @@ def run_one(root: Path, start: str, end: str, rebalance: int, confirm: int, tag:
     metrics = pd.read_csv(run_dir / "metrics.csv").iloc[0].to_dict()
     daily = pd.read_csv(run_dir / "daily.csv", index_col=0, parse_dates=True)
     return {"metrics": metrics, "daily": daily, "dir": run_dir}
+
+
+def apply_stops(run_dir: Path, rebalance: int, tag: str, root: Path, reuse: bool = False) -> dict:
+    out = root / f"{tag}_stops"
+    if reuse and (out / "metrics.csv").exists():
+        metrics = pd.read_csv(out / "metrics.csv")
+        stopped = metrics[metrics["version"] == "stopped"].iloc[0].to_dict()
+        daily = pd.read_csv(out / "daily.csv", index_col=0, parse_dates=True)
+        return {"metrics": stopped, "daily": daily, "dir": out}
+    cmd = [
+        sys.executable,
+        "scripts/sector_stops.py",
+        "--daily", str(run_dir / "daily.csv"),
+        "--trades", str(run_dir / "trades.csv"),
+        "--rebalance-days", str(rebalance),
+        "--stop-loss", "0.12",
+        "--trailing", "0.12",
+        "--output", str(out),
+    ]
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    metrics = pd.read_csv(out / "metrics.csv")
+    stopped = metrics[metrics["version"] == "stopped"].iloc[0].to_dict()
+    daily = pd.read_csv(out / "daily.csv", index_col=0, parse_dates=True)
+    return {"metrics": stopped, "daily": daily, "dir": out}
 
 
 def perf(returns: pd.Series) -> dict:
@@ -67,6 +96,7 @@ def perf(returns: pd.Series) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="reports/walkforward")
+    parser.add_argument("--reuse", action="store_true")
     args = parser.parse_args()
     root = Path(args.out)
     root.mkdir(parents=True, exist_ok=True)
@@ -77,13 +107,21 @@ def main() -> int:
         candidates = []
         for rebalance, confirm in itertools.product(REBALANCE, CONFIRM):
             tag = f"fold{fold_idx}_train_r{rebalance}_c{confirm}"
-            result = run_one(root, train_start, train_end, rebalance, confirm, tag)
-            result.update({"rebalance": rebalance, "confirm": confirm})
+            result = run_one(root, train_start, train_end, rebalance, confirm, tag, reuse=args.reuse)
+            stopped = apply_stops(result["dir"], rebalance, tag, root, reuse=args.reuse)
+            result.update({"rebalance": rebalance, "confirm": confirm, "stopped": stopped})
             candidates.append(result)
-        best = max(candidates, key=lambda x: (float(x["metrics"].get("sharpe") or -999), float(x["metrics"].get("total_return") or -999)))
+        best = max(
+            candidates,
+            key=lambda x: (
+                float(x["stopped"]["metrics"].get("sharpe") or -999),
+                float(x["stopped"]["metrics"].get("total_return") or -999),
+            ),
+        )
         chosen = {"rebalance": best["rebalance"], "confirm": best["confirm"]}
-        print("  chosen", chosen, "train sharpe", best["metrics"].get("sharpe"))
-        test = run_one(root, test_start, test_end, chosen["rebalance"], chosen["confirm"], f"fold{fold_idx}_test")
+        print("  chosen", chosen, "train stopped sharpe", best["stopped"]["metrics"].get("sharpe"))
+        test = run_one(root, test_start, test_end, chosen["rebalance"], chosen["confirm"], f"fold{fold_idx}_test", reuse=args.reuse)
+        test_stopped = apply_stops(test["dir"], chosen["rebalance"], f"fold{fold_idx}_test", root, reuse=args.reuse)
         results.append(
             {
                 "fold": fold_idx,
@@ -93,15 +131,15 @@ def main() -> int:
                 "test_end": test_end,
                 "chosen_rebalance": chosen["rebalance"],
                 "chosen_confirm": chosen["confirm"],
-                "train_sharpe": best["metrics"].get("sharpe"),
-                "test_metrics": test["metrics"],
-                "test_daily": test["daily"],
+                "train_sharpe": best["stopped"]["metrics"].get("sharpe"),
+                "test_metrics": test_stopped["metrics"],
+                "test_daily": test_stopped["daily"],
             }
         )
 
     # aggregate OOS
     oos = pd.concat([r["test_daily"] for r in results]).sort_index()
-    strategy_perf = perf(oos["strategy_return"])
+    strategy_perf = perf(oos["stopped_return"])
     benchmark_perf = perf(oos["benchmark_return"])
 
     rows = []
@@ -124,7 +162,7 @@ def main() -> int:
     lines = [
         "# Sector rotation walk-forward",
         "",
-        "| Fold | Train | Test | Rebalance | Confirm | Train Sharpe | Test Return | Test Sharpe | Test MDD |",
+        "| Fold | Train | Test | Rebalance | Confirm | Train Stop Sharpe | Test Return | Test Sharpe | Test MDD |",
         "|---:|---|---|---:|---:|---:|---:|---:|---:|",
     ]
     for row in rows:
@@ -143,7 +181,7 @@ def main() -> int:
         f"| Sharpe | {strategy_perf['sharpe']:.2f} | {benchmark_perf['sharpe']:.2f} |",
         f"| Max DD | {strategy_perf['max_drawdown']:.2%} | {benchmark_perf['max_drawdown']:.2%} |",
         "",
-        "> Train 選參數；test 只做 OOS。參數網格 rebalance={5,10,20}, confirm={2,3,5}。",
+        "> Train 以 stopped Sharpe 選參數；test 套 12% trailing stop，只做 OOS。參數網格 rebalance={5,10,20}, confirm={2,3,5}。",
     ]
     (root / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (root / "oos_daily.csv").write_text(oos.to_csv(), encoding="utf-8")
