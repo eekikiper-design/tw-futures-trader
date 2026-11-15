@@ -155,11 +155,16 @@ FinMind 補齊 33 檔日線與法人資料後，重跑：
 - 最大回撤 -35%，不是安全資產。
 - **目前仍不建議 live。**
 
-## 11. Walk-forward OOS
+## 11. 停損 / 移動停損
+
+12% 移動停損：報酬 +65.4%、Sharpe 0.62、MDD -24.9%；無停損 +69.3%、Sharpe 0.60、MDD -35.2%。
+詳見 [`SECTOR_STOPS.md`](SECTOR_STOPS.md)。
+
+## 12. Walk-forward OOS
 
 見 [`SECTOR_WALKFORWARD.md`](SECTOR_WALKFORWARD.md)：OOS +22.1% vs 基準 +51.3%，Sharpe 0.40 vs 0.85，MDD -50.6%。**參數不穩定、OOS 沒有 alpha。**
 
-## 12. 下一步
+## 13. 下一步
 
 1. 用官方類股指數取代成分股等權
 2. walk-forward / OOS
