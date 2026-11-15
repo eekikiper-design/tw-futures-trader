@@ -22,3 +22,7 @@ data/intel/
 
 # TWSE raw/normalized cache
 data/twse/
+
+# generated catalog db
+data/catalog/*.db
+
