@@ -29,8 +29,7 @@ def candidates(root: str) -> set[str]:
 
 def build_mapping(raw_dir: Path) -> dict[str, str]:
     codes = set()
-    first = sorted(raw_dir.glob("*.csv"))
-    for path in first[:1]:
+    for path in sorted(raw_dir.glob("*.csv")):
         with path.open(encoding="big5", newline="") as fh:
             reader = csv.reader(fh)
             next(reader, None)
@@ -81,7 +80,7 @@ def main() -> int:
     df = df[df["交易時段"] == "一般"]
     df = df[df["到期月份(週別)"].str.fullmatch(r"\d{6}", na=False)]
     df["date"] = pd.to_datetime(df["交易日期"], format="%Y/%m/%d")
-    for src, dst in [("收盤價", "close"), ("開盤價", "open"), ("最高價", "high"), ("最低價", "low"), ("成交量", "volume")]:
+    for src, dst in [("收盤價", "close"), ("開盤價", "open"), ("最高價", "high"), ("最低價", "low"), ("成交量", "volume"), ("未沖銷契約數", "oi")]:
         df[dst] = pd.to_numeric(df[src], errors="coerce")
     df["symbol"] = df["契約"].map(mapping)
     df = df[df.close > 0].copy()
@@ -109,7 +108,7 @@ def main() -> int:
         f["adj_close"] = f["_adj"]
         for col in ("open", "high", "low"):
             f[col] = f[col] * (f.adj_close / f.close)
-        f[["date", "symbol", "契約", "open", "high", "low", "close", "adj_close", "volume", "expiry"]].rename(columns={"契約": "contract"}).to_csv(out / f"{symbol}.csv", index=False, encoding="utf-8")
+        f[["date", "symbol", "契約", "open", "high", "low", "close", "adj_close", "volume", "oi", "expiry"]].rename(columns={"契約": "contract"}).to_csv(out / f"{symbol}.csv", index=False, encoding="utf-8")
         done += 1
     print("continuous files", done)
     return 0

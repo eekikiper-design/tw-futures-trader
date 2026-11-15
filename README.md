@@ -855,6 +855,7 @@ python -m tw_futures backtest --days 20
 | v0.60.0 | 2026-11-15 | Trade Ledger：逐筆 BUY/SELL、持有天數、損益 |
 | v0.61.0 | 2026-11-15 | TAIFEX 官方期貨下載、2024 實際期貨連續合約 |
 | v0.62.0 | 2026-11-15 | 2015–2026 全市場期貨下載；166 檔 continuous，覆蓋仍不完整 |
+| v0.63.0 | 2026-11-15 | 245 檔 mapping、流動性 as-of universe、期貨策略方向 |
 
 ---
 

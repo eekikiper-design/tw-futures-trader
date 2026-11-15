@@ -24,6 +24,9 @@ def main() -> int:
     parser.add_argument("--out-name", default="asof_leaders.csv")
     parser.add_argument("--start", default="2015-01-05")
     parser.add_argument("--end", default="2022-12-30")
+    parser.add_argument("--liquidity", default=None)
+    parser.add_argument("--min-volume", type=float, default=100.0)
+    parser.add_argument("--min-oi", type=float, default=100.0)
     args = parser.parse_args()
 
     universe = pd.read_csv(args.universe)
@@ -70,6 +73,13 @@ def main() -> int:
     long = pd.DataFrame(rows)
     if long.empty:
         raise SystemExit("no as-of rows")
+    if args.liquidity:
+        liq = pd.read_csv(args.liquidity)
+        liq = liq[(liq.avg_volume_20d >= args.min_volume) & (liq.avg_oi_20d >= args.min_oi)]
+        eligible = set(zip(liq.date.astype(str), liq.symbol.astype(str)))
+        before = len(long)
+        long = long[long.apply(lambda r: (str(r.date), str(r.symbol)) in eligible, axis=1)]
+        print("liquidity filter", before, "->", len(long))
     leaders = (
         long.sort_values(["date", "sector", "turnover_20d"], ascending=[True, True, False])
         .groupby(["date", "sector"], as_index=False)
