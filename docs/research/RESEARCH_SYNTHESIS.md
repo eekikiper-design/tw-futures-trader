@@ -166,7 +166,8 @@ cost = 5 bps
 - 2024–2026：5 日 +26.6%、20 日 +115.5%
 - **單一 rebalance 速度不夠，需 regime-dependent re-entry**
 - 詳見 [`REENTRY_NECESSITY.md`](REENTRY_NECESSITY.md)
-- 初步 event re-entry：+45.5% vs 固定 +35.0%；2020 +39.1% vs +25.8%，但 2022 變差
+- 每日出場：固定 20 日 +61.9%；但 5 日 fast window 重選龍頭失敗（-28.9%）
+- fast window 需改成「只重平衡同一組 20 日龍頭」
 
 ### P2：出場與停利
 

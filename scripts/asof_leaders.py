@@ -20,12 +20,14 @@ def main() -> int:
     parser.add_argument("--sectors", default="config/sectors.yaml")
     parser.add_argument("--out", default="data/asof")
     parser.add_argument("--leaders-per-sector", type=int, default=3)
+    parser.add_argument("--step", type=int, default=20)
+    parser.add_argument("--out-name", default="asof_leaders.csv")
     args = parser.parse_args()
 
     universe = pd.read_csv(args.universe)
     calendar = pd.read_csv(args.calendar, parse_dates=["date"])["date"].sort_values()
     calendar = calendar[(calendar >= "2015-01-05") & (calendar <= "2022-12-30")]
-    rebalance_dates = calendar.iloc[::20]
+    rebalance_dates = calendar.iloc[:: args.step]
 
     rows = []
     for _, item in universe.iterrows():
@@ -68,7 +70,7 @@ def main() -> int:
     )
     leaders["rank"] = leaders.groupby(["date", "sector"])["turnover_20d"].rank(ascending=False, method="first").astype(int)
     out = Path(args.out)
-    leaders.to_csv(out / "asof_leaders.csv", index=False, encoding="utf-8")
+    leaders.to_csv(out / args.out_name, index=False, encoding="utf-8")
 
     # compare with current registry leaders
     registry = SectorRegistry.load(args.sectors)

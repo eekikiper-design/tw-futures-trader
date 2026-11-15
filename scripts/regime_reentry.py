@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regime-dependent re-entry vs fixed 20d rebalance（as-of 龍頭）。"""
+"""Regime-dependent re-entry：每日 risk_off 出場 + 翻轉 re-entry + 5 日 fast window。"""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ sys.path.insert(0, "scripts")
 from sector_stops import load_prices, metrics, simulate  # noqa: E402
 
 
-def snapshot_targets() -> dict:
-    leaders = pd.read_csv("data/asof/asof_leaders.csv", dtype={"symbol": str})
+def load_snapshots(path: str) -> dict:
+    leaders = pd.read_csv(path, dtype={"symbol": str})
     out = {}
     for day, group in leaders.groupby("date"):
         sectors = []
@@ -24,57 +24,89 @@ def snapshot_targets() -> dict:
             if score > 0 and leader.ret20 > 0 and bool(leader.above_sma20):
                 sectors.append((score, sector, str(leader.symbol)))
         sectors.sort(reverse=True)
-        out[day] = [x[2] for x in sectors[:3]]
+        out[pd.Timestamp(day)] = [x[2] for x in sectors[:3]]
     return out
 
 
+def target_at(day, snap_dates, snapshots, last):
+    """latest snapshot <= day; return (target, last)."""
+    idx = snap_dates.searchsorted(day, side="right") - 1
+    if idx >= 0:
+        return snapshots[snap_dates[idx]], snapshots[snap_dates[idx]]
+    return last, last
+
+
+def build_baseline(dates, regime, snap_dates, snapshots, normal_dates):
+    targets = {}
+    last = []
+    for day in dates:
+        key = day.strftime("%Y-%m-%d")
+        on = bool(regime.get(day, False))
+        if not on:
+            if last:
+                targets[key] = []
+                last = []
+            continue
+        if day in normal_dates:
+            target, last = target_at(day, snap_dates, snapshots, last)
+            targets[key] = target
+    return targets
+
+
+def build_dynamic(dates, regime, snap_dates, snapshots, normal_dates, market, fast: bool = True):
+    """normal 20d; off->on immediate; 20 trading days of 5d fast window."""
+    targets = {}
+    last = []
+    next_rebalance = 20
+    fast_until = None
+    prev_on = None
+    for i, day in enumerate(dates):
+        key = day.strftime("%Y-%m-%d")
+        on = bool(regime.get(day, False))
+        if not on:
+            if last:
+                targets[key] = []
+                last = []
+            fast_until = None
+            prev_on = False
+            continue
+        reentry = prev_on is False
+        if reentry:
+            target, last = target_at(day, snap_dates, snapshots, last)
+            targets[key] = target
+            window = market.iloc[max(0, i - 120):i + 1]
+            drawdown = float(market.iloc[i] / window.max() - 1.0) if len(window) else 0.0
+            if fast and drawdown <= -0.08:
+                fast_until = i + 20
+                next_rebalance = i + 5
+            else:
+                fast_until = None
+                next_rebalance = i + 20
+        elif i >= next_rebalance:
+            target, last = target_at(day, snap_dates, snapshots, last)
+            targets[key] = target
+            next_rebalance = i + (5 if fast_until is not None and i < fast_until else 20)
+        prev_on = True
+    return targets
+
+
 def main() -> int:
-    snapshots = snapshot_targets()
+    snapshots = load_snapshots("data/asof/asof_leaders_5.csv")
+    snap_dates = pd.DatetimeIndex(sorted(snapshots))
     dates = pd.DatetimeIndex(pd.read_csv("data/finmind/market/TAIEX.csv", parse_dates=["date"])["date"])
     dates = dates[(dates >= "2015-01-05") & (dates <= "2022-12-30")].sort_values()
     market = pd.read_csv("data/finmind/market/MTX.csv", parse_dates=["date"]).set_index("date")["close"].reindex(dates).ffill()
     regime = (market > market.rolling(100, min_periods=50).mean()).shift(1).fillna(False).astype(bool)
-    snapshot_dates = set(pd.to_datetime(list(snapshots)))
+    normal_dates = set(dates[::20])
     symbols = sorted({s for v in snapshots.values() for s in v})
     prices = load_prices(Path("data/asof/prices"), symbols)
 
-    baseline = {
-        d.strftime("%Y-%m-%d"): (snapshots[d.strftime("%Y-%m-%d")] if bool(regime.get(d, False)) else [])
-        for d in dates if d in snapshot_dates
-    }
-    dynamic = {}
-    latest = []
-    prev_off = None
-    for day in dates:
-        key = day.strftime("%Y-%m-%d")
-        on = bool(regime.get(day, False))
-        if key in snapshots:
-            latest = snapshots[key]
-        target = latest if on else []
-        if prev_off is True and on:
-            # re-entry immediately on the first risk-on day after risk-off
-            dynamic[key] = list(latest)
-        elif not on:
-            dynamic[key] = []
-        elif key in snapshots:
-            dynamic[key] = list(latest)
-        prev_off = (not on)
-    # remove duplicate consecutive empty / unchanged entries
-    clean = {}
-    prev = None
-    for k in sorted(set(dynamic) | set(baseline)):
-        if k in dynamic:
-            v = dynamic[k]
-        else:
-            v = baseline.get(k, [])
-        if v != prev:
-            clean[k] = v
-            prev = v
-
-    rebalance_dates = set(pd.to_datetime(list(clean)))
+    baseline = build_baseline(dates, regime, snap_dates, snapshots, normal_dates)
+    dynamic = build_dynamic(dates, regime, snap_dates, snapshots, normal_dates, market, fast=True)
+    dynamic_nofast = build_dynamic(dates, regime, snap_dates, snapshots, normal_dates, market, fast=False)
     out = Path("reports/regime_reentry"); out.mkdir(parents=True, exist_ok=True)
     rows = []
-    for label, targets in [("fixed20", baseline), ("dynamic", clean)]:
+    for label, targets in [("fixed20_daily_exit", baseline), ("dynamic_nofast", dynamic_nofast), ("dynamic_fast", dynamic)]:
         daily, stops = simulate(prices, dates, set(pd.to_datetime(list(targets))), targets, 0.12, 0.12, 5.0)
         rows.append({"version": label, **metrics(daily), "stops": len(stops)})
         daily.to_csv(out / f"{label}_daily.csv", encoding="utf-8")

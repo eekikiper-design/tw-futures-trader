@@ -845,6 +845,7 @@ python -m tw_futures backtest --days 20
 | v0.50.0 | 2026-11-15 | as-of 龍頭法人流；price-only 優於 blended，法人流無增量 alpha |
 | v0.51.0 | 2026-11-15 | 確認 re-entry 必要性：2020 需 5 日、牛市需 20 日 |
 | v0.52.0 | 2026-11-15 | Event-driven regime re-entry 原型：2020 改善，2022 轉差 |
+| v0.53.0 | 2026-11-15 | 每日出場 + fast window；每日出場有效，5 日重選龍頭失敗 |
 
 ---
 
