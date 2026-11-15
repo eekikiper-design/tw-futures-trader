@@ -96,19 +96,37 @@ def build_dynamic(dates, regime, snap_dates, snapshots, normal_dates, market, fa
 
 
 def main() -> int:
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--regime-mode", choices=["sma100", "slope", "cross_slope", "three_state"], default="three_state")
+    args = parser.parse_args()
     snapshots = load_snapshots("data/asof/asof_leaders.csv")
     snap_dates = pd.DatetimeIndex(sorted(snapshots))
     dates = pd.DatetimeIndex(pd.read_csv("data/finmind/market/TAIEX.csv", parse_dates=["date"])["date"])
     dates = dates[(dates >= "2015-01-05") & (dates <= "2022-12-30")].sort_values()
     market = pd.read_csv("data/finmind/market/MTX.csv", parse_dates=["date"]).set_index("date")["close"].reindex(dates).ffill()
-    regime = (market > market.rolling(100, min_periods=50).mean()).shift(1).fillna(False).astype(bool)
+    sma20 = market.rolling(20, min_periods=10).mean()
+    sma60 = market.rolling(60, min_periods=30).mean()
+    sma100 = market.rolling(100, min_periods=50).mean()
+    above = market > sma100
+    slope_up = sma100 > sma100.shift(10)
+    if args.regime_mode == "sma100":
+        bull = above
+    elif args.regime_mode == "slope":
+        bull = above & slope_up
+    elif args.regime_mode == "cross_slope":
+        bull = above & slope_up & (sma20 > sma60)
+    else:
+        confirmed = above.rolling(3, min_periods=3).sum() == 3
+        bull = confirmed & slope_up & (sma20 > sma60)
+    regime = bull.shift(1).fillna(False).astype(bool)
     normal_dates = set(dates[::20])
     symbols = sorted({s for v in snapshots.values() for s in v})
     prices = load_prices(Path("data/asof/prices"), symbols)
 
     baseline = build_baseline(dates, regime, snap_dates, snapshots, normal_dates)
-    dynamic = build_dynamic(dates, regime, snap_dates, snapshots, normal_dates, market, fast=True)
     dynamic_nofast = build_dynamic(dates, regime, snap_dates, snapshots, normal_dates, market, fast=False)
+    dynamic = dynamic_nofast
     out = Path("reports/regime_reentry"); out.mkdir(parents=True, exist_ok=True)
     rows = []
     for label, targets in [("fixed20_daily_exit", baseline), ("dynamic_nofast", dynamic_nofast), ("dynamic_fast", dynamic)]:

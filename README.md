@@ -847,6 +847,7 @@ python -m tw_futures backtest --days 20
 | v0.52.0 | 2026-11-15 | Event-driven regime re-entry 原型：2020 改善，2022 轉差 |
 | v0.53.0 | 2026-11-15 | 每日出場 + fast window；每日出場有效，5 日重選龍頭失敗 |
 | v0.54.0 | 2026-11-15 | 每日出場 + 隔日 re-entry：+87.5%；fast window 仍否決 |
+| v0.55.0 | 2026-11-15 | Regime 設計：SMA100 + 均線斜率，+78.0%、MDD -24.9% |
 
 ---
 

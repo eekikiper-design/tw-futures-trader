@@ -160,6 +160,14 @@ cost = 5 bps
 3. 牛熊 regime 互動項
 4. 2020 反彈期間的快速 re-entry
 
+### P1.4：Regime 設計（已驗證）
+
+- 最佳折衷：`close > SMA100` + `SMA100` 近 10 日上升
+- 2015–2022 +78.0%、Sharpe 0.50、MDD -24.9%
+- 純 SMA100：+87.5%，但 MDD -34.2%
+- 三態 + 3 日確認 + buffer：過度過濾，只剩 +35%
+- 詳見 [`REGIME_DESIGN.md`](REGIME_DESIGN.md)
+
 ### P1.5：Re-entry（已確認必要性）
 
 - 2020：5 日 +63.1%、20 日 +3.5%
