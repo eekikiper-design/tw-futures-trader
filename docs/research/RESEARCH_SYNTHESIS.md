@@ -160,6 +160,13 @@ cost = 5 bps
 3. 牛熊 regime 互動項
 4. 2020 反彈期間的快速 re-entry
 
+### P1.5：Re-entry（已確認必要性）
+
+- 2020：5 日 +63.1%、20 日 +3.5%
+- 2024–2026：5 日 +26.6%、20 日 +115.5%
+- **單一 rebalance 速度不夠，需 regime-dependent re-entry**
+- 詳見 [`REENTRY_NECESSITY.md`](REENTRY_NECESSITY.md)
+
 ### P2：出場與停利
 
 1. 固定 RR 停利
