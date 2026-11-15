@@ -857,6 +857,7 @@ python -m tw_futures backtest --days 20
 | v0.62.0 | 2026-11-15 | 2015–2026 全市場期貨下載；166 檔 continuous，覆蓋仍不完整 |
 | v0.63.0 | 2026-11-15 | 245 檔 mapping、流動性 as-of universe、期貨策略方向 |
 | v0.64.0 | 2026-11-15 | MTX 日線趨勢 baseline；單一市場趨勢未打敗 buy-and-hold |
+| v0.65.0 | 2026-11-15 | Multi-lookback ensemble；OOS Sharpe 1.7、MDD -10% |
 
 ---
 
