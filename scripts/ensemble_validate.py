@@ -82,7 +82,11 @@ def deflated_sharpe(x: pd.Series, trial_srs: np.ndarray):
 
 
 def main() -> int:
-    mtx = te.load_mtx()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--price-file", default="data/finmind/market/MTX_front.csv")
+    args = parser.parse_args()
+    mtx = te.load_mtx(args.price_file)
     rets = pd.DataFrame(build_returns(mtx))
     out = Path("reports/ensemble_validation"); out.mkdir(parents=True, exist_ok=True)
     rets.to_csv(out / "returns.csv", encoding="utf-8")

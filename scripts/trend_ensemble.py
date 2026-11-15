@@ -9,8 +9,8 @@ import numpy as np
 import pandas as pd
 
 
-def load_mtx() -> pd.DataFrame:
-    df = pd.read_csv("data/finmind/market/MTX_front.csv", parse_dates=["date"]).sort_values("date")
+def load_mtx(path: str = "data/finmind/market/MTX_front.csv") -> pd.DataFrame:
+    df = pd.read_csv(path, parse_dates=["date"]).sort_values("date")
     for col in ("open", "high", "low", "close"):
         df[col] = pd.to_numeric(df[col], errors="coerce")
     df = df.dropna(subset=["open", "high", "low", "close"]).set_index("date")
@@ -50,7 +50,11 @@ def metrics(net: pd.Series) -> dict:
 
 
 def main() -> int:
-    mtx = load_mtx()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--price-file", default="data/finmind/market/MTX_front.csv")
+    args = parser.parse_args()
+    mtx = load_mtx(args.price_file)
     taiex = pd.read_csv("data/finmind/market/TAIEX.csv", parse_dates=["date"]).set_index("date")["close"].reindex(mtx.index).ffill()
     taiex_ret = taiex.pct_change().fillna(0)
     components = {

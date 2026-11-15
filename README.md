@@ -859,6 +859,7 @@ python -m tw_futures backtest --days 20
 | v0.64.0 | 2026-11-15 | MTX 日線趨勢 baseline；單一市場趨勢未打敗 buy-and-hold |
 | v0.65.0 | 2026-11-15 | Multi-lookback ensemble；OOS Sharpe 1.7、MDD -10% |
 | v0.66.0 | 2026-11-15 | Walk-forward + PBO 29.9% + DSR 0.99997 |
+| v0.67.0 | 2026-11-15 | Roll-adjusted ensemble；PBO 18.8%、OOS Sharpe 1.66 |
 
 ---
 
