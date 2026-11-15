@@ -46,7 +46,7 @@ Gemini 2.5 Pro 的完整藍圖是「終極北極星」，GLM-5.1 的評估則指
 - **即時串流品質監控**：tick/bar stale、缺 bar、重複、亂序、無效 OHLC；critical 時禁止新進場
 - **通知**：可選 Telegram（環境變數設定即可）
 - **Kill Switch**：專案根目錄出現 `KILL_SWITCH` 檔案即強制平倉停機
-- **測試**：149 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
+- **測試**：151 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
 
 ---
 
@@ -533,6 +533,7 @@ costs:
 - [T86 歷史批次下載器](docs/architecture/T86_HISTORY_DOWNLOADER.md)
 - [歷史資料覆蓋稽核](docs/research/DATA_COVERAGE_AUDIT.md)
 - [資料目錄 Metadata 索引](docs/architecture/DATA_CATALOG.md)
+- [FinMind 三大法人 adapter](docs/architecture/FINMIND_ADAPTER.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -754,7 +755,7 @@ touch KILL_SWITCH
 
 ```bash
 source .venv/bin/activate
-pytest -q                      # 149 項測試
+pytest -q                      # 151 項測試
 python -m tw_futures backtest --days 20
 ```
 
@@ -825,6 +826,7 @@ python -m tw_futures backtest --days 20
 | v0.37.0 | 2026-11-15 | 資料覆蓋稽核：T86 124/930、bars 板塊覆蓋 |
 | v0.38.0 | 2026-11-15 | 資料目錄 metadata 索引（OpenAPI + 本地，FTS 搜尋） |
 | v0.39.0 | 2026-11-15 | 官方 holidaySchedule adapter；catalog examples |
+| v0.40.0 | 2026-11-15 | FinMind 33 檔 932 天歷史；T86 overlap 完全一致；完整 blended 回測 |
 
 ---
 

@@ -26,3 +26,7 @@ data/twse/
 # generated catalog db
 data/catalog/*.db
 
+
+# FinMind cache
+data/finmind/
+

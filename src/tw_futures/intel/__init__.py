@@ -2,6 +2,7 @@
 
 from .packet import DecisionPacketBuilder, load_packet, write_packet
 from .schema import SCHEMA_VERSION, DailyDecisionPacket, validate_packet
+from .finmind import FinMindClient, FinMindError, FinMindRateLimited, FinMindUsage, parse_finmind_long
 from .twse_history import DownloadSummary, T86HistoryDownloader
 from .twse import (
     HolidayEntry,
@@ -34,5 +35,10 @@ __all__ = [
     "parse_institutional",
     "aggregate_sector_flow",
     "T86HistoryDownloader",
+    "FinMindClient",
+    "FinMindError",
+    "FinMindRateLimited",
+    "FinMindUsage",
+    "parse_finmind_long",
     "DownloadSummary",
 ]
