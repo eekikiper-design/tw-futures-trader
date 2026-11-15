@@ -173,6 +173,10 @@ cost = 5 bps
   - 固定 20 日 + 每日出場 +30.4%
   - dynamic MTX +16.7%
   - dynamic TAIEX -23.3%
+- Recovery 50% 部位：
+  - 2015–2022 +69.9% → +93.7%
+  - 2024–2026 OOS +30.4% → +42.8%
+  - 2022 -13.5% → -9.4%
 - 詳見 [`REGIME_DESIGN.md`](REGIME_DESIGN.md)
 
 ### P1.5：Re-entry（已確認必要性）

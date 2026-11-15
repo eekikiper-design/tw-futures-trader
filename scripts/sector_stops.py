@@ -64,6 +64,7 @@ def simulate(
     trailing: float,
     cost_bps: float,
     max_hold_days: int = 0,
+    exposures: Dict[str, float] | None = None,
 ) -> tuple[pd.Series, list]:
     result = pd.Series(0.0, index=dates)
     trades = []
@@ -76,6 +77,7 @@ def simulate(
         if not symbols:
             continue
         n = len(symbols)
+        exposure = float((exposures or {}).get(day.strftime("%Y-%m-%d"), 1.0))
         period_dates = dates[(dates > day) & (dates <= (dates[dates.get_loc(day) + 1] if False else dates[-1]))]
         # find next rebalance date after day
         future = [d for d in dates[dates.get_loc(day) + 1:] if d in rebalance_dates]
@@ -96,7 +98,7 @@ def simulate(
         if not active:
             continue
         # cost: entry + eventual exit (approx 2x one-way) only once per period
-        result.loc[period[0]] -= cost_bps / 10000.0 * 2
+        result.loc[period[0]] -= cost_bps / 10000.0 * 2 * exposure
         for d in period:
             daily = 0.0
             for symbol, pos in active.items():
@@ -130,7 +132,7 @@ def simulate(
                     else:
                         daily += (close / pos["prev"] - 1.0) / n
                         pos["prev"] = close
-            result.loc[d] += daily
+            result.loc[d] += daily * exposure
     return result, trades
 
 

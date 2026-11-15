@@ -850,6 +850,7 @@ python -m tw_futures backtest --days 20
 | v0.55.0 | 2026-11-15 | Regime 設計：SMA100 + 均線斜率，+78.0%、MDD -24.9% |
 | v0.56.0 | 2026-11-15 | TAIEX + MTX 雙確認；TAIEX 單獨優於 AND |
 | v0.57.0 | 2026-11-15 | 2024–2026 OOS：dynamic re-entry 失效，固定 20 日 +30.4% |
+| v0.58.0 | 2026-11-15 | Recovery 50% 部位：2015–22 +93.7%、2024–26 OOS +42.8% |
 
 ---
 
