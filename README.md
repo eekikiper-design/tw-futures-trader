@@ -46,7 +46,7 @@ Gemini 2.5 Pro 的完整藍圖是「終極北極星」，GLM-5.1 的評估則指
 - **即時串流品質監控**：tick/bar stale、缺 bar、重複、亂序、無效 OHLC；critical 時禁止新進場
 - **通知**：可選 Telegram（環境變數設定即可）
 - **Kill Switch**：專案根目錄出現 `KILL_SWITCH` 檔案即強制平倉停機
-- **測試**：152 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
+- **測試**：154 項單元/整合測試，涵蓋契約規格、風控、撮合、回測、Shioaji 轉接
 
 ---
 
@@ -539,6 +539,7 @@ costs:
 - [賣出 / 轉倉 / 空方評估](docs/research/EXIT_AND_SHORT_EVAL.md)
 - [2015–2022 熊市 OOS](docs/research/BEAR_OOS_2015_2022.md)
 - [整體研究整理與後續方向](docs/research/RESEARCH_SYNTHESIS.md)
+- [P0：TAIEX/MTX 與 as-of universe](docs/research/P0_MARKET_UNIVERSE.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -760,7 +761,7 @@ touch KILL_SWITCH
 
 ```bash
 source .venv/bin/activate
-pytest -q                      # 152 項測試
+pytest -q                      # 154 項測試
 python -m tw_futures backtest --days 20
 ```
 
@@ -838,6 +839,7 @@ python -m tw_futures backtest --days 20
 | v0.44.0 | 2026-11-15 | 停損版 walk-forward、max hold、空方先導評估 |
 | v0.45.0 | 2026-11-15 | 2018/2020/2022 熊市 OOS；熊市保護不穩定 |
 | v0.46.0 | 2026-11-15 | 整體研究 synthesis、牛熊策略差異、停利方向 |
+| v0.47.0 | 2026-11-15 | TAIEX/MTX 歷史、143 次 roll、as-of universe 覆蓋 |
 
 ---
 

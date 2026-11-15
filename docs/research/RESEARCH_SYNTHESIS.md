@@ -139,10 +139,12 @@ cost = 5 bps
 
 ### P0：資料與 universe 修正
 
-1. 用 **TAIEX / MTX 歷史** 取代 2330 當市場 proxy
-2. 用**當時可交易的股票期貨 universe**，避免 survivorship
-3. 補契約月份、rollover、保證金
-4. 官方類股指數取代成分股等權
+1. ✅ 用 **TAIEX / MTX 歷史** 取代 2330 當市場 proxy
+   - MTX 2,890 天、143 次 roll
+   - 2018/2020/2022 結果與 2330 proxy 幾乎相同；2020 失效不是 proxy 造成
+2. ⚠️ as-of universe 只完成價格覆蓋（32/33），尚未還原歷史龍頭名單
+3. ⚠️ MTX roll 已建模；**個股期貨 roll 尚未**
+4. 官方類股指數尚未整合
 
 ### P1：因子拆解
 
