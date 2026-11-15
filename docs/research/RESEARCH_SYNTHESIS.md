@@ -169,6 +169,10 @@ cost = 5 bps
 - TAIEX regime 優於 MTX：+97.4% vs +78.0%
 - 雙確認 AND 過度過濾：+82.6%
 - 建議 TAIEX 為主、MTX 為輔
+- **但 2024–2026 OOS：dynamic re-entry 失效**
+  - 固定 20 日 + 每日出場 +30.4%
+  - dynamic MTX +16.7%
+  - dynamic TAIEX -23.3%
 - 詳見 [`REGIME_DESIGN.md`](REGIME_DESIGN.md)
 
 ### P1.5：Re-entry（已確認必要性）

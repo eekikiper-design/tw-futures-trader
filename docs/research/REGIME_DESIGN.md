@@ -127,7 +127,25 @@ Bear / Recovery：
 - OR 幾乎等於 TAIEX（+100.6% vs +97.4%），加 MTX 的邊際很小。
 - 建議：**TAIEX 為主，MTX 只作輔助/早期警示，不要 AND 擋進場。**
 
-## 8. 下一步
+## 8. 2024–2026 OOS（as-of 龍頭）
+
+用 2023–2026 as-of 龍頭、TAIEX/MTX regime、每日出場：
+
+| 版本 | 總報酬 | Sharpe | MDD |
+|---|---:|---:|---:|
+| 固定 20 日 + 每日出場 | **+30.4%** | **0.58** | **-20.8%** |
+| dynamic re-entry（MTX） | +16.7% | 0.38 | -25.4% |
+| dynamic re-entry（TAIEX） | **-23.3%** | -0.40 | -34.6% |
+
+### 判讀
+
+- **dynamic re-entry 沒有通過 OOS。**
+- 2015–2022 的改善不穩定。
+- 固定 20 日 + 每日出場在 OOS 反而最好。
+- TAIEX regime 的 dynamic 版本在 2024–2026 明顯失效。
+- 這證明：regime re-entry 不能只因 2015–2022 好看就採用。
+
+## 9. 下一步
 
 1. 测 TAIEX + MTX 雙確認
 2. 测 slope lookback 5/10/20（只做敏感度，不選最佳）

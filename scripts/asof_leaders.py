@@ -22,11 +22,13 @@ def main() -> int:
     parser.add_argument("--leaders-per-sector", type=int, default=3)
     parser.add_argument("--step", type=int, default=20)
     parser.add_argument("--out-name", default="asof_leaders.csv")
+    parser.add_argument("--start", default="2015-01-05")
+    parser.add_argument("--end", default="2022-12-30")
     args = parser.parse_args()
 
     universe = pd.read_csv(args.universe)
     calendar = pd.read_csv(args.calendar, parse_dates=["date"])["date"].sort_values()
-    calendar = calendar[(calendar >= "2015-01-05") & (calendar <= "2022-12-30")]
+    calendar = calendar[(calendar >= args.start) & (calendar <= args.end)]
     rebalance_dates = calendar.iloc[:: args.step]
 
     rows = []
@@ -38,11 +40,16 @@ def main() -> int:
             frame = pd.read_csv(path)
         except Exception:
             continue
-        if frame.empty or "Trading_money" not in frame.columns:
+        if frame.empty:
             continue
         frame["date"] = pd.to_datetime(frame["date"])
         frame = frame.sort_values("date")
-        frame["turnover"] = pd.to_numeric(frame["Trading_money"], errors="coerce")
+        if "Trading_money" in frame.columns:
+            frame["turnover"] = pd.to_numeric(frame["Trading_money"], errors="coerce")
+        elif "volume" in frame.columns:
+            frame["turnover"] = pd.to_numeric(frame["close"], errors="coerce") * pd.to_numeric(frame["volume"], errors="coerce")
+        else:
+            continue
         frame["close"] = pd.to_numeric(frame["close"], errors="coerce")
         frame["turnover_20d"] = frame["turnover"].rolling(20, min_periods=15).mean()
         frame["ret20"] = frame["close"] / frame["close"].shift(19) - 1
