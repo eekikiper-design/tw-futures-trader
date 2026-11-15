@@ -531,6 +531,7 @@ costs:
 - [TWSE 類股指數 / 三大法人 adapter](docs/architecture/TWSE_DATA_ADAPTER.md)
 - [Blended sector rotation 回測（20 日 prototype）](docs/research/BLENDED_SECTOR_BACKTEST.md)
 - [T86 歷史批次下載器](docs/architecture/T86_HISTORY_DOWNLOADER.md)
+- [歷史資料覆蓋稽核](docs/research/DATA_COVERAGE_AUDIT.md)
 - [資料流、策略需求與監控架構](docs/architecture/DATA_PLATFORM_ARCHITECTURE.md)
 - [Code Review](docs/architecture/CODE_REVIEW.md)
 - [AI Agent Skills 缺口分析](docs/architecture/SKILLS_GAP_ANALYSIS.md)
@@ -820,6 +821,7 @@ python -m tw_futures backtest --days 20
 | v0.34.0 | 2026-11-14 | 20 日 T86 補滿；blended sector rotation 回測 prototype |
 | v0.35.0 | 2026-11-14 | T86 歷史批次下載器（續傳、標準化、sector flows） |
 | v0.36.0 | 2026-11-14 | T86 WAF 偵測/停止、1 年 partial backtest |
+| v0.37.0 | 2026-11-15 | 資料覆蓋稽核：T86 124/930、bars 板塊覆蓋 |
 
 ---
 
