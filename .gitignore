@@ -39,3 +39,6 @@ data/universe/
 
 # as-of universe data
 data/asof/
+
+# TAIFEX raw/continuous
+data/taifex/
