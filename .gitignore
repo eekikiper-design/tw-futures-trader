@@ -42,3 +42,6 @@ data/asof/
 
 # TAIFEX raw/continuous
 data/taifex/
+
+# derived market series
+data/market/
