@@ -106,8 +106,9 @@ def main() -> int:
 
     pbo, mean_rank, freq = cscv_pbo(rets)
     full_sr = rets.apply(sharpe)
+    full_daily = rets.apply(lambda s: s.mean() / s.std(ddof=1))
     chosen = full_sr.idxmax()
-    sr0, sr, dsr = deflated_sharpe(rets[chosen], full_sr.to_numpy())
+    sr0, sr, dsr = deflated_sharpe(rets[chosen], full_daily.to_numpy())
     summary = {
         "pbo": pbo, "mean_oos_rank": mean_rank, "best_full": chosen,
         "full_sharpe": sr, "sr0": sr0, "dsr": dsr,
