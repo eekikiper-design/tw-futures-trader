@@ -79,6 +79,7 @@ def main() -> int:
     parser.add_argument("--price-dir", default="data/finmind/prices")
     parser.add_argument("--market-symbol", default="MTX")
     parser.add_argument("--market-price-dir", default=None)
+    parser.add_argument("--futures-availability", default=None)
     parser.add_argument("--execution", choices=["close", "next_open"], default="close")
     parser.add_argument("--rebalance-days", type=int, default=5)
     args = parser.parse_args()
@@ -87,6 +88,15 @@ def main() -> int:
     start = date.fromisoformat(args.start)
     end = date.fromisoformat(args.end)
     bars_dir = Path(args.bars_dir)
+    availability = {}
+    if args.futures_availability:
+        av = pd.read_csv(args.futures_availability)
+        availability = {
+            str(row["symbol"]): date.fromisoformat(str(row["first_date"]))
+            for _, row in av.iterrows()
+            if pd.notna(row.get("first_date"))
+        }
+
     if args.price_source == "finmind":
         bars = load_finmind_frames(registry, Path(args.price_dir))
     else:
@@ -136,6 +146,8 @@ def main() -> int:
                 regime = "risk_on"
             heats = monitor.compute(day.date())
             selected = policy.select(heats, market_regime=regime)
+            if availability:
+                selected = [leader for leader in selected if leader.symbol in availability and availability[leader.symbol] <= day.date()]
             target = pd.Series(0.0, index=close.columns)
             if selected:
                 for leader in selected:

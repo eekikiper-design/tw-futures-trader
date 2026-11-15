@@ -840,6 +840,7 @@ python -m tw_futures backtest --days 20
 | v0.45.0 | 2026-11-15 | 2018/2020/2022 熊市 OOS；熊市保護不穩定 |
 | v0.46.0 | 2026-11-15 | 整體研究 synthesis、牛熊策略差異、停利方向 |
 | v0.47.0 | 2026-11-15 | TAIEX/MTX 歷史、143 次 roll、as-of universe 覆蓋 |
+| v0.48.0 | 2026-11-15 | 股票期貨 availability filter；2020 熊市由 -10.7% 轉 +3.5% |
 
 ---
 
