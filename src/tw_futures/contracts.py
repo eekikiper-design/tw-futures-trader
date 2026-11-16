@@ -1,109 +1,167 @@
-"""契約規格：把設定檔的 symbol 轉成可計算損益/保證金/ticks 的物件。"""
+"""Canonical data contracts（Phase 1）。
+
+目的：讓不同資料源（Shioaji/FinMind/TAIFEX/CSV）先正規化成同一 schema，
+再進入 research/backtest/execution。這層不依賴 broker 或 dashboard。
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from datetime import date, timedelta
-from typing import Optional
+import json
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Mapping, Optional
 
-from .config import SymbolConfig
-from .constants import (
-    DEFAULT_MARGIN_RATE,
-    MAINTENANCE_TO_INITIAL,
-    TAIFEX_CLEARING_FEE,
-    TAIFEX_DELIVERY_FEE,
-    TAIFEX_EXCHANGE_FEE,
-    aggressive_price,
-    round_to_tick,
-    tick_size,
-)
+SCHEMA_VERSION = "1.0"
+
+
+class ContractError(ValueError):
+    """Canonical contract 驗證失敗。"""
+
+
+@dataclass(frozen=True)
+class BarRecord:
+    symbol: str
+    ts: datetime
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float = 0.0
+    interval: str = "1d"
+    source: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.symbol:
+            raise ContractError("bar.symbol 不可為空")
+        if self.ts.tzinfo is None:
+            raise ContractError(f"bar.ts 必須是 tz-aware: {self.symbol}@{self.ts}")
+        if self.high < self.low:
+            raise ContractError(f"bar high < low: {self.symbol}@{self.ts}")
+        if min(self.open, self.high, self.low, self.close) <= 0:
+            raise ContractError(f"bar price <= 0: {self.symbol}@{self.ts}")
+        if self.volume < 0:
+            raise ContractError(f"bar volume < 0: {self.symbol}@{self.ts}")
+
+    def to_dict(self) -> Dict[str, Any]:
+        out = asdict(self)
+        out["ts"] = self.ts.isoformat()
+        out["schema_version"] = SCHEMA_VERSION
+        return out
 
 
 @dataclass(frozen=True)
 class ContractSpec:
-    """單一股票期貨契約的規格。
+    symbol: str
+    contract_code: str
+    expiry: str
+    multiplier: float
+    tick: float
+    currency: str = "TWD"
+    source: str = ""
 
-    multiplier 以「股數」為單位：一般股票期貨 2,000、小型 100。
-    損益 = 價差 × multiplier × 口數。
-    """
+    def __post_init__(self) -> None:
+        if not self.symbol or not self.contract_code:
+            raise ContractError("contract symbol/code 不可為空")
+        if self.multiplier <= 0 or self.tick <= 0:
+            raise ContractError(f"contract multiplier/tick 必須 > 0: {self.contract_code}")
 
-    underlying: str
-    product: Optional[str] = None
-    name: str = ""
-    multiplier: float = 2000.0
-    margin_rate: float = DEFAULT_MARGIN_RATE
-    tick: Optional[float] = None
-    last_trading_date: Optional[date] = None
-    instrument: str = "stock"
-    base_price: Optional[float] = None
-    supports_night_session: bool = False
-    delivery_month: Optional[str] = None
+    def to_dict(self) -> Dict[str, Any]:
+        out = asdict(self)
+        out["schema_version"] = SCHEMA_VERSION
+        return out
 
-    # -- 由設定檔建立 -----------------------------------------------------
-    @classmethod
-    def from_symbol_config(cls, cfg: SymbolConfig) -> "ContractSpec":
-        return cls(
-            underlying=cfg.underlying,
-            product=cfg.product,
-            name=cfg.name or cfg.underlying,
-            multiplier=cfg.multiplier,
-            margin_rate=cfg.margin_rate,
-            tick=cfg.tick,
-            last_trading_date=cfg.last_trading_date,
-            instrument=cfg.instrument,
-            base_price=cfg.base_price,
-            supports_night_session=cfg.supports_night_session,
-        )
 
-    def with_product(self, product: Optional[str], **changes) -> "ContractSpec":
-        return replace(self, product=product or self.product, **changes)
+@dataclass
+class ExperimentManifest:
+    experiment_id: str
+    created_at: str
+    git_commit: str = ""
+    data_version: str = ""
+    params: Dict[str, Any] = field(default_factory=dict)
+    costs: Dict[str, Any] = field(default_factory=dict)
+    universe: List[str] = field(default_factory=list)
+    notes: str = ""
+    schema_version: str = SCHEMA_VERSION
 
-    # -- 價格規則 ---------------------------------------------------------
-    def tick_for(self, price: float) -> float:
-        if self.tick:
-            return float(self.tick)
-        return tick_size(float(price), self.instrument)
+    def __post_init__(self) -> None:
+        if not self.experiment_id:
+            raise ContractError("experiment_id 不可為空")
+        if not self.created_at:
+            raise ContractError("created_at 不可為空")
 
-    def round_price(self, price: float) -> float:
-        return round_to_tick(price, self.tick_for(price))
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
 
-    def marketable_price(self, price: float, is_buy: bool) -> float:
-        return aggressive_price(price, is_buy, self.tick_for(price))
+    def write(self, path: str | Path) -> Path:
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        return p
 
-    # -- 損益與保證金 -----------------------------------------------------
-    def contract_value(self, price: float) -> float:
-        return float(price) * self.multiplier
 
-    def initial_margin(self, price: float) -> float:
-        return self.contract_value(price) * self.margin_rate
+_BAR_ALIASES = {
+    "ts": "ts", "timestamp": "ts", "date": "ts", "交易日期": "ts",
+    "open": "open", "開盤價": "open",
+    "high": "high", "max": "high", "最高價": "high",
+    "low": "low", "min": "low", "最低價": "low",
+    "close": "close", "收盤價": "close",
+    "volume": "volume", "成交量": "volume", "Trading_Volume": "volume",
+}
 
-    def maintenance_margin(self, price: float) -> float:
-        return self.initial_margin(price) * MAINTENANCE_TO_INITIAL
 
-    def pnl(self, entry_price: float, exit_price: float, qty: int) -> float:
-        return (float(exit_price) - float(entry_price)) * self.multiplier * qty
+def _pick(row: Mapping[str, Any], aliases: Iterable[str]) -> Any:
+    for key in aliases:
+        if key in row:
+            value = row[key]
+            if value is None or value in ("", "-", "--"):
+                return None
+            return value
+    return None
 
-    # -- 成本 -------------------------------------------------------------
-    def exchange_fee(self, qty: int = 1) -> float:
-        return (TAIFEX_EXCHANGE_FEE + TAIFEX_CLEARING_FEE + TAIFEX_DELIVERY_FEE) * qty
 
-    # -- 到期 / 換月 ------------------------------------------------------
-    def days_to_expiry(self, today: date) -> Optional[int]:
-        if self.last_trading_date is None:
-            return None
-        return (self.last_trading_date - today).days
+def normalize_bar_record(row: Mapping[str, Any], symbol: str, interval: str, source: str) -> BarRecord:
+    ts_raw = _pick(row, ("ts", "timestamp", "date", "交易日期"))
+    if ts_raw is None:
+        raise ContractError(f"bar missing timestamp: {symbol}")
+    ts = datetime.fromisoformat(str(ts_raw).replace("/", "-"))
+    if ts.tzinfo is None:
+        from zoneinfo import ZoneInfo
+        ts = ts.replace(tzinfo=ZoneInfo("Asia/Taipei"))
+    values = {}
+    for canonical, aliases in {
+        "open": ("open", "開盤價"), "high": ("high", "max", "最高價"),
+        "low": ("low", "min", "最低價"), "close": ("close", "收盤價"),
+        "volume": ("volume", "成交量", "Trading_Volume"),
+    }.items():
+        raw = _pick(row, aliases)
+        if raw is None:
+            raise ContractError(f"bar missing {canonical}: {symbol}@{ts}")
+        try:
+            values[canonical] = float(str(raw).replace(",", ""))
+        except ValueError as exc:
+            raise ContractError(f"bar invalid {canonical}: {symbol}@{ts}: {raw!r}") from exc
+    return BarRecord(symbol=symbol, ts=ts, interval=interval, source=source, **values)
 
-    def in_roll_window(self, today: date, days: int = 2) -> bool:
-        """是否進入換月窗口（到期前 N 天）。
 
-        注意：若使用連續月 R1 的歷史資料，`last_trading_date` 會停在某個月份；
-        到期日之後（left < 0）視為「資料已換月」，不再阻擋交易，
-        但回測結果會是連續月近似值。
-        """
-        left = self.days_to_expiry(today)
-        if left is None or left < 0:
-            return False
-        return left <= int(days)
+def normalize_bars(rows: Iterable[Mapping[str, Any]], symbol: str, interval: str = "1d", source: str = "") -> List[BarRecord]:
+    records = [normalize_bar_record(r, symbol, interval, source) for r in rows]
+    records.sort(key=lambda r: r.ts)
+    return records
 
-    def expired(self, today: date) -> bool:
-        return self.last_trading_date is not None and today > self.last_trading_date
+
+def normalize_contract_record(row: Mapping[str, Any]) -> ContractSpec:
+    def need(*keys: str) -> Any:
+        for key in keys:
+            if key in row and row[key] not in (None, ""):
+                return row[key]
+        raise ContractError(f"contract missing one of {keys}")
+
+    return ContractSpec(
+        symbol=str(need("symbol", "stock_id")),
+        contract_code=str(need("contract_code", "code", "契約")),
+        expiry=str(need("expiry", "到期月份(週別)", "contract_date")),
+        multiplier=float(need("multiplier", "multiplier_twd")),
+        tick=float(need("tick", "tick_points")),
+        source=str(row.get("source", "")),
+    )
