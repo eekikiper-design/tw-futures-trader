@@ -93,6 +93,13 @@
 <main>
   <section id="statusBanner" class="banner hidden"></section>
 
+  <section class="panel" id="projectPanel">
+    <h2>營運總覽 <span id="projectOverall" class="sub"></span></h2>
+    <div class="runinfo" id="projectCards"></div>
+    <div class="table-wrap" id="projectAgents"></div>
+    <div class="research-meta" id="projectResearch"></div>
+  </section>
+
   <section class="runinfo" id="runInfo"></section>
 
   <section class="metrics" id="metrics"></section>
@@ -147,7 +154,7 @@
 
 <script>
 const state = {
-  runs: [], runId: null, detail: null, status: null, logs: null,
+  runs: [], runId: null, detail: null, status: null, logs: null, project: null,
   quality: null, reports: [], reportId: null, report: null,
   tab: "trades", timer: null
 };
@@ -597,12 +604,37 @@ async function fetchLogs() {
   renderLogs();
 }
 
+async function fetchProject() {
+  state.project = await getJSON("/api/project");
+  renderProject();
+}
+
+function renderProject() {
+  const p = state.project;
+  if (!p) return;
+  $("projectOverall").textContent = `${p.overall} · ${p.git_commit || ""}`;
+  const cards = [
+    ["Data", p.data?.overall || "—"],
+    ["Paper", `${p.paper?.market || "—"} ${p.paper?.side || ""} ${p.paper?.contracts ?? ""}`],
+    ["Risk", p.risk?.overall || "—"],
+    ["Ops", p.ops?.overall || "—"],
+    ["Weight error", p.paper?.weight_error != null ? `${(p.paper.weight_error * 100).toFixed(2)}%` : "—"],
+  ];
+  $("projectCards").innerHTML = cards.map(([k, v]) => `<div class="kv"><div class="k">${k}</div><div class="v">${String(v)}</div></div>`).join("");
+  const agents = (p.agents || []).map(a => `<tr><td>${a.name}</td><td>${a.schedule}</td><td class="ok">${a.status}</td></tr>`).join("");
+  $("projectAgents").innerHTML = `<table><thead><tr><th>Agent</th><th>Schedule</th><th>Status</th></tr></thead><tbody>${agents}</tbody></table>`;
+  const findings = (p.research?.latest_findings || []).slice(-2).join(" · ");
+  const experiments = (p.research?.latest_experiments || []).slice(0, 3).join(" · ");
+  $("projectResearch").textContent = `最新研究：${findings || "—"} ｜ 實驗：${experiments || "—"}`;
+}
+
 async function tick() {
   try {
     await fetchRuns();
     await fetchStatus();
     await fetchDetail();
     await fetchLogs();
+    await fetchProject();
     await fetchQuality();
     await fetchReports();
     setRefresh(true, "自動更新 · " + new Date().toLocaleTimeString());

@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import __version__
 from .monitoring import SnapshotRepository
+from .ops.read_model import build_read_model
 from .storage import sanitize_json
 
 log = logging.getLogger("tw_futures.dashboard")
@@ -52,6 +53,7 @@ class DashboardServer:
         db_path: str | Path = "data/journal.sqlite",
         status_path: str | Path = "data/status.json",
         log_dir: str | Path = "logs",
+        read_model_path: str | Path = "reports/ops/read_model.json",
         html: Optional[str] = None,
         allow_remote: bool = False,
     ):
@@ -63,6 +65,7 @@ class DashboardServer:
         self.db_path = Path(db_path)
         self.status_path = Path(status_path)
         self.log_dir = Path(log_dir)
+        self.read_model_path = Path(read_model_path)
         self.snapshots = SnapshotRepository(self.db_path, self.status_path, self.log_dir)
         self.index_html = html if html is not None else _load_index_html()
 
@@ -126,6 +129,14 @@ class DashboardServer:
     def api_status(self) -> Dict[str, Any]:
         return self.snapshots.status()
 
+    def api_project(self) -> Dict[str, Any]:
+        if self.read_model_path.exists():
+            try:
+                return json.loads(self.read_model_path.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        return build_read_model(Path.cwd())
+
     def api_logs(self, lines: int = 200) -> Dict[str, Any]:
         return self.snapshots.logs(lines)
 
@@ -176,6 +187,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return
             if parsed.path == "/api/status":
                 self._json(self.dashboard.api_status())
+                return
+            if parsed.path == "/api/project":
+                self._json(self.dashboard.api_project())
                 return
             if parsed.path == "/api/quality":
                 try:
