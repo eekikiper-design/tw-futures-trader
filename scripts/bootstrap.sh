@@ -23,5 +23,6 @@ if [ ! -f .env ] && [ -f .env.example ]; then
   chmod 600 .env
   echo "已建立 .env（請填入 token；不要 commit）"
 fi
+"$VENV_PATH/bin/python" -m tw_futures.project_config || true
 "$VENV_PATH/bin/python" -m tw_futures doctor || true
 echo "bootstrap 完成：$VENV_PATH"

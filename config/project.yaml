@@ -1,0 +1,7 @@
+# 單一設定入口：其他 config 由 project_config.py 載入並驗證
+schema_version: 1
+includes:
+  trading: config.yaml
+  portfolio: portfolio.yaml
+  risk: risk_limits.yaml
+  paper: paper_small.yaml

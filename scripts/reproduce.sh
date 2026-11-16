@@ -11,6 +11,8 @@ echo "== tests =="
 "$VENV_PATH/bin/python" -m pytest -q
 echo "== doctor =="
 "$VENV_PATH/bin/python" -m tw_futures doctor || true
+echo "== config =="
+"$VENV_PATH/bin/python" -m tw_futures.project_config
 echo "== data manifest =="
 "$VENV_PATH/bin/python" scripts/build_data_manifest.py
 echo "== data health =="

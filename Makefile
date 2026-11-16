@@ -1,6 +1,6 @@
 PY ?= ../.venv/bin/python
 
-.PHONY: bootstrap test doctor manifest data-health ops risk paper reproduce
+.PHONY: bootstrap test doctor config-check manifest data-health ops risk paper reproduce
 
 bootstrap:
 	./scripts/bootstrap.sh
@@ -10,6 +10,9 @@ test:
 
 doctor:
 	$(PY) -m tw_futures doctor
+
+config-check:
+	$(PY) -m tw_futures.project_config
 
 manifest:
 	$(PY) scripts/build_data_manifest.py

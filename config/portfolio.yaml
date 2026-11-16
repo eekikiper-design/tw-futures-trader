@@ -1,5 +1,5 @@
 # 多市場 trend portfolio / paper 設定
-capital_twd: 1000000
+capital_twd: 2000000
 target_portfolio_vol: 0.10
 cost:
   commission_twd_per_side: 50
