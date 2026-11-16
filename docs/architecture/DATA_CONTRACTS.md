@@ -30,10 +30,10 @@ BarRecord(
 - `volume >= 0`
 - 輸出含 `schema_version`
 
-## 3. ContractSpec
+## 3. CanonicalContract
 
 ```python
-ContractSpec(
+CanonicalContract(
     symbol="2330",
     contract_code="CDF",
     expiry="2026-12",

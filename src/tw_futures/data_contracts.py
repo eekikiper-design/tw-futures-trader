@@ -51,7 +51,7 @@ class BarRecord:
 
 
 @dataclass(frozen=True)
-class ContractSpec:
+class CanonicalContract:
     symbol: str
     contract_code: str
     expiry: str
@@ -157,7 +157,7 @@ def normalize_contract_record(row: Mapping[str, Any]) -> ContractSpec:
                 return row[key]
         raise ContractError(f"contract missing one of {keys}")
 
-    return ContractSpec(
+    return CanonicalContract(
         symbol=str(need("symbol", "stock_id")),
         contract_code=str(need("contract_code", "code", "契約")),
         expiry=str(need("expiry", "到期月份(週別)", "contract_date")),
