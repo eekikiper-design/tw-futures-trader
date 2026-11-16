@@ -8,6 +8,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from tw_futures.research.trend import (
+    donchian_positions as _donchian,
+    ma_positions as _ma,
+    performance as _performance,
+    tsmom_positions as _tsmom,
+)
+
 
 def load_mtx(path: str = "data/finmind/market/MTX_front.csv") -> pd.DataFrame:
     df = pd.read_csv(path, parse_dates=["date"]).sort_values("date")
@@ -19,34 +26,19 @@ def load_mtx(path: str = "data/finmind/market/MTX_front.csv") -> pd.DataFrame:
 
 
 def donchian(df, entry, exit):
-    upper = df.high.rolling(entry, min_periods=entry).max().shift(1)
-    lower = df.low.rolling(entry, min_periods=entry).min().shift(1)
-    ex_low = df.low.rolling(exit, min_periods=exit).min().shift(1)
-    ex_high = df.high.rolling(exit, min_periods=exit).max().shift(1)
-    pos = 0; out = []
-    for c, up, lo, xl, xh in zip(df.close, upper, lower, ex_low, ex_high):
-        if pd.isna(up) or pd.isna(lo): out.append(0); continue
-        if pos == 0:
-            if c > up: pos = 1
-            elif c < lo: pos = -1
-        elif pos == 1 and c < xl: pos = 0
-        elif pos == -1 and c > xh: pos = 0
-        out.append(pos)
-    return pd.Series(out, index=df.index, dtype=float)
+    return _donchian(df, entry, exit)
 
 
 def tsmom(df, lookback):
-    return pd.Series(np.sign(df.close / df.close.shift(lookback) - 1), index=df.index).fillna(0.0)
+    return _tsmom(df, lookback)
 
 
 def ma(df, fast, slow):
-    f = df.close.rolling(fast).mean(); s = df.close.rolling(slow).mean()
-    return pd.Series(np.where(f > s, 1.0, np.where(f < s, -1.0, 0.0)), index=df.index)
+    return _ma(df, fast, slow)
 
 
 def metrics(net: pd.Series) -> dict:
-    eq = (1 + net).cumprod(); years = len(net) / 252; dd = eq / eq.cummax() - 1
-    return {"days": len(net), "total_return": float(eq.iloc[-1] - 1), "cagr": float(eq.iloc[-1] ** (1 / years) - 1), "sharpe": float(net.mean() / net.std(ddof=1) * np.sqrt(252)), "max_drawdown": float(dd.min())}
+    return _performance(net)
 
 
 def main() -> int:
