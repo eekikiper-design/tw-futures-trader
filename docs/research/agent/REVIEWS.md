@@ -43,3 +43,13 @@
 - [ ] PBO/DSR
 - 判定：NO-GO
 - 理由：非單調、報酬下降、現貨資料非全市場
+
+## 2026-11-16 C2 ATR stop
+
+- 審查者：self-review
+- [x] 單一 overlay
+- [x] OOS 一次
+- [ ] 成本 5/10
+- [ ] PBO/DSR
+- 判定：REJECT
+- 理由：Sharpe 下降、MDD 變大

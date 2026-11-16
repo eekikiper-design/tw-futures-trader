@@ -47,3 +47,10 @@
 - 現貨 flow 僅 33 龍頭/265 as-of，非全市場
 - 不進正式版本；僅保留 risk overlay 觀察
 - 下一輪：C2 ATR 停損或補 agent
+
+### 2026-11-16 C2 ATR stop
+- NO-GO
+- baseline OOS Sharpe 1.972 / MDD -6.60%
+- ATR2 1.912 / -8.27%; ATR3 1.832 / -8.33%; ATR4 1.837 / -8.33%
+- 停損讓報酬上升但風險調整變差
+- 不進正式版本

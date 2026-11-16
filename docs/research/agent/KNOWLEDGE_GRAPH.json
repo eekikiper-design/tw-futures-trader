@@ -201,6 +201,36 @@
       "props": {
         "axis": "entry"
       }
+    },
+    {
+      "id": "exp_c2_20261116",
+      "type": "experiment",
+      "label": "C2 ATR20 stop",
+      "props": {
+        "k": [
+          2,
+          3,
+          4
+        ],
+        "cooldown": 5
+      }
+    },
+    {
+      "id": "res_c2_no_go",
+      "type": "result",
+      "label": "C2 NO-GO",
+      "props": {
+        "baseline_sharpe": 1.972,
+        "atr2_sharpe": 1.912
+      }
+    },
+    {
+      "id": "dec_c2_no_go",
+      "type": "decision",
+      "label": "C2 NO-GO",
+      "props": {
+        "reason": "Sharpe/MDD worse"
+      }
     }
   ],
   "edges": [
@@ -307,6 +337,21 @@
     {
       "source": "res_b6_no_go",
       "target": "dec_b6_no_go",
+      "relation": "led_to"
+    },
+    {
+      "source": "h_c2",
+      "target": "exp_c2_20261116",
+      "relation": "tested_in"
+    },
+    {
+      "source": "exp_c2_20261116",
+      "target": "res_c2_no_go",
+      "relation": "produced"
+    },
+    {
+      "source": "res_c2_no_go",
+      "target": "dec_c2_no_go",
       "relation": "led_to"
     }
   ]

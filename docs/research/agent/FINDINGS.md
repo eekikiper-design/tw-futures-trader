@@ -225,3 +225,37 @@ Threshold 鄰近（half）：
 - 不調更多 threshold
 - 若要保留，只能作 risk overlay 觀察，不作 alpha
 - 下一輪：C2 ATR 停損，或補獨立 reviewer/risk agent
+
+## 2026-11-16 ｜ C2 ATR 停損
+
+### 設定
+- 多市場 ensemble；每市場 target15；組合10%；成本2 bps；roll-adjusted。
+- 每個市場加 ATR20 × 2/3/4 固定停損。
+- 觸發後冷卻 5 日。
+- 只改停損 overlay。
+
+### 結果
+| ATR k | IS Sharpe | OOS CAGR | OOS Sharpe | OOS MDD |
+|---:|---:|---:|---:|---:|
+| 0（baseline） | 2.236 | 16.22% | 1.972 | -6.60% |
+| 2 | 2.025 | 19.37% | 1.912 | -8.27% |
+| 3 | 2.013 | 18.57% | 1.832 | -8.33% |
+| 4 | 2.022 | 18.76% | 1.837 | -8.33% |
+
+### 紅隊檢查
+- 停損讓 OOS CAGR 上升，但 Sharpe 下降
+- MDD 反而變大（-6.60% → -8.33%）
+- 停損後冷卻造成 miss rebound
+- 尚未做成本 5/10、PBO
+
+### 判定
+**NO-GO**
+
+- 不符合「MDD 改善或 Sharpe +0.15」
+- 停損在此策略是負向
+- 不進正式版本
+
+### 建議
+- 不加 ATR 停損 overlay
+- 不再調 ATR k 或冷卻期
+- 下一輪改测 D1 Donchian exit 或補 Execution/Compliance
