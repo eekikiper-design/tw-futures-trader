@@ -1,19 +1,166 @@
 {
   "nodes": [
-    {"id": "baseline", "type": "strategy", "label": "multi-market trend ensemble", "props": {"vol_target": 0.10, "markets": ["TX", "TF", "XIF", "GTF"]}},
-    {"id": "oos_2022_2026", "type": "period", "label": "2022-2026 OOS"},
-    {"id": "pbo_10_7", "type": "metric", "label": "PBO 10.7%"},
-    {"id": "h_b1", "type": "hypothesis", "label": "MA 慢線有參數平原", "props": {"axis": "entry"}},
-    {"id": "h_b2", "type": "hypothesis", "label": "TSMOM lookback 有平原", "props": {"axis": "entry"}},
-    {"id": "h_a1", "type": "hypothesis", "label": "inverse-vol/risk parity 優於等權", "props": {"axis": "selection"}},
-    {"id": "h_c2", "type": "hypothesis", "label": "ATR 停損降低尾部", "props": {"axis": "stop"}}
+    {
+      "id": "baseline",
+      "type": "strategy",
+      "label": "multi-market trend ensemble",
+      "props": {
+        "vol_target": 0.1,
+        "markets": [
+          "TX",
+          "TF",
+          "XIF",
+          "GTF"
+        ]
+      }
+    },
+    {
+      "id": "oos_2022_2026",
+      "type": "period",
+      "label": "2022-2026 OOS"
+    },
+    {
+      "id": "pbo_10_7",
+      "type": "metric",
+      "label": "PBO 10.7%"
+    },
+    {
+      "id": "h_b1",
+      "type": "hypothesis",
+      "label": "MA 慢線有參數平原",
+      "props": {
+        "axis": "entry"
+      }
+    },
+    {
+      "id": "h_b2",
+      "type": "hypothesis",
+      "label": "TSMOM lookback 有平原",
+      "props": {
+        "axis": "entry"
+      }
+    },
+    {
+      "id": "h_a1",
+      "type": "hypothesis",
+      "label": "inverse-vol/risk parity 優於等權",
+      "props": {
+        "axis": "selection"
+      }
+    },
+    {
+      "id": "h_c2",
+      "type": "hypothesis",
+      "label": "ATR 停損降低尾部",
+      "props": {
+        "axis": "stop"
+      }
+    },
+    {
+      "id": "exp_b1b2_20261116",
+      "type": "experiment",
+      "label": "B1/B2 lookback neighborhood",
+      "props": {
+        "is": "2015-2021",
+        "oos": "2022-2026",
+        "cost_bps": 2
+      }
+    },
+    {
+      "id": "res_b1_no_go",
+      "type": "result",
+      "label": "B1 MA slow NO-GO",
+      "props": {
+        "best_oos_sharpe": 2.0066,
+        "baseline": 1.9722
+      }
+    },
+    {
+      "id": "res_b2_needs_more",
+      "type": "result",
+      "label": "B2 TSMOM63=42 NEEDS-MORE",
+      "props": {
+        "oos_sharpe": 2.083,
+        "mdd": -0.0616
+      }
+    },
+    {
+      "id": "dec_b1_no_go",
+      "type": "decision",
+      "label": "B1 NO-GO",
+      "props": {
+        "reason": "no plateau, below threshold"
+      }
+    },
+    {
+      "id": "dec_b2_needs_more",
+      "type": "decision",
+      "label": "B2 NEEDS-MORE",
+      "props": {
+        "reason": "directionally better, robustness pending"
+      }
+    }
   ],
   "edges": [
-    {"source": "baseline", "target": "oos_2022_2026", "relation": "evaluated_on"},
-    {"source": "baseline", "target": "pbo_10_7", "relation": "has_metric"},
-    {"source": "h_b1", "target": "baseline", "relation": "tests_variant_of"},
-    {"source": "h_b2", "target": "baseline", "relation": "tests_variant_of"},
-    {"source": "h_a1", "target": "baseline", "relation": "tests_variant_of"},
-    {"source": "h_c2", "target": "baseline", "relation": "tests_variant_of"}
+    {
+      "source": "baseline",
+      "target": "oos_2022_2026",
+      "relation": "evaluated_on"
+    },
+    {
+      "source": "baseline",
+      "target": "pbo_10_7",
+      "relation": "has_metric"
+    },
+    {
+      "source": "h_b1",
+      "target": "baseline",
+      "relation": "tests_variant_of"
+    },
+    {
+      "source": "h_b2",
+      "target": "baseline",
+      "relation": "tests_variant_of"
+    },
+    {
+      "source": "h_a1",
+      "target": "baseline",
+      "relation": "tests_variant_of"
+    },
+    {
+      "source": "h_c2",
+      "target": "baseline",
+      "relation": "tests_variant_of"
+    },
+    {
+      "source": "h_b1",
+      "target": "exp_b1b2_20261116",
+      "relation": "tested_in"
+    },
+    {
+      "source": "h_b2",
+      "target": "exp_b1b2_20261116",
+      "relation": "tested_in"
+    },
+    {
+      "source": "exp_b1b2_20261116",
+      "target": "res_b1_no_go",
+      "relation": "produced"
+    },
+    {
+      "source": "exp_b1b2_20261116",
+      "target": "res_b2_needs_more",
+      "relation": "produced"
+    },
+    {
+      "source": "res_b1_no_go",
+      "target": "dec_b1_no_go",
+      "relation": "led_to"
+    },
+    {
+      "source": "res_b2_needs_more",
+      "target": "dec_b2_needs_more",
+      "relation": "led_to"
+    }
   ]
 }

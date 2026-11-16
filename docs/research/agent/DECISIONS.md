@@ -12,3 +12,14 @@
 1. B1+B2 lookback 平原
 2. A1 權重法
 3. C2 ATR 停損
+
+### 2026-11-16 B1/B2
+- B1 MA slow 60→80/100/120：NO-GO
+  - MA80 OOS Sharpe 2.007 vs 1.972，未達 +0.15
+  - MA100/120 無平原
+- B2 TSMOM63 42：NEEDS-MORE
+  - OOS 2.083 vs 1.972（+0.111）
+  - MDD -6.16% vs -6.60%
+  - 尚未 robustness / leave-one-market-out / 10 bps
+- B2 TSMOM126 105/147：NO-GO
+- 下一輪：B2=42 robustness，或 A1
