@@ -38,12 +38,12 @@ L7 合規安全層（Secrets / License / Audit）
 | L1 | Research Executor | 排程內執行 | 隔離目錄 |
 | L1 | Red Team Reviewer | 部分 | 目前 self-review，需獨立 agent |
 | L1 | Knowledge Curator | 排程內 | graph/backlog |
-| L2 | Data Steward | **缺漏** | 資料新鮮度、mapping、roll、品質 |
+| L2 | Data Steward | **已建立排程** | 每日資料健康檢查 |
 | L3 | Quant Researcher | 部分 | Lead + 排程 agent |
 | L4 | Risk Manager | **缺漏專職** | 程式有 risk code，沒有 agent |
 | L5 | Execution Officer | **缺漏** | 目前只有 paper 腳本 |
 | L5 | Broker Adapter | **未接** | 無 futures account |
-| L6 | Ops Monitor | **缺漏** | 需每日 status/alert |
+| L6 | Ops Monitor | **已建立排程** | 每日 paper/data 狀態 |
 | L7 | Compliance / Security | **缺漏** | secret/license/audit |
 
 ## 4. 缺漏與優先補齊
