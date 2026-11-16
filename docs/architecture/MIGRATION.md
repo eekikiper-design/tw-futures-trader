@@ -59,6 +59,16 @@ git push -u origin main
 
 ## 4. 換主機需要準備什麼
 
+最快：
+
+```bash
+git clone ... tw-futures-trader
+cd tw-futures-trader
+./scripts/bootstrap.sh
+./scripts/reproduce.sh
+```
+
+
 ### A. 程式
 
 ```bash

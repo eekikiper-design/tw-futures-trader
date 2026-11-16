@@ -122,6 +122,13 @@ tw-futures-trader/
 
 ## 快速開始（不需要帳號，離線可跑）
 
+```bash
+./scripts/bootstrap.sh
+make test
+make manifest
+```
+
+
 需求：Python 3.9+（建議 3.11）、macOS / Linux。
 
 ```bash
@@ -885,6 +892,7 @@ python -m tw_futures backtest --days 20
 | v0.90.0 | 2026-11-16 | GitHub 與主機移植 runbook、agent 排程清單 |
 | v0.91.0 | 2026-11-16 | Canonical 架構 Map、研究索引 |
 | v0.92.0 | 2026-11-16 | 架構解耦、第三方審核 gate、GitHub 可重現清單 |
+| v0.93.0 | 2026-11-16 | bootstrap/reproduce、data manifest、Makefile、ADR |
 
 ---
 
