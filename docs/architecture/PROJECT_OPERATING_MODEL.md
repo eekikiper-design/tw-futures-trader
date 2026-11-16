@@ -41,6 +41,7 @@ L7 合規安全層（Secrets / License / Audit）
 | L2 | Data Steward | **已建立排程** | 每日資料健康檢查 |
 | L3 | Quant Researcher | 部分 | Lead + 排程 agent |
 | L4 | Risk Manager | **已建立排程** | 每日 18:50 paper 風控 |
+| L3 | Paper Signal | **已建立排程（18:40）** | TMF 目標單，不下單 |
 | L5 | Execution Officer | **缺漏** | 目前只有 paper 腳本 |
 | L5 | Broker Adapter | **未接** | 無 futures account |
 | L6 | Ops Monitor | **已建立排程** | 每日 paper/data 狀態 |

@@ -13,7 +13,14 @@
 
 ## 2. 每日流程
 
-1. 收盤後跑 `scripts/paper_daily.py`
+```text
+18:30 Data Steward
+18:40 Paper Signal
+18:45 Ops Monitor
+18:50 Risk Manager
+```
+
+1. 18:40 Paper Signal 自動跑 `scripts/paper_daily.py`
 2. Data Steward / Ops Monitor / Risk Manager 自動檢查
 3. 記錄目標單、參考價、目標/實際權重、口數
 4. 有成交時補 `--fill-price`

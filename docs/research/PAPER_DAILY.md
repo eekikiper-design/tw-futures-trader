@@ -1,5 +1,11 @@
 # 每日 Paper 記錄
 
+## 排程
+
+- 週一～週五 18:40
+- 由 Paper Signal Agent 執行
+- 只產生/更新 paper 目標單，不下單
+
 ## 指令
 
 ```bash
