@@ -77,7 +77,7 @@ adapter 只能透過 ports 進入 domain。
 
 ## 6. 現況
 
-- 新增 `src/tw_futures/contracts.py`
+- 新增 `src/tw_futures/data_contracts.py`
 - 新增 `src/tw_futures/ports.py`
 - 新增 `tests/test_contracts.py`
 - 既有 engine/models 尚未全面替換，採漸進式

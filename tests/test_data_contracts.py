@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from tw_futures.contracts import BarRecord, ContractError, ContractSpec, ExperimentManifest, normalize_bars
+from tw_futures.data_contracts import BarRecord, ContractError, ContractSpec, ExperimentManifest, normalize_bars
 
 
 def test_normalize_bars_from_finmind_style():
