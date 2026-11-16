@@ -9,7 +9,7 @@
 | B2 | 進場 | TSMOM lookback 有平原 | 63→42/84；126→105/147 | archived (NO-GO) | 1 |
 | A1 | 標的 | 等權不是最佳風險配置 | 等權 → inverse-vol / risk parity | needs-more (inverse-vol 60) | 2 |
 | C2 | 停損 | ATR 停損可降尾部 | 無 → ATR20×2/3/4 | archived (NO-GO) | 3 |
-| D1 | 出場 | DC exit 20 不是最佳 | 20 → 10/30/40 | pending | 4 |
+| D1 | 出場 | DC exit 20 不是最佳 | 20 → 10/30/40；exit5 candidate | needs-more (exit5) | 4 |
 | B3 | 進場 | DC 55 有平原 | 55 → 40/70 | pending | 5 |
 | A2 | 標的 | 四市場子集有 selection bias | all4 → 去 GTF / 去 XIF | pending | 6 |
 | C4 | 停損 | trailing 比固定停損好 | 無 → ATR×4/5 或 12% | pending | 7 |

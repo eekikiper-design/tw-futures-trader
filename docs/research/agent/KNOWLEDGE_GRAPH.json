@@ -231,6 +231,49 @@
       "props": {
         "reason": "Sharpe/MDD worse"
       }
+    },
+    {
+      "id": "h_d1",
+      "type": "hypothesis",
+      "label": "Donchian exit shorter improves trend",
+      "props": {
+        "axis": "exit"
+      }
+    },
+    {
+      "id": "exp_d1_20261116",
+      "type": "experiment",
+      "label": "D1 Donchian exit",
+      "props": {
+        "registered": [
+          10,
+          20,
+          30,
+          40
+        ],
+        "exploratory": [
+          5,
+          15
+        ]
+      }
+    },
+    {
+      "id": "res_d1_needs_more",
+      "type": "result",
+      "label": "D1 exit5 NEEDS-MORE",
+      "props": {
+        "oos_sharpe": 2.241,
+        "baseline": 1.972,
+        "mdd": -0.0594
+      }
+    },
+    {
+      "id": "dec_d1_needs_more",
+      "type": "decision",
+      "label": "D1 NEEDS-MORE",
+      "props": {
+        "reason": "exit5 post-hoc, no PBO"
+      }
     }
   ],
   "edges": [
@@ -352,6 +395,21 @@
     {
       "source": "res_c2_no_go",
       "target": "dec_c2_no_go",
+      "relation": "led_to"
+    },
+    {
+      "source": "h_d1",
+      "target": "exp_d1_20261116",
+      "relation": "tested_in"
+    },
+    {
+      "source": "exp_d1_20261116",
+      "target": "res_d1_needs_more",
+      "relation": "produced"
+    },
+    {
+      "source": "res_d1_needs_more",
+      "target": "dec_d1_needs_more",
       "relation": "led_to"
     }
   ]

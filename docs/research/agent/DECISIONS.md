@@ -54,3 +54,11 @@
 - ATR2 1.912 / -8.27%; ATR3 1.832 / -8.33%; ATR4 1.837 / -8.33%
 - 停損讓報酬上升但風險調整變差
 - 不進正式版本
+
+### 2026-11-16 D1 Donchian exit
+- 預先註冊 exit10 OOS 2.115（+0.143），未達 +0.15
+- 探索 exit5 OOS 2.241（+0.269）、MDD -5.94%
+- exit5 成本 10 bps 2.081；leave-one-out 全部 > baseline
+- 但 exit5 非預先註冊、單調無平原、未 PBO/獨立 review
+- 判定 NEEDS-MORE，不進正式版本
+- 下一輪：exit5 PBO/DSR + Red Team

@@ -53,3 +53,14 @@
 - [ ] PBO/DSR
 - 判定：REJECT
 - 理由：Sharpe 下降、MDD 變大
+
+## 2026-11-16 D1 Donchian exit
+
+- 審查者：self-review
+- [x] 預先註冊值 10/30/40
+- [x] OOS 一次
+- [x] 成本 5/10
+- [x] leave-one-out（exit5）
+- [ ] PBO/DSR
+- 判定：CONDITIONAL / NEEDS-MORE
+- 風險：exit5 是事後探索值、無平原

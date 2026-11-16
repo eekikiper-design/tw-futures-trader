@@ -259,3 +259,45 @@ Threshold 鄰近（half）：
 - 不加 ATR 停損 overlay
 - 不再調 ATR k 或冷卻期
 - 下一輪改测 D1 Donchian exit 或補 Execution/Compliance
+
+## 2026-11-16 ｜ D1 Donchian exit
+
+### 設定
+- 只改 DC 出場：20 → 10/30/40（預先註冊）；另測 5、15 作為鄰近探索。
+- 進場 55、TSMOM、MA、成本、roll 凍結。
+- OOS 2022–2026。
+
+### 結果
+| Exit | OOS CAGR | OOS Sharpe | OOS MDD |
+|---:|---:|---:|---:|
+| 5（探索值） | 17.70% | **2.241** | **-5.94%** |
+| 10 | 17.10% | 2.115 | -6.14% |
+| 15（探索值） | 16.60% | 2.037 | -6.20% |
+| 20（baseline） | 16.22% | 1.972 | -6.60% |
+| 30 | 15.78% | 1.890 | -6.85% |
+| 40 | 15.00% | 1.765 | -7.67% |
+
+### Exit 5 robustness
+- 成本 5 bps：OOS Sharpe 2.181
+- 成本 10 bps：OOS Sharpe 2.081（仍高於 baseline 1.972）
+- Leave-one-out：TX 2.116、TF 2.058、XIF 2.123、GTF 2.252
+- 全期 Sharpe 2.417、IS 2.541
+
+### 紅隊檢查
+- 預先註冊的 exit10 只 +0.143，未達 +0.15
+- exit5 是事後加入，非預先註冊
+- 出場越短越好呈單調，沒有平原
+- 尚未 PBO/DSR、獨立 review
+- 交易次數/滑價未細查
+
+### 判定
+**NEEDS-MORE**
+
+- exit5 是強候選，但 selection bias 明顯
+- 不進正式版本
+- 需 PBO/DSR + 獨立 Red Team 才可考慮
+
+### 建議
+- 不再調 exit 參數
+- 下一輪做 exit5 的 PBO/DSR 與獨立 review
+- 或先固定 exit20 不改
