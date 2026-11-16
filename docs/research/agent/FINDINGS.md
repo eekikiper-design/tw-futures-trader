@@ -301,3 +301,42 @@ Threshold 鄰近（half）：
 - 不再調 exit 參數
 - 下一輪做 exit5 的 PBO/DSR 與獨立 review
 - 或先固定 exit20 不改
+
+## 2026-11-16 ｜ D1 exit5 PBO/DSR
+
+### 設定
+- 6 個 exit：5/10/15/20/30/40
+- CSCV 16 blocks
+- anchored walk-forward 四折
+- 成本 2 bps；roll-adjusted
+
+### Walk-forward
+| Train | Test | 選中 | Test Sharpe | Test 報酬 |
+|---|---|---|---:|---:|
+| 2015–2018 | 2019–2020 | exit_5 | 3.126 | +61.0% |
+| 2015–2020 | 2021–2022 | exit_5 | 1.734 | +31.5% |
+| 2015–2022 | 2023–2024 | exit_5 | 2.645 | +40.1% |
+| 2015–2024 | 2025–2026 | exit_5 | 2.596 | +41.5% |
+
+OOS 合計：+319.5%、CAGR 20.8%、Sharpe **2.50**、MDD **-5.94%**。
+
+### PBO / DSR
+- PBO **0.0%**
+- 平均 OOS rank 1.0 / 6
+- DSR **≈1.0**
+- 四折都選 exit5
+
+### 紅隊檢查
+- 預先註冊值只有 10/20/30/40；exit5 是事後探索
+- 六個 exit 高度相關，PBO 可能偏樂觀
+- 尚無獨立 Red Team
+- 尚未 pre-registered replication
+- 交易次數/滑價未細查
+
+### 判定
+**CONDITIONAL / NEEDS-MORE**
+
+- 統計上非常強
+- 但 selection bias 未完全排除
+- 不進正式版本
+- 需獨立 Red Team + 預先註冊 replication

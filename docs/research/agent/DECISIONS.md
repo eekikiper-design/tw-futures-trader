@@ -62,3 +62,10 @@
 - 但 exit5 非預先註冊、單調無平原、未 PBO/獨立 review
 - 判定 NEEDS-MORE，不進正式版本
 - 下一輪：exit5 PBO/DSR + Red Team
+
+### 2026-11-16 D1 exit5 PBO/DSR
+- PBO 0.0%；四折都選 exit5
+- OOS Sharpe 2.50、MDD -5.94%、DSR≈1
+- 但 exit5 是事後探索值
+- 判定 CONDITIONAL，不進正式版本
+- 需獨立 Red Team + pre-registered replication

@@ -64,3 +64,13 @@
 - [ ] PBO/DSR
 - 判定：CONDITIONAL / NEEDS-MORE
 - 風險：exit5 是事後探索值、無平原
+
+## 2026-11-16 D1 exit5 PBO/DSR
+
+- 審查者：self-review
+- [x] walk-forward 四折
+- [x] PBO/DSR
+- [ ] 獨立 Red Team
+- [ ] pre-registered replication
+- 判定：CONDITIONAL
+- 風險：exit5 是事後探索值；PBO 可能因高度相關而偏樂觀
