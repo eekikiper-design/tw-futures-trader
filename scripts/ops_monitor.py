@@ -8,9 +8,11 @@ from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "reports" / "ops"
+CFG = yaml.safe_load((ROOT / "config/risk_limits.yaml").read_text(encoding="utf-8"))
 
 
 def main() -> int:
@@ -38,8 +40,9 @@ def main() -> int:
         executable = state.get("executable") if state.get("executable") is not None else int(state.get("contracts", 0)) > 0
         if not executable:
             alerts.append("paper_not_executable")
-        if abs(float(state.get("weight_error", 0))) > 0.05:
-            warnings.append(f"paper_weight_error={state.get('weight_error'):+.2%}")
+        limit = float(CFG.get("max_weight_error", 0.10))
+        if abs(float(state.get("weight_error", 0))) > limit:
+            warnings.append(f"paper_weight_error={state.get('weight_error'):+.2%} > {limit:.0%}")
         asof = state.get("asof")
         if asof:
             lag = (date.today() - date.fromisoformat(asof)).days

@@ -880,6 +880,7 @@ python -m tw_futures backtest --days 20
 | v0.85.0 | 2026-11-16 | D1 Donchian exit：exit5 候選，NEEDS-MORE |
 | v0.86.0 | 2026-11-16 | D1 exit5 PBO 0%、DSR≈1；CONDITIONAL |
 | v0.87.0 | 2026-11-16 | 資本 2M、風險上限、3 個月 paper 計畫 |
+| v0.88.0 | 2026-11-16 | Ops Monitor 閾值對齊 Risk Manager |
 
 ---
 
