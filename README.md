@@ -872,6 +872,7 @@ python -m tw_futures backtest --days 20
 | v0.77.0 | 2026-11-16 | 專案營運模型、agent 覆蓋與缺漏盤點 |
 | v0.78.0 | 2026-11-16 | Data Steward + Ops Monitor；每日資料/paper 檢查 |
 | v0.79.0 | 2026-11-16 | 新增 B6：現貨量能/法人流 confirmation 研究因子 |
+| v0.80.0 | 2026-11-16 | B2=42 robustness：NO-GO，TX/TF 依賴 |
 
 ---
 

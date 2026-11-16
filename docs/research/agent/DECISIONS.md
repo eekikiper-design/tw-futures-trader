@@ -23,3 +23,11 @@
   - 尚未 robustness / leave-one-market-out / 10 bps
 - B2 TSMOM126 105/147：NO-GO
 - 下一輪：B2=42 robustness，或 A1
+
+### 2026-11-16 B2=42 robustness
+- NO-GO
+- 成本 10 bps 仍略勝 baseline 同成本（1.917 vs 1.824）
+- 但未達 +0.15 門檻
+- leave-one-out 移除 TX/TF 後低於 baseline
+- 依賴 TX/TF，不進正式版本
+- 下一輪：A1 權重法或 B6 現貨 confirmation

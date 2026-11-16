@@ -12,3 +12,13 @@
 - [ ] 10 bps 成本
 - [ ] PBO/DSR
 - 判定：B1 NO-GO；B2 NEEDS-MORE
+
+## 2026-11-16 B2=42 robustness
+
+- 審查者：self-review
+- [x] 成本 2/5/10
+- [x] leave-one-market-out
+- [x] 分年
+- [ ] PBO/DSR
+- 判定：NO-GO
+- 理由：未達 +0.15、TX/TF 依賴

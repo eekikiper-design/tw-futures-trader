@@ -83,3 +83,50 @@
 
 ### 判定
 尚未實驗，列入 backlog B6。
+
+## 2026-11-16 ｜ B2=42 robustness
+
+### 設定
+- 只改 TSMOM63 → 42；其餘凍結
+- 成本 2/5/10 bps
+- leave-one-market-out
+- 分年 OOS
+
+### 結果
+| 測試 | OOS CAGR | OOS Sharpe | OOS MDD |
+|---|---:|---:|---:|
+| t42, 2 bps | 17.21% | 2.083 | -6.16% |
+| t42, 5 bps | 16.63% | 2.021 | -6.38% |
+| t42, 10 bps | 15.68% | 1.917 | -6.76% |
+| t63, 2 bps（baseline） | 16.22% | 1.972 | -6.60% |
+| t63, 10 bps | 14.88% | 1.824 | -6.95% |
+
+Leave-one-market-out（t42, 2 bps）：
+
+| 移除 | OOS CAGR | OOS Sharpe |
+|---|---:|---:|
+| TX | 15.75% | 1.953 |
+| TF | 16.93% | 1.923 |
+| XIF | 17.70% | 2.023 |
+| GTF | 18.09% | 2.094 |
+
+分年 OOS：2022 +6.5%、2023 +17.6%、2024 +16.2%、2025 +20.3%、2026 +19.9%。
+
+### 紅隊檢查
+- 成本 2/5/10 都優於 baseline 同成本
+- 但未達 +0.15 Sharpe 門檻
+- leave-one-out 拿掉 TX 或 TF 就低於 baseline
+- 效果依賴 TX/TF
+- 尚未 PBO/DSR
+
+### 判定
+**NO-GO**
+
+- 方向一致但幅度不足
+- 依賴 TX/TF
+- 不進正式版本
+
+### 建議
+- 保留觀察，不採納
+- 下一輪测 A1 inverse-vol/risk parity 或 B6 現貨 confirmation
+- 不調更多 TSMOM 參數
