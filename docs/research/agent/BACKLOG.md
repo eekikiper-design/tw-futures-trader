@@ -1,0 +1,15 @@
+# Research Backlog
+
+> 狀態：pending / in_progress / review / done / archived
+> 優先序依 RESEARCH_OPERATING_SYSTEM 評分
+
+| ID | 面向 | 假設 | 原始 → 替代 | 狀態 | 優先 |
+|---|---|---|---|---|---|
+| B1 | 進場 | MA 慢線不是單點最佳 | MA60 → 80/100/120 | pending | 1 |
+| B2 | 進場 | TSMOM lookback 有平原 | 63→42/84；126→105/147 | pending | 1 |
+| A1 | 標的 | 等權不是最佳風險配置 | 等權 → inverse-vol / risk parity | pending | 2 |
+| C2 | 停損 | ATR 停損可降尾部 | 無 → ATR20×2/3/4 | pending | 3 |
+| D1 | 出場 | DC exit 20 不是最佳 | 20 → 10/30/40 | pending | 4 |
+| B3 | 進場 | DC 55 有平原 | 55 → 40/70 | pending | 5 |
+| A2 | 標的 | 四市場子集有 selection bias | all4 → 去 GTF / 去 XIF | pending | 6 |
+| C4 | 停損 | trailing 比固定停損好 | 無 → ATR×4/5 或 12% | pending | 7 |

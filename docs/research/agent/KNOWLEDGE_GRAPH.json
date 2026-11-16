@@ -1,0 +1,19 @@
+{
+  "nodes": [
+    {"id": "baseline", "type": "strategy", "label": "multi-market trend ensemble", "props": {"vol_target": 0.10, "markets": ["TX", "TF", "XIF", "GTF"]}},
+    {"id": "oos_2022_2026", "type": "period", "label": "2022-2026 OOS"},
+    {"id": "pbo_10_7", "type": "metric", "label": "PBO 10.7%"},
+    {"id": "h_b1", "type": "hypothesis", "label": "MA 慢線有參數平原", "props": {"axis": "entry"}},
+    {"id": "h_b2", "type": "hypothesis", "label": "TSMOM lookback 有平原", "props": {"axis": "entry"}},
+    {"id": "h_a1", "type": "hypothesis", "label": "inverse-vol/risk parity 優於等權", "props": {"axis": "selection"}},
+    {"id": "h_c2", "type": "hypothesis", "label": "ATR 停損降低尾部", "props": {"axis": "stop"}}
+  ],
+  "edges": [
+    {"source": "baseline", "target": "oos_2022_2026", "relation": "evaluated_on"},
+    {"source": "baseline", "target": "pbo_10_7", "relation": "has_metric"},
+    {"source": "h_b1", "target": "baseline", "relation": "tests_variant_of"},
+    {"source": "h_b2", "target": "baseline", "relation": "tests_variant_of"},
+    {"source": "h_a1", "target": "baseline", "relation": "tests_variant_of"},
+    {"source": "h_c2", "target": "baseline", "relation": "tests_variant_of"}
+  ]
+}
