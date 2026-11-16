@@ -869,6 +869,7 @@ python -m tw_futures backtest --days 20
 | v0.74.0 | 2026-11-16 | 研究 agent Phase 0 四面向研究計畫 |
 | v0.75.0 | 2026-11-16 | Research OS：Director/Executor/Reviewer/Curator + 知識圖譜 |
 | v0.76.0 | 2026-11-16 | 第一輪 B1/B2 lookback：B1 NO-GO、B2 NEEDS-MORE |
+| v0.77.0 | 2026-11-16 | 專案營運模型、agent 覆蓋與缺漏盤點 |
 
 ---
 
