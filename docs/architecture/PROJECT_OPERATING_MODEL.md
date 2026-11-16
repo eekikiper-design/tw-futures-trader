@@ -36,11 +36,11 @@ L7 合規安全層（Secrets / License / Audit）
 | L0 | 人類決策者 | 你 | 資本、live、風險偏好 |
 | L1 | Research Director | 已有排程 | 每週選題/審批 |
 | L1 | Research Executor | 排程內執行 | 隔離目錄 |
-| L1 | Red Team Reviewer | 部分 | 目前 self-review，需獨立 agent |
+| L1 | Red Team Reviewer | **已建立排程** | 每週一 19:00 獨立審查 |
 | L1 | Knowledge Curator | 排程內 | graph/backlog |
 | L2 | Data Steward | **已建立排程** | 每日資料健康檢查 |
 | L3 | Quant Researcher | 部分 | Lead + 排程 agent |
-| L4 | Risk Manager | **缺漏專職** | 程式有 risk code，沒有 agent |
+| L4 | Risk Manager | **已建立排程** | 每日 18:50 paper 風控 |
 | L5 | Execution Officer | **缺漏** | 目前只有 paper 腳本 |
 | L5 | Broker Adapter | **未接** | 無 futures account |
 | L6 | Ops Monitor | **已建立排程** | 每日 paper/data 狀態 |
