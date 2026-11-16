@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tw-futures-trader"
-version = "0.78.0"
+version = "0.79.0"
 description = "台灣股票期貨自動交易系統（永豐 Shioaji API）"
 readme = "README.md"
 requires-python = ">=3.9"

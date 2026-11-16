@@ -62,3 +62,24 @@
 ### 建議
 - 下一輪先测 B2=42 的 robustness：10 bps 成本、leave-one-market-out、PBO。
 - 若 robustness 通過，才進 A1/C2。
+
+
+## 2026-11-16 ｜ 新因子提案：現貨量能／法人流
+
+### 問題
+特定股票指數期貨的進出場，是否應看現貨市場成交量／法人進出比例，而不是只看期貨市場？
+
+### 初步判斷
+- 指數期貨（TX/TF/XIF/GTF）：期貨價格發現通常較快，現貨量能/法人流適合當 confirmation，不建議直接取代期貨訊號。
+- 個股期貨：現貨流動性與法人流比期貨更重要；期貨 volume/OI/basis 為輔。
+- 「正相關」不能直接假設：成交量在漲跌都可能放大；法人買賣超比例才較有方向性。
+- 需測 lead-lag 與增量 alpha，不能只看同期相關。
+
+### 研究設計
+- 因子：現貨 turnover z-score、breadth、外資/投信淨買超比例、期貨 volume/OI/basis。
+- 測試：同期相關 → lead-lag → 加入 ensemble 的 confirmation filter → IS/OOS → 成本。
+- 只用公布的落後資料，訊號 shift 1 日。
+- 先测 B6，不直接改正式版本。
+
+### 判定
+尚未實驗，列入 backlog B6。
