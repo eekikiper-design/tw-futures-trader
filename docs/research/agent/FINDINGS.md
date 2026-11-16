@@ -130,3 +130,50 @@ Leave-one-market-out（t42, 2 bps）：
 - 保留觀察，不採納
 - 下一輪测 A1 inverse-vol/risk parity 或 B6 現貨 confirmation
 - 不調更多 TSMOM 參數
+
+## 2026-11-16 ｜ A1 權重法
+
+### 設定
+- 只改市場權重；訊號、vol target、成本、roll 凍結。
+- 等權 vs inverse-vol 20 日 vs inverse-vol 60 日。
+- IS 2015–2021；OOS 2022–2026（只跑一次）。
+
+### 結果
+| 模式 | OOS CAGR | OOS Sharpe | OOS MDD |
+|---|---:|---:|---:|
+| 等權（baseline） | 16.22% | 1.972 | -6.60% |
+| inverse-vol 20 | 17.84% | 2.057 | -6.41% |
+| inverse-vol 60 | 18.08% | 2.085 | -6.36% |
+
+成本（inverse-vol 60）：
+
+| 成本 | OOS CAGR | OOS Sharpe | OOS MDD |
+|---|---:|---:|---:|
+| 5 bps | 17.54% | 2.029 | -6.50% |
+| 10 bps | 16.64% | 1.936 | -6.72% |
+
+Leave-one-out（inverse-vol 60, 2 bps）：
+
+| 移除 | OOS Sharpe |
+|---|---:|
+| TX | 1.994 |
+| TF | 1.903 |
+| XIF | 2.048 |
+| GTF | 2.021 |
+
+### 紅隊檢查
+- 成本 10 bps 後仍高於等權同成本
+- 但未達 +0.15 Sharpe 門檻
+- 拿掉 TF 後低於 baseline
+- 尚未 PBO/DSR
+
+### 判定
+**NEEDS-MORE**
+
+- 方向有效但幅度不足
+- 依賴 TF
+- 不進正式版本
+
+### 建議
+- 不調更多權重參數
+- 下一輪测 B6 現貨 confirmation 或 C2 ATR 停損

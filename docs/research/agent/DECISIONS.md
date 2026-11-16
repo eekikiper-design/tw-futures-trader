@@ -31,3 +31,10 @@
 - leave-one-out 移除 TX/TF 後低於 baseline
 - 依賴 TX/TF，不進正式版本
 - 下一輪：A1 權重法或 B6 現貨 confirmation
+
+### 2026-11-16 A1 權重
+- inverse-vol 60 OOS 2.085 vs 1.972（+0.113）
+- MDD -6.36% vs -6.60%
+- 未達 +0.15；leave-one-out 拿掉 TF 後 1.903
+- 判定 NEEDS-MORE，不進正式版本
+- 下一輪：B6 現貨 confirmation 或 C2 ATR 停損

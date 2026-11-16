@@ -22,3 +22,13 @@
 - [ ] PBO/DSR
 - 判定：NO-GO
 - 理由：未達 +0.15、TX/TF 依賴
+
+## 2026-11-16 A1 inverse-vol
+
+- 審查者：self-review
+- [x] 單一變數（權重）
+- [x] OOS 一次
+- [x] 成本 2/5/10
+- [x] leave-one-out
+- [ ] PBO/DSR
+- 判定：NEEDS-MORE
