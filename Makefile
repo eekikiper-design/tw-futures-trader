@@ -1,6 +1,6 @@
 PY ?= ../.venv/bin/python
 
-.PHONY: bootstrap test doctor config-check read-model manifest data-health ops risk paper reproduce
+.PHONY: bootstrap test doctor config-check read-model execution-check manifest data-health ops risk paper reproduce
 
 bootstrap:
 	./scripts/bootstrap.sh
@@ -16,6 +16,9 @@ config-check:
 
 read-model:
 	$(PY) scripts/build_read_model.py
+
+execution-check:
+	$(PY) scripts/execution_check.py
 
 manifest:
 	$(PY) scripts/build_data_manifest.py
