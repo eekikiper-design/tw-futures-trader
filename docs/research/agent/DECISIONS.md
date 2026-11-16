@@ -38,3 +38,12 @@
 - 未達 +0.15；leave-one-out 拿掉 TF 後 1.903
 - 判定 NEEDS-MORE，不進正式版本
 - 下一輪：B6 現貨 confirmation 或 C2 ATR 停損
+
+### 2026-11-16 B6 現貨 confirmation
+- NO-GO
+- baseline OOS 1.972 / MDD -6.60%
+- 部分 threshold 降 MDD 到 -4.2%，但報酬下降
+- threshold 非單調，無穩定平原
+- 現貨 flow 僅 33 龍頭/265 as-of，非全市場
+- 不進正式版本；僅保留 risk overlay 觀察
+- 下一輪：C2 ATR 停損或補 agent

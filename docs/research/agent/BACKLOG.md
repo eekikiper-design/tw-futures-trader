@@ -13,4 +13,4 @@
 | B3 | 進場 | DC 55 有平原 | 55 → 40/70 | pending | 5 |
 | A2 | 標的 | 四市場子集有 selection bias | all4 → 去 GTF / 去 XIF | pending | 6 |
 | C4 | 停損 | trailing 比固定停損好 | 無 → ATR×4/5 或 12% | pending | 7 |
-| B6 | 進場/確認 | 股市量能/法人流對期貨有增量資訊 | 純期貨訊號 → 加入現貨量能/法人流 confirmation | pending | 8 |
+| B6 | 進場/確認 | 股市量能/法人流對期貨有增量資訊 | 純期貨訊號 → 加入現貨量能/法人流 confirmation | archived (NO-GO) | 8 |

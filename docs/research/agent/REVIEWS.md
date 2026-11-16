@@ -32,3 +32,14 @@
 - [x] leave-one-out
 - [ ] PBO/DSR
 - 判定：NEEDS-MORE
+
+## 2026-11-16 B6 spot confirmation
+
+- 審查者：self-review
+- [x] 單一 filter 變數
+- [x] OOS 一次
+- [x] threshold 鄰近
+- [ ] 成本 5/10 bps
+- [ ] PBO/DSR
+- 判定：NO-GO
+- 理由：非單調、報酬下降、現貨資料非全市場

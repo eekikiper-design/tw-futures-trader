@@ -177,3 +177,51 @@ Leave-one-out（inverse-vol 60, 2 bps）：
 ### 建議
 - 不調更多權重參數
 - 下一輪测 B6 現貨 confirmation 或 C2 ATR 停損
+
+## 2026-11-16 ｜ B6 現貨量能/法人流 confirmation
+
+### 設定
+- 現貨因子：as-of universe turnover z、breadth、sector net_value z
+- 合成 score：0.4 turnover + 0.3 breadth + 0.3 flow
+- confirmation 套在多市場 portfolio；只改 filter
+- 成本 2 bps；IS 2015–2021；OOS 2022–2026
+
+### 結果
+| Filter | Threshold | OOS CAGR | OOS Sharpe | OOS MDD |
+|---|---:|---:|---:|---:|
+| none（baseline） | — | 16.22% | 1.972 | -6.60% |
+| binary | 0.0 | 10.24% | 1.538 | -4.73% |
+| half | 0.0 | 13.47% | 1.877 | -5.69% |
+| binary | 0.2 | 8.89% | 1.635 | -4.85% |
+| half | 0.2 | 12.75% | 1.999 | -4.24% |
+
+Threshold 鄰近（half）：
+
+| Threshold | OOS Sharpe | OOS MDD |
+|---:|---:|---:|
+| -0.2 | 2.107 | -5.50% |
+| -0.1 | 1.912 | -5.70% |
+| 0.0 | 1.877 | -5.69% |
+| 0.1 | 1.933 | -5.30% |
+| 0.2 | 1.999 | -4.24% |
+| 0.3 | 2.009 | -4.30% |
+
+### 紅隊檢查
+- 有部分設定降 MDD，但報酬同步下降
+- threshold 無單調平原：-0.2 最好、-0.1/0 差、0.2/0.3 回升
+- 參數像單點/非穩定
+- 現貨 flow 只用 33 龍頭/265 as-of，不是全市場
+- 尚未成本敏感度/PBO
+
+### 判定
+**NO-GO**
+
+- 沒有穩定增加報酬
+- 只有部分 threshold 降 MDD
+- 參數非單調，不能採信
+- 不進正式版本
+
+### 建議
+- 不調更多 threshold
+- 若要保留，只能作 risk overlay 觀察，不作 alpha
+- 下一輪：C2 ATR 停損，或補獨立 reviewer/risk agent

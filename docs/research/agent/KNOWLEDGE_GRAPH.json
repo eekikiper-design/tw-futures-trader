@@ -164,6 +164,43 @@
       "props": {
         "reason": "+0.113 below threshold, TF dependent"
       }
+    },
+    {
+      "id": "exp_b6_20261116",
+      "type": "experiment",
+      "label": "B6 spot confirmation",
+      "props": {
+        "factors": [
+          "turnover_z",
+          "breadth",
+          "net_value_z"
+        ]
+      }
+    },
+    {
+      "id": "res_b6_no_go",
+      "type": "result",
+      "label": "B6 NO-GO",
+      "props": {
+        "baseline_oos": 1.972,
+        "best_mdd": -0.0424
+      }
+    },
+    {
+      "id": "dec_b6_no_go",
+      "type": "decision",
+      "label": "B6 NO-GO",
+      "props": {
+        "reason": "no stable plateau; return lower"
+      }
+    },
+    {
+      "id": "h_b6",
+      "type": "hypothesis",
+      "label": "spot flow confirmation adds value",
+      "props": {
+        "axis": "entry"
+      }
     }
   ],
   "edges": [
@@ -255,6 +292,21 @@
     {
       "source": "res_a1_needs_more",
       "target": "dec_a1_needs_more",
+      "relation": "led_to"
+    },
+    {
+      "source": "h_b6",
+      "target": "exp_b6_20261116",
+      "relation": "tested_in"
+    },
+    {
+      "source": "exp_b6_20261116",
+      "target": "res_b6_no_go",
+      "relation": "produced"
+    },
+    {
+      "source": "res_b6_no_go",
+      "target": "dec_b6_no_go",
       "relation": "led_to"
     }
   ]
