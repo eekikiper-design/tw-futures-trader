@@ -883,6 +883,7 @@ python -m tw_futures backtest --days 20
 | v0.88.0 | 2026-11-16 | Ops Monitor 閾值對齊 Risk Manager |
 | v0.89.0 | 2026-11-16 | 新增 18:40 Paper Signal 排程 |
 | v0.90.0 | 2026-11-16 | GitHub 與主機移植 runbook、agent 排程清單 |
+| v0.91.0 | 2026-11-16 | Canonical 架構 Map、研究索引 |
 
 ---
 
