@@ -27,10 +27,10 @@ swagger.json → 端點 → 分類 → 對應專案資料/優先序
 | `ContractAdj` | 股票期貨契約調整（除權息/增減資） | ✅ 已接 `fetch_contract_adj.py` |
 | `SSFAdjustedInfo` | 調整型契約資訊 | ✅ 已接 |
 | `SSFRefferedOpeningPrice` | 調整開盤參考價 | ✅ 已接 |
-| `FinalSettlementPriceSSF` | 股票期貨最後結算價 | ⬜ 待補 |
+| `FinalSettlementPriceSSF` | 股票期貨最後結算價 | ✅ 已接 `fetch_reference_data.py` |
 | `SSFLists` | 股票期貨交易標的 | 部分（已有 universe） |
-| `FuturesAndOptionsFeeSchedule` | 交易/結算費率 | 部分（cost_model） |
-| `PositionLimitEquity` | 交易人部位限制（個股） | ⬜ 待補 |
+| `FuturesAndOptionsFeeSchedule` | 交易/結算費率 | ✅ 已接 `fetch_reference_data.py` |
+| `PositionLimitEquity` | 交易人部位限制（個股） | ✅ 已接 `fetch_reference_data.py` |
 | `TotalMarketPositionLimitForSingleStockFuturesAndEquityOptions` | 全市場部位限制 | ⬜ 待補 |
 
 ### P2：研究/regime 因子

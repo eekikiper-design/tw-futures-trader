@@ -89,6 +89,19 @@ def main() -> int:
     else:
         add("contract_adj", "WARN", None, "data/contract_adj/latest.json missing; run scripts/fetch_contract_adj.py")
 
+    ref_meta = ROOT / "data/reference/latest.json"
+    if ref_meta.exists():
+        try:
+            rm = json.loads(ref_meta.read_text(encoding="utf-8"))
+            fetched = datetime.fromisoformat(rm.get("fetched_at", ""))
+            lag = (date.fromisoformat(args.asof) - fetched.date()).days
+            status = "OK" if lag <= 45 else ("WARN" if lag <= 120 else "CRITICAL")
+            add("reference_data", status, fetched.date().isoformat(), f"lag={lag} days (threshold 45/120); run scripts/fetch_reference_data.py")
+        except Exception as exc:
+            add("reference_data", "WARN", None, f"cannot parse: {exc}")
+    else:
+        add("reference_data", "WARN", None, "data/reference/latest.json missing; run scripts/fetch_reference_data.py")
+
     env = ROOT / ".env"
     add("env_file", "OK" if env.exists() else "WARN", "present" if env.exists() else "missing", "secret content not read")
 
