@@ -4,20 +4,17 @@
 
 ## 1. 目前可用路由
 
-截至本日，本 session 的授權路由只有：
-
 ```text
-deepseek-account/deepseek-flash
+deepseek-account/deepseek-flash   # 排程 agent 預設
+deepseek-account/deepseek-v4-pro  # 對話框可切換 + subagent 可指定
 ```
 
-**DeepSeek-V4-Pro 目前未出現在可用模型清單。**
+現況：
 
-因此：
-
-- 我無法中途切換自己的模型
-- 排程 agent 預設仍用 flash
-- 若需要 Pro，必須先在 DSH profile / provider route 開通
-- 我不會未經同意修改 profile
+- 本互動 session 已切換為 **deepseek-v4-pro**
+- subagent 可指定 `provider=deepseek-account, model=deepseek-v4-pro`
+- 排程 agent 仍用 default `deepseek-flash`
+- 我仍不未經同意修改 profile
 
 ## 2. 何時應該用 Pro
 
@@ -68,15 +65,16 @@ Pro 只做「審查/設計/判斷」，不取代 deterministic scripts。
 ## 6. 目前狀態
 
 ```text
-V4-Pro: unavailable
-Current route: deepseek-flash
-Policy: defined, not yet enabled
+V4-Pro: available（dialog + subagent）
+Current interactive session: deepseek-v4-pro
+Scheduled agents default: deepseek-flash
+Policy: enabled
 ```
 
 ## 7. 下一步
 
 若要啟用：
 
-- 由使用者決定是否修改 DSH profile
-- 開通後，先用在 Red Team / 架構 review
-- 不用在 paper/data 日常檢查
+- V4-Pro 用於互動式 review / architecture / live 決策
+- 排程 Data/Ops/Risk/Paper 維持 flash
+- Red Team 若要升級，可用 subagent 指定 v4-pro

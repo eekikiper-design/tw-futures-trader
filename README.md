@@ -904,6 +904,7 @@ python -m tw_futures backtest --days 20
 | v1.02.0 | 2026-11-17 | CVaR tail-risk overlay：NO-GO |
 | v1.03.0 | 2026-11-17 | 研究架構、review gate、研究凍結 |
 | v1.04.0 | 2026-11-17 | Model routing policy：V4-Pro 使用時機 |
+| v1.05.0 | 2026-11-17 | 啟用 V4-Pro：session 與 subagent 路由 |
 
 ---
 
