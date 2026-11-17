@@ -301,6 +301,134 @@
       "props": {
         "reason": "post-hoc value, independent review pending"
       }
+    },
+    {
+      "id": "alpha_risk_premia",
+      "type": "alpha_source",
+      "label": "風險溢酬",
+      "props": {
+        "layer": "economic"
+      }
+    },
+    {
+      "id": "alpha_behavioral",
+      "type": "alpha_source",
+      "label": "行為偏誤/反應不足",
+      "props": {
+        "layer": "economic"
+      }
+    },
+    {
+      "id": "alpha_microstructure",
+      "type": "alpha_source",
+      "label": "微觀結構摩擦",
+      "props": {
+        "layer": "economic"
+      }
+    },
+    {
+      "id": "method_tsmom",
+      "type": "method",
+      "label": "Time-series momentum",
+      "props": {
+        "layer": "method"
+      }
+    },
+    {
+      "id": "method_donchian",
+      "type": "method",
+      "label": "Donchian breakout",
+      "props": {
+        "layer": "method"
+      }
+    },
+    {
+      "id": "method_vol_target",
+      "type": "method",
+      "label": "Volatility targeting",
+      "props": {
+        "layer": "method"
+      }
+    },
+    {
+      "id": "method_risk_parity",
+      "type": "method",
+      "label": "Risk parity / inverse-vol",
+      "props": {
+        "layer": "method"
+      }
+    },
+    {
+      "id": "method_pbo_dsr",
+      "type": "method",
+      "label": "PBO / Deflated Sharpe",
+      "props": {
+        "layer": "method"
+      }
+    },
+    {
+      "id": "strategy_trend_following",
+      "type": "strategy_family",
+      "label": "Trend following / CTA",
+      "props": {
+        "layer": "strategy"
+      }
+    },
+    {
+      "id": "freq_low_daily",
+      "type": "frequency_class",
+      "label": "Low frequency daily",
+      "props": {
+        "layer": "implementation"
+      }
+    },
+    {
+      "id": "infra_python_sqlite",
+      "type": "infrastructure_tier",
+      "label": "Python + SQLite",
+      "props": {
+        "layer": "implementation"
+      }
+    },
+    {
+      "id": "gap_carry",
+      "type": "gap",
+      "label": "Carry / roll yield 未測",
+      "props": {
+        "priority": "P1"
+      }
+    },
+    {
+      "id": "gap_cvar",
+      "type": "gap",
+      "label": "CVaR / tail sizing 未測",
+      "props": {
+        "priority": "P1"
+      }
+    },
+    {
+      "id": "gap_cointegration",
+      "type": "gap",
+      "label": "Cointegration / relative value 未測",
+      "props": {
+        "priority": "P2"
+      }
+    },
+    {
+      "id": "gap_execution",
+      "type": "gap",
+      "label": "Execution shortfall 未量測",
+      "props": {
+        "priority": "P2"
+      }
+    },
+    {
+      "id": "gap_hft",
+      "type": "gap",
+      "label": "HFT / order book / FPGA 不適用",
+      "props": {
+        "priority": "defer"
+      }
     }
   ],
   "edges": [
@@ -453,6 +581,101 @@
       "source": "res_d1_conditional",
       "target": "dec_d1_conditional",
       "relation": "led_to"
+    },
+    {
+      "source": "baseline",
+      "target": "grounded_in",
+      "relation": "alpha_behavioral"
+    },
+    {
+      "source": "baseline",
+      "target": "grounded_in",
+      "relation": "alpha_risk_premia"
+    },
+    {
+      "source": "baseline",
+      "target": "implements",
+      "relation": "method_tsmom"
+    },
+    {
+      "source": "baseline",
+      "target": "implements",
+      "relation": "method_vol_target"
+    },
+    {
+      "source": "baseline",
+      "target": "belongs_to",
+      "relation": "strategy_trend_following"
+    },
+    {
+      "source": "strategy_trend_following",
+      "target": "classified_as",
+      "relation": "freq_low_daily"
+    },
+    {
+      "source": "strategy_trend_following",
+      "target": "runs_on",
+      "relation": "infra_python_sqlite"
+    },
+    {
+      "source": "h_b1",
+      "target": "implements",
+      "relation": "method_donchian"
+    },
+    {
+      "source": "h_b2",
+      "target": "implements",
+      "relation": "method_tsmom"
+    },
+    {
+      "source": "h_a1",
+      "target": "implements",
+      "relation": "method_risk_parity"
+    },
+    {
+      "source": "h_b6",
+      "target": "grounded_in",
+      "relation": "alpha_microstructure"
+    },
+    {
+      "source": "h_c2",
+      "target": "grounded_in",
+      "relation": "alpha_risk_premia"
+    },
+    {
+      "source": "h_d1",
+      "target": "implements",
+      "relation": "method_donchian"
+    },
+    {
+      "source": "exp_d1_pbo_20261116",
+      "target": "evaluated_on",
+      "relation": "method_pbo_dsr"
+    },
+    {
+      "source": "baseline",
+      "target": "has_gap",
+      "relation": "gap_carry"
+    },
+    {
+      "source": "baseline",
+      "target": "has_gap",
+      "relation": "gap_cvar"
+    },
+    {
+      "source": "baseline",
+      "target": "has_gap",
+      "relation": "gap_cointegration"
+    },
+    {
+      "source": "baseline",
+      "target": "has_gap",
+      "relation": "gap_execution"
+    },
+    {
+      "source": "baseline",
+      "target": "has_gap",
+      "relation": "gap_hft"
     }
   ]
 }

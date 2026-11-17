@@ -898,6 +898,7 @@ python -m tw_futures backtest --days 20
 | v0.96.0 | 2026-11-16 | Phase 3 research pipeline 套件化 |
 | v0.97.0 | 2026-11-16 | Phase 4 dashboard read model |
 | v0.98.0 | 2026-11-16 | Phase 5 paper-only execution boundary |
+| v0.99.0 | 2026-11-17 | 量化知識圖譜本體與缺口映射 |
 
 ---
 
