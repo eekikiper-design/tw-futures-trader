@@ -905,6 +905,7 @@ python -m tw_futures backtest --days 20
 | v1.03.0 | 2026-11-17 | 研究架構、review gate、研究凍結 |
 | v1.04.0 | 2026-11-17 | Model routing policy：V4-Pro 使用時機 |
 | v1.05.0 | 2026-11-17 | 啟用 V4-Pro：session 與 subagent 路由 |
+| v1.06.0 | 2026-11-17 | 執行失敗與再進出場機制盤點 |
 
 ---
 

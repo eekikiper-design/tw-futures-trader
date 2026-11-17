@@ -53,7 +53,11 @@ report = officer.submit(OrderIntent("TMF", Side.SELL, 1), spec, ref_price=36327)
 - reconciliation 只做 position qty 比對
 - 需要期貨戶與 API 才能進 live
 
-## 7. 下一步
+## 7. 失敗處理
+
+見 [Execution Failure Handling](EXECUTION_FAILURE_HANDLING.md)。
+
+## 8. 下一步
 
 - 等期貨戶核准
 - 建 `ShioajiBrokerAdapter`
