@@ -378,3 +378,37 @@ OOS 合計：+319.5%、CAGR 20.8%、Sharpe **2.50**、MDD **-5.94%**。
 - 不調 threshold
 - 若重做，先改進 term structure / roll 計算
 - 下一輪：CVaR / tail-risk sizing，或 Regime filter
+
+
+## 2026-11-17 ｜ E2 CVaR / Tail-Risk Sizing
+
+### 設定
+- rolling 60/120 日 historical 95% CVaR
+- target CVaR 1.0/1.5/2.0%
+- 降杠杆 overlay，不改 alpha
+- 成本 2 bps；IS 2015–2021；OOS 2022–2026
+
+### 結果
+| 策略 | OOS CAGR | OOS Sharpe | OOS MDD |
+|---|---:|---:|---:|
+| baseline | 16.22% | 1.972 | -6.60% |
+| CVaR 120/1.0% | 15.42% | 1.978 | -5.57% |
+| CVaR 60/1.0% | 14.60% | 1.896 | -6.02% |
+
+### Robustness
+- 成本 5 bps：1.923
+- 成本 10 bps：1.830（baseline 10 bps 約 1.824）
+- leave-one-out：TX 1.887、TF 1.807、XIF 1.905、GTF 1.990
+- 不穩定
+
+### 判定
+**NO-GO**
+
+- MDD 改善但 Sharpe 無實質提升
+- 成本後優勢消失
+- 依賴部分市場
+- 不進正式版本
+
+### 建議
+- 不調 window/target
+- 下一輪：Regime filter 或停止研究、等 Red Team

@@ -404,7 +404,8 @@
       "type": "gap",
       "label": "CVaR / tail sizing 未測",
       "props": {
-        "priority": "P1"
+        "priority": "P1",
+        "status": "tested_no_go"
       }
     },
     {
@@ -479,6 +480,48 @@
       "label": "Carry NO-GO",
       "props": {
         "reason": "no alpha; filter lowers Sharpe"
+      }
+    },
+    {
+      "id": "h_cvar",
+      "type": "hypothesis",
+      "label": "CVaR overlay improves tail without hurting Sharpe",
+      "props": {
+        "axis": "risk"
+      }
+    },
+    {
+      "id": "exp_cvar_20261117",
+      "type": "experiment",
+      "label": "CVaR tail-risk overlay",
+      "props": {
+        "windows": [
+          60,
+          120
+        ],
+        "targets": [
+          0.01,
+          0.015,
+          0.02
+        ]
+      }
+    },
+    {
+      "id": "res_cvar_no_go",
+      "type": "result",
+      "label": "CVaR NO-GO",
+      "props": {
+        "baseline_sharpe": 1.972,
+        "candidate_sharpe": 1.978,
+        "candidate_mdd": -0.0557
+      }
+    },
+    {
+      "id": "dec_cvar_no_go",
+      "type": "decision",
+      "label": "CVaR NO-GO",
+      "props": {
+        "reason": "cost/LOO not robust"
       }
     }
   ],
@@ -757,6 +800,26 @@
       "source": "gap_carry",
       "target": "has_result",
       "relation": "res_carry_no_go"
+    },
+    {
+      "source": "h_cvar",
+      "target": "tested_in",
+      "relation": "exp_cvar_20261117"
+    },
+    {
+      "source": "exp_cvar_20261117",
+      "target": "produced",
+      "relation": "res_cvar_no_go"
+    },
+    {
+      "source": "res_cvar_no_go",
+      "target": "led_to",
+      "relation": "dec_cvar_no_go"
+    },
+    {
+      "source": "gap_cvar",
+      "target": "has_result",
+      "relation": "res_cvar_no_go"
     }
   ]
 }

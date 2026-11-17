@@ -15,3 +15,4 @@
 | C4 | 停損 | trailing 比固定停損好 | 無 → ATR×4/5 或 12% | pending | 7 |
 | B6 | 進場/確認 | 股市量能/法人流對期貨有增量資訊 | 純期貨訊號 → 加入現貨量能/法人流 confirmation | archived (NO-GO) | 8 |
 | E1 | 經濟來源 | Carry / roll yield 有增量 | 近月/次月 roll yield → standalone/blend/filter | archived (NO-GO) | 9 |
+| E2 | 風控 | CVaR overlay 可降尾部且不傷 Sharpe | rolling CVaR → 降杠杆 | archived (NO-GO) | 10 |

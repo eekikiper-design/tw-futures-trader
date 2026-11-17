@@ -86,3 +86,12 @@
 - carry filter OOS 1.757、MDD -5.60%
 - 只降 MDD，Sharpe 不足，不進正式版本
 - 不再調 threshold；若要重做，先改 term structure / roll 計算
+
+### 2026-11-17 CVaR / tail-risk sizing
+- NO-GO
+- baseline OOS 1.972 / MDD -6.60%
+- 最佳候選 window120/1%：OOS 1.978 / MDD -5.57%
+- 成本 10 bps 後 Sharpe 1.830，幾乎等於 baseline
+- leave-one-out 拿掉 TX/TF/XIF 都低於 baseline
+- 只換到小幅 MDD，不進正式版本
+- 不再調 window/target
