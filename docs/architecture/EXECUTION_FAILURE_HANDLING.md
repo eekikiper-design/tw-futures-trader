@@ -137,6 +137,7 @@ failure handling: 有部分，缺 state machine + idempotency + crash policy
 - `src/tw_futures/execution/resume.py`：`ResumeGuard`（auto_resume / halt / abort）
 - `src/tw_futures/execution/router.py`：`idempotency_key` 去重
 - `src/tw_futures/execution/faults.py`：`FaultInjector`（drop / timeout）
+- `src/tw_futures/execution/restart.py`：`restart_decision`（UNKNOWN/TIMEOUT → HALT）
 - `scripts/paper_daily.py --simulate-fill`：paper fill 追蹤 + `reports/paper/fills.jsonl`
 - `config/execution.yaml`：`crash_recovery_policy: auto_resume`
 - `config/project.yaml` 已 include execution
