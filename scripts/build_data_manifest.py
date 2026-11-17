@@ -51,7 +51,7 @@ def main() -> int:
         rows.append({"id": name, "path": rel, "source": source, "license": license, "tracked": False, **scan(ROOT / rel)})
     out = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
-        "project_version": "0.98.0",
+        "project_version": "1.13.0",
         "note": "metadata only; large data not in git; use external backup or rebuild scripts",
         "datasets": rows,
     }

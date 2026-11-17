@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-17T23:10:19",
-  "project_version": "0.98.0",
+  "generated_at": "2026-11-17T23:15:02",
+  "project_version": "1.13.0",
   "note": "metadata only; large data not in git; use external backup or rebuild scripts",
   "datasets": [
     {
