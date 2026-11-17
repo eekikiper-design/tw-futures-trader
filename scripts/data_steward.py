@@ -76,6 +76,19 @@ def main() -> int:
     else:
         add("stock_margin", "WARN", None, "data/margin/latest.json missing; run scripts/fetch_margin_rates.py")
 
+    ca_meta = ROOT / "data/contract_adj/latest.json"
+    if ca_meta.exists():
+        try:
+            cm = json.loads(ca_meta.read_text(encoding="utf-8"))
+            fetched = datetime.fromisoformat(cm.get("fetched_at", ""))
+            lag = (date.fromisoformat(args.asof) - fetched.date()).days
+            status = "OK" if lag <= 45 else ("WARN" if lag <= 120 else "CRITICAL")
+            add("contract_adj", status, fetched.date().isoformat(), f"lag={lag} days (threshold 45/120); run scripts/fetch_contract_adj.py")
+        except Exception as exc:
+            add("contract_adj", "WARN", None, f"cannot parse: {exc}")
+    else:
+        add("contract_adj", "WARN", None, "data/contract_adj/latest.json missing; run scripts/fetch_contract_adj.py")
+
     env = ROOT / ".env"
     add("env_file", "OK" if env.exists() else "WARN", "present" if env.exists() else "missing", "secret content not read")
 

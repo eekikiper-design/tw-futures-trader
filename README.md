@@ -911,6 +911,7 @@ python -m tw_futures backtest --days 20
 | v1.09.0 | 2026-11-17 | 執行層冪等 + paper fill + 故障注入 |
 | v1.10.0 | 2026-11-17 | UNKNOWN 委託接回重啟 resume 流程 |
 | v1.11.0 | 2026-11-17 | TAIFEX 資料索引（OpenAPI 135 端點） |
+| v1.12.0 | 2026-11-17 | 股票期貨契約調整資料層 |
 
 ---
 

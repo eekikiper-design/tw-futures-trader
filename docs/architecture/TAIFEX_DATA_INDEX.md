@@ -24,9 +24,9 @@ swagger.json → 端點 → 分類 → 對應專案資料/優先序
 | 端點 | 用途 | 狀態 |
 |---|---|---|
 | `SingleStockFuturesMargining` | 個股期貨保證金 | ✅ 已接 `fetch_margin_rates.py` |
-| `ContractAdj` | 股票期貨契約調整（除權息/增減資） | ⬜ 待補 |
-| `SSFAdjustedInfo` | 調整型契約資訊 | ⬜ 待補 |
-| `SSFRefferedOpeningPrice` | 調整開盤參考價 | ⬜ 待補 |
+| `ContractAdj` | 股票期貨契約調整（除權息/增減資） | ✅ 已接 `fetch_contract_adj.py` |
+| `SSFAdjustedInfo` | 調整型契約資訊 | ✅ 已接 |
+| `SSFRefferedOpeningPrice` | 調整開盤參考價 | ✅ 已接 |
 | `FinalSettlementPriceSSF` | 股票期貨最後結算價 | ⬜ 待補 |
 | `SSFLists` | 股票期貨交易標的 | 部分（已有 universe） |
 | `FuturesAndOptionsFeeSchedule` | 交易/結算費率 | 部分（cost_model） |
