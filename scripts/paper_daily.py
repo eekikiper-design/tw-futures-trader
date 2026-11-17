@@ -17,6 +17,37 @@ CFG = yaml.safe_load(Path("config/paper_small.yaml").read_text(encoding="utf-8")
 OUT = Path("reports/paper")
 
 
+def _side_sign(side: str) -> int:
+    return 1 if side == "BUY" else (-1 if side == "SELL" else 0)
+
+
+def compute_fill_event(prev: dict | None, rec: dict, multiplier: float) -> dict | None:
+    if not prev:
+        return None
+    prev_qty = int(prev.get("contracts", 0)) * _side_sign(prev.get("side", "FLAT"))
+    new_qty = int(rec.get("contracts", 0)) * _side_sign(rec.get("side", "FLAT"))
+    if prev_qty == new_qty:
+        return None
+    entry = float(prev.get("fill_price") or prev.get("ref_price") or 0)
+    exit_ = float(rec.get("fill_price") or rec.get("ref_price") or 0)
+    closed = 0
+    if prev_qty != 0 and (new_qty == 0 or (prev_qty > 0) != (new_qty > 0)):
+        closed = abs(prev_qty)
+    elif prev_qty != 0 and abs(new_qty) < abs(prev_qty):
+        closed = abs(prev_qty) - abs(new_qty)
+    pnl = closed * (exit_ - entry) * (1 if prev_qty > 0 else -1) * multiplier if closed else 0.0
+    return {
+        "asof": rec["asof"],
+        "side": rec["side"],
+        "prev_qty": prev_qty,
+        "new_qty": new_qty,
+        "closed_qty": closed,
+        "entry_price": round(entry, 2),
+        "exit_price": round(exit_, 2),
+        "realized_pnl_twd": round(pnl, 2),
+    }
+
+
 def build_record(fill_price: float | None, note: str) -> dict:
     mtx = load_mtx("data/taifex/index/TMF_rolladj.csv")
     comp = {"dc": donchian(mtx, 55, 20), "t63": tsmom(mtx, 63), "t126": tsmom(mtx, 126), "ma": ma(mtx, 20, 60)}
@@ -61,10 +92,27 @@ def build_record(fill_price: float | None, note: str) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--fill-price", type=float, default=None)
+    parser.add_argument("--simulate-fill", action="store_true")
     parser.add_argument("--note", default="")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    record = build_record(args.fill_price, args.note)
+    prev = None
+    prev_path = OUT / "paper_state.json"
+    if prev_path.exists():
+        try:
+            prev = json.loads(prev_path.read_text(encoding="utf-8"))
+        except Exception:
+            prev = None
+    fill_price = args.fill_price
+    simulate = args.simulate_fill and fill_price is None
+    if simulate:
+        # 先用 ref_price 模擬成交；後續再接 next-open 模擬
+        fill_price = None
+    record = build_record(fill_price, args.note)
+    if simulate:
+        record["fill_price"] = record["ref_price"]
+        record["fill_status"] = "filled_simulated"
+        record["note"] = (record["note"] + " simulate_fill").strip()
     path = OUT / "daily_log.jsonl"
     rows = []
     if path.exists():
@@ -80,6 +128,18 @@ def main() -> int:
     path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
     pd.DataFrame(rows).to_csv(OUT / "daily_log.csv", index=False, encoding="utf-8")
     (OUT / "paper_state.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    event = compute_fill_event(prev, record, float(CFG["multiplier_twd"]))
+    if event:
+        fpath = OUT / "fills.jsonl"
+        line = json.dumps(event, ensure_ascii=False)
+        existing = []
+        if fpath.exists():
+            existing = [x for x in fpath.read_text(encoding="utf-8").splitlines() if x.strip()]
+        existing.append(line)
+        fpath.write_text("\n".join(existing) + "\n", encoding="utf-8")
+        if existing:
+            pd.DataFrame([json.loads(x) for x in existing]).to_csv(OUT / "fills.csv", index=False, encoding="utf-8")
+        print("fill event:", json.dumps(event, ensure_ascii=False))
     print(json.dumps(record, ensure_ascii=False, indent=2))
     return 0
 

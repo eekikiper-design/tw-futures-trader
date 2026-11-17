@@ -49,3 +49,25 @@ def test_reconcile_mismatch():
     officer.submit(OrderIntent("2330", Side.BUY, 1), spec(), 100.0)
     result = officer.reconcile({"2330": 2})
     assert not result["ok"] and "2330" in result["mismatches"]
+
+from tw_futures.broker.base import BrokerError
+from tw_futures.execution.faults import FaultInjector
+
+
+def test_idempotent_duplicate_rejected():
+    broker = FakeBroker(); router = OrderRouter(broker, mode="paper")
+    intent = OrderIntent("2330", Side.BUY, 1, idempotency_key="k1")
+    first = router.submit(intent, spec(), 100.0)
+    second = router.submit(intent, spec(), 100.0)
+    assert first.accepted and first.status == "filled"
+    assert not second.accepted and second.status == "duplicate"
+    assert len(broker.orders) == 1
+
+
+def test_fault_injector_drop_and_timeout():
+    broker = FaultInjector(FakeBroker(), drop=True)
+    with pytest.raises(BrokerError):
+        broker.place_market_order(spec(), Side.BUY, 1, 100.0)
+    broker2 = FaultInjector(FakeBroker(), timeout=True)
+    with pytest.raises(TimeoutError):
+        broker2.place_market_order(spec(), Side.BUY, 1, 100.0)
