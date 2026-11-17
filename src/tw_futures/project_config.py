@@ -25,9 +25,14 @@ class ProjectConfig:
     portfolio: Dict[str, Any]
     risk: Dict[str, Any]
     paper: Dict[str, Any]
+    execution: Dict[str, Any] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.execution is None:
+            self.execution = {}
 
     def as_dict(self) -> Dict[str, Any]:
-        return {"schema_version": 1, "trading": self.trading, "portfolio": self.portfolio, "risk": self.risk, "paper": self.paper}
+        return {"schema_version": 1, "trading": self.trading, "portfolio": self.portfolio, "risk": self.risk, "paper": self.paper, "execution": self.execution}
 
 
 def _load_yaml(path: Path) -> Dict[str, Any]:
@@ -72,6 +77,12 @@ def validate(project: ProjectConfig) -> List[str]:
     gross = risk.get("max_gross_exposure")
     if isinstance(gross, (int, float)) and gross <= 0:
         issues.append(f"risk.max_gross_exposure 必須 >0：{gross}")
+    exec_mode = project.execution.get("mode")
+    if exec_mode is not None and exec_mode not in {"paper", "live"}:
+        issues.append(f"execution.mode 不合法：{exec_mode}")
+    policy = project.execution.get("crash_recovery_policy")
+    if policy is not None and policy not in {"manual", "auto_resume", "auto_flatten"}:
+        issues.append(f"execution.crash_recovery_policy 不合法：{policy}")
     return issues
 
 
@@ -86,6 +97,7 @@ def load_project_config(path: str | Path = "config/project.yaml") -> ProjectConf
         portfolio=_load_yaml(root / includes["portfolio"]),
         risk=_load_yaml(root / includes["risk"]),
         paper=_load_yaml(root / includes["paper"]),
+        execution=_load_yaml(root / includes["execution"]) if "execution" in includes else {},
     )
     issues = validate(project)
     if issues:

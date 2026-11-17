@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-16T22:28:03",
+  "generated_at": "2026-11-17T19:55:24",
   "project_version": "0.98.0",
   "note": "metadata only; large data not in git; use external backup or rebuild scripts",
   "datasets": [
@@ -54,9 +54,9 @@
       "license": "TAIFEX 條款",
       "tracked": false,
       "exists": true,
-      "files": 24,
-      "size_bytes": 5758169,
-      "last_modified": "2026-11-16T00:01:45"
+      "files": 28,
+      "size_bytes": 6983261,
+      "last_modified": "2026-11-17T08:34:03"
     },
     {
       "id": "taifex_continuous",
@@ -76,9 +76,9 @@
       "license": "TAIFEX 條款",
       "tracked": false,
       "exists": true,
-      "files": 580,
-      "size_bytes": 447910914,
-      "last_modified": "2026-11-16T00:01:45"
+      "files": 584,
+      "size_bytes": 449136006,
+      "last_modified": "2026-11-17T08:34:03"
     },
     {
       "id": "finmind",

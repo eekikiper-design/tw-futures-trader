@@ -9,6 +9,7 @@ def test_load_project_config():
     project = load_project_config()
     assert project.risk["capital_twd"] == 2_000_000
     assert project.paper["market"] == "TMF"
+    assert project.execution["crash_recovery_policy"] == "auto_resume"
     assert "markets" in project.portfolio
 
 

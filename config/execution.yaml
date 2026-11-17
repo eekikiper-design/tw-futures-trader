@@ -1,0 +1,9 @@
+# Execution policy（Phase 5+）
+mode: paper
+crash_recovery_policy: auto_resume
+resume_requires:
+  - data_fresh
+  - kill_switch_clear
+  - account_risk_ok
+  - no_unknown_orders
+  - in_session

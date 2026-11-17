@@ -5,3 +5,4 @@ includes:
   portfolio: portfolio.yaml
   risk: risk_limits.yaml
   paper: paper_small.yaml
+  execution: execution.yaml

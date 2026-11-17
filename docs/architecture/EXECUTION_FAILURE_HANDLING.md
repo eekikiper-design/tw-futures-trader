@@ -86,15 +86,29 @@ L4 KILL_SWITCH / emergency → flatten + 停止
 L5 crash recovery → 依 policy（見 3.5）
 ```
 
-### 3.5 Crash recovery policy（需你決策）
+### 3.5 Crash recovery policy（已決策：B 自動 resume）
 
-| 選項 | 行為 | 風險 |
+| 選項 | 行為 | 決策 |
 |---|---|---|
-| A. 手動確認 | 重啟後只 reconcile，不平倉、不接單，等人工 | 最安全 |
-| B. 自動 resume | 重啟後 reconcile 並接回 target | 若斷線期間行情劇變可能吃虧 |
-| C. 自動 flatten | 重啟後先平倉再觀察 | 可能平在不利價 |
+| A. 手動確認 | 重啟只 reconcile，等人工 | 需即時通訊，不採用 |
+| B. 自動 resume | 重啟 reconcile 後接回 target | **採用（fail-closed）** |
+| C. 自動 flatten | 重啟先平倉 | 不採用 |
 
-**live 前建議先選 A。**
+**B 的 guardrail（`src/tw_futures/execution/resume.py`）：**
+
+```text
+resume 前必須全部成立：
+  data_fresh
+  kill_switch 未啟動
+  account_risk_ok
+  unknown_orders == 0
+  in_session
+```
+
+任一不成立 → `HALT`（暫停交易，不盲目接回）。
+`policy=manual` → `ABORT`。
+
+見 ADR 0003。
 
 ### 3.6 Paper 故障注入
 
@@ -117,10 +131,16 @@ execution boundary: Phase 5 paper-only 已建
 failure handling: 有部分，缺 state machine + idempotency + crash policy
 ```
 
-## 5. 建議下一步
+## 5. 已實作
 
-1. 實作 `OrderState` + `UNKNOWN` 處理
-2. Shioaji adapter 接 `client_order_id`
-3. `sync_positions` 後走 target-state reconciliation
-4. paper 加入故障注入測試
-5. live 前由你決定 crash recovery policy
+- `src/tw_futures/execution/order_state.py`：`OrderState` + `classify_status`
+- `src/tw_futures/execution/resume.py`：`ResumeGuard`（auto_resume / halt / abort）
+- `config/execution.yaml`：`crash_recovery_policy: auto_resume`
+- `config/project.yaml` 已 include execution
+
+## 6. 下一步
+
+1. Shioaji adapter 接 `client_order_id` 冪等
+2. 重啟流程接 `ResumeGuard`（先 sync/reconcile → 判定 → diff 下單）
+3. paper 故障注入測試（timeout / cancel fail / 斷線 / 重複送單）
+4. live 前由 Red Team + 第三方執行審核
