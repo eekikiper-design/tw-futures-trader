@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-17T19:55:24",
+  "generated_at": "2026-11-17T23:10:19",
   "project_version": "0.98.0",
   "note": "metadata only; large data not in git; use external backup or rebuild scripts",
   "datasets": [
@@ -134,6 +134,39 @@
       "files": 1,
       "size_bytes": 28430336,
       "last_modified": "2026-11-13T20:02:13"
+    },
+    {
+      "id": "margin",
+      "path": "data/margin",
+      "source": "TAIFEX 個股期貨保證金",
+      "license": "政府資料開放授權 1.0",
+      "tracked": false,
+      "exists": true,
+      "files": 2,
+      "size_bytes": 28135,
+      "last_modified": "2026-11-17T20:19:27"
+    },
+    {
+      "id": "contract_adj",
+      "path": "data/contract_adj",
+      "source": "TAIFEX 股票期貨契約調整",
+      "license": "政府資料開放授權 1.0",
+      "tracked": false,
+      "exists": true,
+      "files": 4,
+      "size_bytes": 11004,
+      "last_modified": "2026-11-17T20:42:03"
+    },
+    {
+      "id": "reference",
+      "path": "data/reference",
+      "source": "TAIFEX 結算價/部位限制/費率",
+      "license": "政府資料開放授權 1.0",
+      "tracked": false,
+      "exists": true,
+      "files": 4,
+      "size_bytes": 29093,
+      "last_modified": "2026-11-17T23:09:39"
     }
   ]
 }
