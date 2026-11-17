@@ -340,3 +340,41 @@ OOS 合計：+319.5%、CAGR 20.8%、Sharpe **2.50**、MDD **-5.94%**。
 - 但 selection bias 未完全排除
 - 不進正式版本
 - 需獨立 Red Team + 預先註冊 replication
+
+
+## 2026-11-17 ｜ E1 Carry / Roll Yield
+
+### 假設
+近月/次月 term structure 的 roll yield 有 alpha，或對 trend 有增量。
+
+### 設定
+- TX/TF/XIF/GTF
+- 近月/次月收盤價；roll yield 年化
+- threshold 0/1/2/3%
+- standalone、50/50 blend、trend carry filter
+- IS 2015–2021；OOS 2022–2026
+- 成本 2 bps；roll-adjusted return
+
+### 結果
+| 策略 | OOS CAGR | OOS Sharpe | OOS MDD |
+|---|---:|---:|---:|
+| trend baseline | 16.22% | 1.972 | -6.60% |
+| carry 0.00 | -1.17% | -0.107 | -17.66% |
+| carry 0.01 | 0.66% | 0.126 | -14.80% |
+| carry 0.02 | -0.98% | -0.119 | -13.79% |
+| carry 0.03 | -0.83% | -0.129 | -12.46% |
+| blend 50/50 | 4.85% | 0.974 | -5.46% |
+| carry filter | 10.77% | 1.757 | -5.60% |
+
+### 判定
+**NO-GO**
+
+- Carry standalone 無 alpha
+- Blend 嚴重稀釋
+- Filter 只降 MDD，Sharpe 仍下降
+- 不符合 success criteria
+
+### 建議
+- 不調 threshold
+- 若重做，先改進 term structure / roll 計算
+- 下一輪：CVaR / tail-risk sizing，或 Regime filter

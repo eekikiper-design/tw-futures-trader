@@ -77,3 +77,12 @@
 - 原因：colocation、FPGA、L2/L3、造市資格、硬體維運成本
 - 見 ADR 0002
 - 低頻研究方向：carry/roll、CVaR、relative value、regime
+
+### 2026-11-17 Carry / roll yield
+- NO-GO
+- baseline OOS 1.972
+- carry standalone OOS -0.107 ~ 0.126，MDD -12.5% ~ -17.7%
+- 50/50 blend OOS 0.974
+- carry filter OOS 1.757、MDD -5.60%
+- 只降 MDD，Sharpe 不足，不進正式版本
+- 不再調 threshold；若要重做，先改 term structure / roll 計算

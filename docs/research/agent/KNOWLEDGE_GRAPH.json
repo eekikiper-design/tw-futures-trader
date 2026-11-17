@@ -395,7 +395,8 @@
       "type": "gap",
       "label": "Carry / roll yield 未測",
       "props": {
-        "priority": "P1"
+        "priority": "P1",
+        "status": "tested_no_go"
       }
     },
     {
@@ -439,6 +440,45 @@
       "props": {
         "adr": "0002",
         "status": "accepted"
+      }
+    },
+    {
+      "id": "h_carry",
+      "type": "hypothesis",
+      "label": "Carry / roll yield has incremental value",
+      "props": {
+        "axis": "economic"
+      }
+    },
+    {
+      "id": "exp_carry_20261117",
+      "type": "experiment",
+      "label": "Carry roll-yield research",
+      "props": {
+        "thresholds": [
+          0,
+          0.01,
+          0.02,
+          0.03
+        ],
+        "cost_bps": 2
+      }
+    },
+    {
+      "id": "res_carry_no_go",
+      "type": "result",
+      "label": "Carry NO-GO",
+      "props": {
+        "trend_oos_sharpe": 1.972,
+        "carry_oos_sharpe": 0.126
+      }
+    },
+    {
+      "id": "dec_carry_no_go",
+      "type": "decision",
+      "label": "Carry NO-GO",
+      "props": {
+        "reason": "no alpha; filter lowers Sharpe"
       }
     }
   ],
@@ -697,6 +737,26 @@
       "source": "dec_hft_out_of_scope",
       "target": "gap_hft",
       "relation": "classifies"
+    },
+    {
+      "source": "h_carry",
+      "target": "tested_in",
+      "relation": "exp_carry_20261117"
+    },
+    {
+      "source": "exp_carry_20261117",
+      "target": "produced",
+      "relation": "res_carry_no_go"
+    },
+    {
+      "source": "res_carry_no_go",
+      "target": "led_to",
+      "relation": "dec_carry_no_go"
+    },
+    {
+      "source": "gap_carry",
+      "target": "has_result",
+      "relation": "res_carry_no_go"
     }
   ]
 }
