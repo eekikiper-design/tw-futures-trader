@@ -11,6 +11,12 @@
 | Risk Manager | 週一～五 | 18:50 | paper 風控 |
 | Red Team Reviewer | 每週一 | 19:00 | 獨立研究審查 |
 
+## 研究 Gate
+
+- Red Team 未審查最新 experiment 前，Research Agent 不得開新回測
+- 凍結期間只做 proposal、文件、KG curation
+- 見 `docs/research/RESEARCH_ARCHITECTURE.md`
+
 ## 重建提示
 
 - 所有 agent 都只讀，不改 config/src，不下單

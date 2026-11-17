@@ -168,3 +168,8 @@ reports/agent_research/<date>_<id>/
 - 不自動 live
 - 所有正式版本變更需 Lead 審批
 - paper 與 live 分離
+
+
+## 延伸
+
+- [研究架構](RESEARCH_ARCHITECTURE.md)

@@ -902,6 +902,7 @@ python -m tw_futures backtest --days 20
 | v1.00.0 | 2026-11-17 | HFT/造市 out of scope；低頻研究定位 |
 | v1.01.0 | 2026-11-17 | Carry / roll yield：NO-GO |
 | v1.02.0 | 2026-11-17 | CVaR tail-risk overlay：NO-GO |
+| v1.03.0 | 2026-11-17 | 研究架構、review gate、研究凍結 |
 
 ---
 
