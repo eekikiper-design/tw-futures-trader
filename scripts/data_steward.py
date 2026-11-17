@@ -62,6 +62,20 @@ def main() -> int:
     else:
         add("contract_mapping", "CRITICAL", None, "contract_map.csv missing")
 
+    margin_meta = ROOT / "data/margin/latest.json"
+    if margin_meta.exists():
+        try:
+            mm = json.loads(margin_meta.read_text(encoding="utf-8"))
+            dstr = str(mm.get("date", ""))
+            mdate = datetime.strptime(dstr, "%Y%m%d").date()
+            lag = (date.fromisoformat(args.asof) - mdate).days
+            status = "OK" if lag <= 90 else ("WARN" if lag <= 180 else "CRITICAL")
+            add("stock_margin", status, dstr, f"lag={lag} days (threshold 90/180)")
+        except Exception as exc:
+            add("stock_margin", "WARN", None, f"cannot parse: {exc}")
+    else:
+        add("stock_margin", "WARN", None, "data/margin/latest.json missing; run scripts/fetch_margin_rates.py")
+
     env = ROOT / ".env"
     add("env_file", "OK" if env.exists() else "WARN", "present" if env.exists() else "missing", "secret content not read")
 

@@ -45,3 +45,5 @@ data/taifex/
 
 # derived market series
 data/market/
+
+data/margin/

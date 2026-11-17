@@ -22,6 +22,7 @@ DATASETS = [
     ("market", "data/market", "衍生市場序列", "TAIFEX 條款"),
     ("catalog", "data/catalog", "資料目錄 metadata", "專案 metadata"),
     ("journal", "data/journal.sqlite", "交易/回測 SQLite", "專案私有"),
+    ("margin", "data/margin", "TAIFEX 個股期貨保證金", "政府資料開放授權 1.0"),
 ]
 
 

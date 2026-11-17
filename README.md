@@ -907,6 +907,7 @@ python -m tw_futures backtest --days 20
 | v1.05.0 | 2026-11-17 | 啟用 V4-Pro：session 與 subagent 路由 |
 | v1.06.0 | 2026-11-17 | 執行失敗與再進出場機制盤點 |
 | v1.07.0 | 2026-11-17 | Crash recovery auto-resume + ResumeGuard |
+| v1.08.0 | 2026-11-17 | TAIFEX 個股期貨保證金資料層 |
 
 ---
 
