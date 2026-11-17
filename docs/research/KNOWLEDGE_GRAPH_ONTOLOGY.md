@@ -142,12 +142,20 @@ L5 Governance   review / approval / live gate
 - 需要 paper fills / live fills
 - 現階段資料不足，先量測 paper 滑價
 
-### 暫緩
+### 架構保留、不實作（out of scope）
 
 - HFT / market making
 - FPGA / colocation
 - L2/L3 order book
+- 微秒級 latency arbitrage
+- 造市商資格 / 回購方案
+
+這些只保留在本體與架構圖，**不列入 backlog、不進入 paper/live**。原因見 ADR 0002。
+
+### 暫緩（未來可評估）
+
 - options VRP
+- 更高頻的 cross-market relative value
 
 ## 8. 使用原則
 
@@ -157,7 +165,27 @@ L5 Governance   review / approval / live gate
 4. 不要一次加幾百個節點；先加與專案相關的 20–30 個
 5. 每個決策要能回溯到 experiment/result
 
-## 9. 結論
+## 9. HFT / 造市的定位
+
+本專案是個人交易者，不具備：
+
+- colocation
+- FPGA / kernel bypass
+- 交易所造市資格
+- 即時 L2/L3 / MBO 資料
+- 24/7 硬體維運團隊
+
+因此 HFT/造市：
+
+```text
+架構：保留
+知識圖譜：保留 concept node
+實作：不做
+backlog：不排
+live：不接
+```
+
+## 10. 結論
 
 > 這兩份文件適合當 **ontology backbone**，特別是「經濟來源 → 方法 → 策略 → 頻率/基礎設施」的分層。
 > 但知識圖譜的價值在於把 concept 連到 **可測試 hypothesis 與 experiment**，不是收集名詞。

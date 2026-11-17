@@ -899,6 +899,7 @@ python -m tw_futures backtest --days 20
 | v0.97.0 | 2026-11-16 | Phase 4 dashboard read model |
 | v0.98.0 | 2026-11-16 | Phase 5 paper-only execution boundary |
 | v0.99.0 | 2026-11-17 | 量化知識圖譜本體與缺口映射 |
+| v1.00.0 | 2026-11-17 | HFT/造市 out of scope；低頻研究定位 |
 
 ---
 

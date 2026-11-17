@@ -425,9 +425,20 @@
     {
       "id": "gap_hft",
       "type": "gap",
-      "label": "HFT / order book / FPGA 不適用",
+      "label": "HFT / 造市：架構保留，不實作",
       "props": {
-        "priority": "defer"
+        "priority": "out_of_scope",
+        "status": "architecture_only",
+        "reason": "individual trader; no colocation/FPGA/exchange MM qualification"
+      }
+    },
+    {
+      "id": "dec_hft_out_of_scope",
+      "type": "decision",
+      "label": "HFT/MM out of scope",
+      "props": {
+        "adr": "0002",
+        "status": "accepted"
       }
     }
   ],
@@ -676,6 +687,16 @@
       "source": "baseline",
       "target": "has_gap",
       "relation": "gap_hft"
+    },
+    {
+      "source": "baseline",
+      "target": "gap_hft",
+      "relation": "out_of_scope"
+    },
+    {
+      "source": "dec_hft_out_of_scope",
+      "target": "gap_hft",
+      "relation": "classifies"
     }
   ]
 }

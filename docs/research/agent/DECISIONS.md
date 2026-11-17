@@ -69,3 +69,11 @@
 - 但 exit5 是事後探索值
 - 判定 CONDITIONAL，不進正式版本
 - 需獨立 Red Team + pre-registered replication
+
+### 2026-11-17 HFT / 造市定位
+- 個人交易者，非機構
+- HFT / market making 只保留架構與知識圖譜
+- 不進 backlog、不進 paper/live
+- 原因：colocation、FPGA、L2/L3、造市資格、硬體維運成本
+- 見 ADR 0002
+- 低頻研究方向：carry/roll、CVaR、relative value、regime
