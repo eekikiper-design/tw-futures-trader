@@ -1,3 +1,6 @@
+> ⚠️ **本文件含 2026-11-18 以前的績效數字，已因全域 1 日 lookahead 失效。**
+> 修正後結果見 [LOOKAHEAD_BUG.md](LOOKAHEAD_BUG.md) 與 [CORRECTED_EXPERIMENTS.md](CORRECTED_EXPERIMENTS.md)。
+
 # 2007–2014 危機壓力測試（TX/TF/MTX）
 
 > 日期：2026-11-18 ｜ 版本：1.32.0 ｜ 狀態：壓力測試（非正式策略變更）

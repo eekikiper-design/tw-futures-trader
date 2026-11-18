@@ -11,7 +11,8 @@
           "TF",
           "XIF",
           "GTF"
-        ]
+        ],
+        "lookahead_invalidated": true
       }
     },
     {
@@ -63,7 +64,8 @@
       "props": {
         "is": "2015-2021",
         "oos": "2022-2026",
-        "cost_bps": 2
+        "cost_bps": 2,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -72,7 +74,8 @@
       "label": "B1 MA slow NO-GO",
       "props": {
         "best_oos_sharpe": 2.0066,
-        "baseline": 1.9722
+        "baseline": 1.9722,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -81,7 +84,8 @@
       "label": "B2 TSMOM63=42 NEEDS-MORE",
       "props": {
         "oos_sharpe": 2.083,
-        "mdd": -0.0616
+        "mdd": -0.0616,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -89,7 +93,8 @@
       "type": "decision",
       "label": "B1 NO-GO",
       "props": {
-        "reason": "no plateau, below threshold"
+        "reason": "no plateau, below threshold",
+        "lookahead_invalidated": true
       }
     },
     {
@@ -97,7 +102,8 @@
       "type": "decision",
       "label": "B2 NEEDS-MORE",
       "props": {
-        "reason": "directionally better, robustness pending"
+        "reason": "directionally better, robustness pending",
+        "lookahead_invalidated": true
       }
     },
     {
@@ -110,7 +116,8 @@
           5,
           10
         ],
-        "leave_one_out": true
+        "leave_one_out": true,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -120,7 +127,8 @@
       "props": {
         "oos_sharpe": 2.083,
         "baseline": 1.972,
-        "mdd": -0.0616
+        "mdd": -0.0616,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -128,7 +136,8 @@
       "type": "decision",
       "label": "B2=42 NO-GO",
       "props": {
-        "reason": "below +0.15, TX/TF dependent"
+        "reason": "below +0.15, TX/TF dependent",
+        "lookahead_invalidated": true
       }
     },
     {
@@ -144,7 +153,8 @@
           2,
           5,
           10
-        ]
+        ],
+        "lookahead_invalidated": true
       }
     },
     {
@@ -154,7 +164,8 @@
       "props": {
         "oos_sharpe": 2.085,
         "baseline": 1.972,
-        "mdd": -0.0636
+        "mdd": -0.0636,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -162,7 +173,8 @@
       "type": "decision",
       "label": "A1 NEEDS-MORE",
       "props": {
-        "reason": "+0.113 below threshold, TF dependent"
+        "reason": "+0.113 below threshold, TF dependent",
+        "lookahead_invalidated": true
       }
     },
     {
@@ -174,7 +186,8 @@
           "turnover_z",
           "breadth",
           "net_value_z"
-        ]
+        ],
+        "lookahead_invalidated": true
       }
     },
     {
@@ -183,7 +196,8 @@
       "label": "B6 NO-GO",
       "props": {
         "baseline_oos": 1.972,
-        "best_mdd": -0.0424
+        "best_mdd": -0.0424,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -191,7 +205,8 @@
       "type": "decision",
       "label": "B6 NO-GO",
       "props": {
-        "reason": "no stable plateau; return lower"
+        "reason": "no stable plateau; return lower",
+        "lookahead_invalidated": true
       }
     },
     {
@@ -212,7 +227,8 @@
           3,
           4
         ],
-        "cooldown": 5
+        "cooldown": 5,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -221,7 +237,8 @@
       "label": "C2 NO-GO",
       "props": {
         "baseline_sharpe": 1.972,
-        "atr2_sharpe": 1.912
+        "atr2_sharpe": 1.912,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -229,7 +246,8 @@
       "type": "decision",
       "label": "C2 NO-GO",
       "props": {
-        "reason": "Sharpe/MDD worse"
+        "reason": "Sharpe/MDD worse",
+        "lookahead_invalidated": true
       }
     },
     {
@@ -254,7 +272,8 @@
         "exploratory": [
           5,
           15
-        ]
+        ],
+        "lookahead_invalidated": true
       }
     },
     {
@@ -264,7 +283,8 @@
       "props": {
         "oos_sharpe": 2.241,
         "baseline": 1.972,
-        "mdd": -0.0594
+        "mdd": -0.0594,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -272,7 +292,8 @@
       "type": "decision",
       "label": "D1 NEEDS-MORE",
       "props": {
-        "reason": "exit5 post-hoc, no PBO"
+        "reason": "exit5 post-hoc, no PBO",
+        "lookahead_invalidated": true
       }
     },
     {
@@ -281,7 +302,8 @@
       "label": "D1 exit5 PBO/DSR",
       "props": {
         "pbo": 0.0,
-        "dsr": 0.9999999999999977
+        "dsr": 0.9999999999999977,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -291,7 +313,8 @@
       "props": {
         "oos_sharpe": 2.5,
         "baseline": 1.972,
-        "mdd": -0.0594
+        "mdd": -0.0594,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -299,7 +322,8 @@
       "type": "decision",
       "label": "D1 CONDITIONAL",
       "props": {
-        "reason": "post-hoc value, independent review pending"
+        "reason": "post-hoc value, independent review pending",
+        "lookahead_invalidated": true
       }
     },
     {
@@ -440,7 +464,8 @@
       "label": "HFT/MM out of scope",
       "props": {
         "adr": "0002",
-        "status": "accepted"
+        "status": "accepted",
+        "lookahead_invalidated": true
       }
     },
     {
@@ -462,7 +487,8 @@
           0.02,
           0.03
         ],
-        "cost_bps": 2
+        "cost_bps": 2,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -471,7 +497,8 @@
       "label": "Carry NO-GO",
       "props": {
         "trend_oos_sharpe": 1.972,
-        "carry_oos_sharpe": 0.126
+        "carry_oos_sharpe": 0.126,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -479,7 +506,8 @@
       "type": "decision",
       "label": "Carry NO-GO",
       "props": {
-        "reason": "no alpha; filter lowers Sharpe"
+        "reason": "no alpha; filter lowers Sharpe",
+        "lookahead_invalidated": true
       }
     },
     {
@@ -503,7 +531,8 @@
           0.01,
           0.015,
           0.02
-        ]
+        ],
+        "lookahead_invalidated": true
       }
     },
     {
@@ -513,7 +542,8 @@
       "props": {
         "baseline_sharpe": 1.972,
         "candidate_sharpe": 1.978,
-        "candidate_mdd": -0.0557
+        "candidate_mdd": -0.0557,
+        "lookahead_invalidated": true
       }
     },
     {
@@ -521,7 +551,8 @@
       "type": "decision",
       "label": "CVaR NO-GO",
       "props": {
-        "reason": "cost/LOO not robust"
+        "reason": "cost/LOO not robust",
+        "lookahead_invalidated": true
       }
     },
     {
@@ -530,7 +561,8 @@
       "label": "全域 lookahead：先前結果失效",
       "props": {
         "severity": "critical",
-        "fixed": true
+        "fixed": true,
+        "lookahead_invalidated": true
       }
     }
   ],
@@ -840,5 +872,14 @@
       "target": "dec_d1_conditional",
       "relation": "invalidates"
     }
-  ]
+  ],
+  "correction": {
+    "date": "2026-11-18",
+    "note": "全域 1 日 lookahead 已修正；pre-v1.34 的 Sharpe/CAGR/MDD 數字全部失效。",
+    "corrected_baseline": {
+      "full_sharpe": 0.776,
+      "oos_sharpe": 0.48,
+      "mdd": -0.1156
+    }
+  }
 }
