@@ -162,3 +162,7 @@
 ### 2026-11-18 VCP 可交易回測
 - 現股成本下無 edge；個股期貨 OOS Sharpe 1.25 勝 TAIEX，但 Full MDD -48% 以上
 - 不進 live；edge 不穩定、regime 依賴
+
+### 2026-11-18 VCP Trade-level R:R
+- 第一個正期望值：勝率 40%、PF 1.8–2.4、mean +0.4～+0.75R
+- 右偏（median 負）、需 IS/OOS + 年化 + 倉位模擬

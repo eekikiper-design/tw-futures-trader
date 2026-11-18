@@ -953,6 +953,7 @@ python -m tw_futures backtest --days 20
 | v1.49.0 | 2026-11-18 | VCP 嚴格版：20/40 日 OOS 正向 edge |
 | v1.50.0 | 2026-11-18 | VCP 可交易回測：Full MDD 過深，不進 live |
 | v1.51.0 | 2026-11-18 | 轉向低成本 beta + 風控基準 |
+| v1.52.0 | 2026-11-18 | VCP trade-level R:R 正期望值 |
 
 ---
 
