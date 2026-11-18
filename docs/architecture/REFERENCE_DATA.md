@@ -42,7 +42,7 @@ Data Steward 每日檢查 `latest.json` fetched_at：
 
 - 費率 ✅ 已接回 `scripts/cost_model.py`（`tw_futures.costs`）
 - 部位限制 ✅ 已接 `tw_futures.limits` → `RiskManager.screen_entry`（自然人部位限制股數 ÷ 乘數 = 口數上限）
-- 結算價 ⬜ 待接換月/對帳
+- 結算價 ✅ 已接 `tw_futures.settlement` + `scripts/settlement_check.py`
 
 `src/tw_futures/costs.py` 提供：
 
@@ -61,3 +61,18 @@ position_limit_contracts("1303", 2000)  # 8000 股 / 2000 = 4 口
 ```
 
 已接進 `RiskManager.screen_entry`，與 risk/margin/fixed 口數取最小值。
+
+結算價：
+
+```python
+from tw_futures.settlement import settlement_price
+settlement_price("CDF", "202610")
+```
+
+對帳：
+
+```bash
+python scripts/settlement_check.py
+```
+
+輸出 `reports/settlement_check/check.csv`，比較連續合約到期收盤價 vs 最後結算價。
