@@ -415,3 +415,35 @@ OOS 合計：+319.5%、CAGR 20.8%、Sharpe **2.50**、MDD **-5.94%**。
 ### 建議
 - 不調 window/target
 - 下一輪：Regime filter 或停止研究、等 Red Team
+
+## 2026-11-18 ｜ S1 波動壓縮突破（G1）
+
+### 假設
+波動壓縮（20 日 std 落在 120 日低 20%）後的突破更有延續性。
+
+### 設定
+- squeeze：20 日 std < 120 日 20% 分位
+- 進場：close[t-1] 突破 20 日高低（shift 1）
+- 出場：反向 10 日突破
+- TX 單市場 與 TX/TF/XIF/GTF 四市場
+- 2 bps；roll-adjusted；無 lookahead
+
+### 結果（OOS）
+| 版本 | OOS CAGR | OOS Sharpe | OOS MDD |
+|---|---:|---:|---:|
+| trend TX | 6.61% | 0.693 | -17.51% |
+| squeeze TX | 0.22% | 0.067 | -20.25% |
+| trend 4 | 3.51% | 0.480 | -9.83% |
+| squeeze 4 | -0.21% | -0.023 | -11.25% |
+
+### 判定
+**NO-GO**
+
+- squeeze 大幅劣於 baseline
+- 過度限制進場，錯過趨勢，OOS 近乎 0
+- 不調 q/entry/exit 硬拗
+
+### 備註（有用觀察）
+- 單市場 TX trend OOS Sharpe 0.693，但 MDD -17.5%
+- 四市場 trend OOS Sharpe 0.480，但 MDD -9.8%
+- 分散降低 MDD，也降低 Sharpe；未來權衡需考慮

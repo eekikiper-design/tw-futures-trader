@@ -564,6 +564,41 @@
         "fixed": true,
         "lookahead_invalidated": true
       }
+    },
+    {
+      "id": "h_squeeze",
+      "type": "hypothesis",
+      "label": "波動壓縮後突破更有延續性",
+      "props": {
+        "axis": "entry"
+      }
+    },
+    {
+      "id": "exp_squeeze_20261118",
+      "type": "experiment",
+      "label": "S1 squeeze breakout",
+      "props": {
+        "q": 0.2,
+        "entry": 20,
+        "exit": 10
+      }
+    },
+    {
+      "id": "res_squeeze_no_go",
+      "type": "result",
+      "label": "S1 NO-GO",
+      "props": {
+        "oos_sharpe": -0.023,
+        "oos_mdd": -0.1125
+      }
+    },
+    {
+      "id": "dec_squeeze_no_go",
+      "type": "decision",
+      "label": "S1 NO-GO",
+      "props": {
+        "reason": "misses trend"
+      }
     }
   ],
   "edges": [
@@ -871,6 +906,21 @@
       "source": "dec_lookahead_invalidated",
       "target": "dec_d1_conditional",
       "relation": "invalidates"
+    },
+    {
+      "source": "h_squeeze",
+      "target": "tested_in",
+      "relation": "exp_squeeze_20261118"
+    },
+    {
+      "source": "exp_squeeze_20261118",
+      "target": "produced",
+      "relation": "res_squeeze_no_go"
+    },
+    {
+      "source": "res_squeeze_no_go",
+      "target": "led_to",
+      "relation": "dec_squeeze_no_go"
     }
   ],
   "correction": {

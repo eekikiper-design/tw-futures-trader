@@ -126,3 +126,9 @@
 - 成本 2/5/10 bps：Sharpe 0.832 / 0.582 / 0.164
 - threshold 0.3 Sharpe 1.024，無高原、事後選值
 - 判定 NO-GO：低 exposure + 高週轉，成本後崩潰
+
+### 2026-11-18 S1 波動壓縮突破
+- NO-GO
+- squeeze TX OOS Sharpe 0.067 / MDD -20.25%
+- squeeze 4 OOS Sharpe -0.023 / MDD -11.25%
+- 過度限制進場、錯過趨勢，不調參硬拗
