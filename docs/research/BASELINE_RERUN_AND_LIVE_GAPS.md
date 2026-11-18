@@ -56,3 +56,47 @@ OOS 分年：
 - 實際成本後 Sharpe ≈1.70 較貼近 live 期望
 - live 前必須：成本/滑價/換月/流動性/營運風險全數驗證
 - 不能把 OOS Sharpe 1.97 當成 live 保證
+
+
+## 6. 文件四大層面對照（[來源](https://docs.google.com/document/d/1rXge2Y_4VNnWf7IcYtVNRjGuwV5K6iHqm5Hy4_-5ZE0/edit)）
+
+### A. 統計與模型建構偏差
+
+| 因素 | 本專案狀態 |
+|---|---|
+| 多重檢定/數據窺探 | 已做 IS/OOS 切開、PBO/DSR；但 B1/B2/A1/B6/C2/D1 多組測試，D1 exit5 是事後探索，仍屬高風險 |
+| 前視偏差 | 訊號 shift 1 日；財報/法人資料若有使用需 point-in-time（目前 B6 已 NO-GO） |
+| 倖存者偏差 | universe 用 as-of 龍頭（已注意），但需再確認是否有下市剔除 |
+
+### B. 市場微觀結構與執行摩擦
+
+| 因素 | 本專案狀態 |
+|---|---|
+| 滑價/價差 | 成本模型有滑價 1 tick；實盤 IOC/限價有落差，未量測 |
+| 市場衝擊 | XIF/GTF 目標口數大，容量風險高；未測 impact |
+| 成交機率/佇列 | 回測假設觸價即成交，未模擬 queue/adverse selection |
+| 延遲 | 低頻日線策略，延遲影響較小；但換月/rebalance 仍需注意 |
+
+### C. Regime shift 與 Alpha 衰退
+
+| 因素 | 本專案狀態 |
+|---|---|
+| 非平穩 | OOS 2022–2026 趨勢友善；未經歷 2020/2018 完整週期 |
+| 擁擠/同質化 | 均線/Donchian/TSMOM 是公開同質訊號，存在 crowding/stop-hunting 風險 |
+
+### D. 防禦與驗證框架
+
+| 檢核 | 本專案狀態 |
+|---|---|
+| Walk-Forward Analysis | 部分（D1 exit5 有 WF + PBO/DSR；baseline 未做完整 WF 選參） |
+| 參數高原檢定 | 部分（B1/B2/D1/CVaR 有鄰值；未做系統 heatmap） |
+| 蒙地卡羅/壓力測試 | **缺**（未做 bootstrap、雙倍滑價、漏單、vol 倍增） |
+| Paper / 小資金實盤 | 部分（TMF 1 口 paper；無真實成交、無 implementation shortfall） |
+
+## 7. 待補驗證（live 前）
+
+1. baseline 完整 WF + 參數熱力圖
+2. 蒙地卡羅：bootstrap 交易、雙倍滑價、隨機漏單、vol 倍增
+3. Implementation shortfall：paper/live 成交價 vs 回測理論價
+4. 容量/市場衝擊估算（XIF/GTF）
+5. 倖存者與 point-in-time 資料再稽核
