@@ -117,3 +117,9 @@
 - E2 cvar120/1%：OOS 0.553 / MDD -7.76%，NEEDS-MORE（需成本/LOO）
 - C2 停損：Sharpe 略升但 MDD -12.7% 以上，NO-GO
 - 結論：trend ensemble edge 弱；不採納任何變體/槓桿
+
+### 2026-11-18 B6 binary 深入查證
+- binary 0.2：avg gross 0.155、flat 66%、trades 382
+- 成本 2/5/10 bps：Sharpe 0.832 / 0.582 / 0.164
+- threshold 0.3 Sharpe 1.024，無高原、事後選值
+- 判定 NO-GO：低 exposure + 高週轉，成本後崩潰
