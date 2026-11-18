@@ -118,6 +118,26 @@ def main() -> int:
         record["fill_price"] = record["ref_price"]
         record["fill_status"] = "filled_simulated"
         record["note"] = (record["note"] + " simulate_fill").strip()
+    # 1) fills：依 asof 去重後累積
+    event = compute_fill_event(prev, record, float(CFG["multiplier_twd"]))
+    fpath = OUT / "fills.jsonl"
+    fexisting = []
+    if fpath.exists():
+        fexisting = [x for x in fpath.read_text(encoding="utf-8").splitlines() if x.strip()]
+    fexisting = [x for x in fexisting if json.loads(x).get("asof") != record["asof"]]
+    if event:
+        fexisting.append(json.dumps(event, ensure_ascii=False))
+    fpath.write_text("\n".join(fexisting) + ("\n" if fexisting else ""), encoding="utf-8")
+    fills_frame = pd.DataFrame([json.loads(x) for x in fexisting]) if fexisting else pd.DataFrame()
+    if not fills_frame.empty:
+        fills_frame.to_csv(OUT / "fills.csv", index=False, encoding="utf-8")
+        realized = float(fills_frame["realized_pnl_twd"].sum())
+    else:
+        realized = 0.0
+    record["realized_pnl_twd"] = round(realized, 2)
+    record["equity_twd"] = round(float(CFG["capital_twd"]) + realized, 2)
+
+    # 2) daily log 依 asof 去重
     path = OUT / "daily_log.jsonl"
     rows = []
     if path.exists():
@@ -132,27 +152,27 @@ def main() -> int:
     rows.sort(key=lambda r: r.get("asof", ""))
     path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
     pd.DataFrame(rows).to_csv(OUT / "daily_log.csv", index=False, encoding="utf-8")
+
+    # 3) equity history 依 asof 去重
+    epath = OUT / "equity.jsonl"
+    erows = []
+    if epath.exists():
+        for line in epath.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+                if row.get("asof") != record["asof"]:
+                    erows.append(row)
+            except Exception:
+                continue
+    erows.append({"asof": record["asof"], "equity_twd": record["equity_twd"], "realized_pnl_twd": record["realized_pnl_twd"], "capital_twd": CFG["capital_twd"]})
+    erows.sort(key=lambda r: r.get("asof", ""))
+    epath.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in erows) + "\n", encoding="utf-8")
+    pd.DataFrame(erows).to_csv(OUT / "equity.csv", index=False, encoding="utf-8")
+
+    # 4) state
     (OUT / "paper_state.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
-    event = compute_fill_event(prev, record, float(CFG["multiplier_twd"]))
     if event:
-        fpath = OUT / "fills.jsonl"
-        line = json.dumps(event, ensure_ascii=False)
-        existing = []
-        if fpath.exists():
-            existing = [x for x in fpath.read_text(encoding="utf-8").splitlines() if x.strip()]
-        existing.append(line)
-        fpath.write_text("\n".join(existing) + "\n", encoding="utf-8")
-        if existing:
-            pd.DataFrame([json.loads(x) for x in existing]).to_csv(OUT / "fills.csv", index=False, encoding="utf-8")
         print("fill event:", json.dumps(event, ensure_ascii=False))
-    if args.notify:
-        msg = (
-            f"Paper Signal {record['asof']} | {record['market']} {record['side']} "
-            f"{record['contracts']}口 | target {record['target_weight']:+.2%} "
-            f"actual {record['actual_weight']:+.2%} (err {record['weight_error']:+.2%}) "
-            f"| ref {record['ref_price']} | {record['fill_status']}"
-        )
-        Notifier().trade(msg)
     print(json.dumps(record, ensure_ascii=False, indent=2))
     return 0
 
