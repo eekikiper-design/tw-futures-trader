@@ -53,3 +53,5 @@ data/contract_adj/
 data/reference/
 
 .env.bak*
+.env.save
+.env.save*
