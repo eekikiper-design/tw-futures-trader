@@ -38,8 +38,17 @@ Data Steward 每日檢查 `latest.json` fetched_at：
 - 46–120 天 WARN
 - >120 天 CRITICAL
 
-## 5. 下一步
+## 5. 整合狀態
 
-- 費率接回 `cost_model` / `constants`
-- 部位限制接回 Risk Manager
-- 結算價接回換月/對帳
+- 費率 ✅ 已接回 `scripts/cost_model.py`（`tw_futures.costs`）
+- 部位限制 ⬜ 待接 Risk Manager
+- 結算價 ⬜ 待接換月/對帳
+
+`src/tw_futures/costs.py` 提供：
+
+```python
+from tw_futures.costs import per_side_fee_twd
+per_side_fee_twd("TX", notional, broker_commission)
+```
+
+`constants.py` 的硬編值保留為 fallback。
