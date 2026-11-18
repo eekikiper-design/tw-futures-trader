@@ -949,6 +949,7 @@ python -m tw_futures backtest --days 20
 | v1.45.0 | 2026-11-18 | H1.1 regime filter：NEEDS-MORE |
 | v1.46.0 | 2026-11-18 | H2a VCP 篩選：NEEDS-MORE |
 | v1.47.0 | 2026-11-18 | H2b -7% 停損：NO-GO |
+| v1.48.0 | 2026-11-18 | VCP 型態篩選研究：無 edge |
 
 ---
 

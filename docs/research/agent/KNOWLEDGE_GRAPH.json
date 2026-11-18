@@ -726,6 +726,30 @@
       "props": {
         "reason": "stop worsened"
       }
+    },
+    {
+      "id": "exp_vcp_screen_20261118",
+      "type": "experiment",
+      "label": "VCP screening study",
+      "props": {
+        "setups": 4554
+      }
+    },
+    {
+      "id": "res_vcp_screen_no_go",
+      "type": "result",
+      "label": "VCP screen NO-GO",
+      "props": {
+        "hit_rate": 0.5
+      }
+    },
+    {
+      "id": "dec_vcp_screen_no_go",
+      "type": "decision",
+      "label": "VCP screen NO-GO",
+      "props": {
+        "reason": "no edge vs random"
+      }
     }
   ],
   "edges": [
@@ -1113,6 +1137,21 @@
       "source": "res_h2b_no_go",
       "target": "led_to",
       "relation": "dec_h2b_no_go"
+    },
+    {
+      "source": "exp_h2a_20261118",
+      "target": "tested_in",
+      "relation": "exp_vcp_screen_20261118"
+    },
+    {
+      "source": "exp_vcp_screen_20261118",
+      "target": "produced",
+      "relation": "res_vcp_screen_no_go"
+    },
+    {
+      "source": "res_vcp_screen_no_go",
+      "target": "led_to",
+      "relation": "dec_vcp_screen_no_go"
     }
   ],
   "correction": {

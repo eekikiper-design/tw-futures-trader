@@ -148,3 +148,8 @@
 - H2a NEEDS-MORE：OOS Sharpe 0.732 / MDD -18.18%（MDD 優於 TAIEX，但 Sharpe 低）
 - H2b NO-GO：-7% stop 使 Sharpe 0.539 / MDD -22.84%
 - 修正後，無策略在風險調整上勝過 TAIEX
+
+### 2026-11-18 VCP 篩選研究
+- NO-GO：日線 VCP 型態後續漲幅與隨機無差異
+- 參數掃描無法提高交集
+- 台灣日線複製 VCP 無 edge
