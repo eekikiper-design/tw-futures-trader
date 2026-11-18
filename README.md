@@ -945,6 +945,8 @@ python -m tw_futures backtest --days 20
 | v1.41.0 | 2026-11-18 | S1 波動壓縮突破：NO-GO |
 | v1.42.0 | 2026-11-18 | 均值回歸 proposal（尚未記錄結果） |
 | v1.43.0 | 2026-11-18 | S2 均值回歸：NO-GO |
+| v1.44.0 | 2026-11-18 | H1 Stage2+RS 選股：NO-GO |
+| v1.45.0 | 2026-11-18 | H1.1 regime filter：NEEDS-MORE |
 
 ---
 

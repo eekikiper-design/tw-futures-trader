@@ -469,3 +469,25 @@ Full Sharpe -0.073、MDD -31.4%。
 - 均值回歸在指數期貨單邊趨勢中連續逆勢虧損
 - 停損仍無法改善，MDD 更深
 - 不調 entry/exit/stop 硬拗
+
+## 2026-11-18 ｜ H1 / H1.1 VCP 選股（Stage2+RS）
+
+### 設定
+- Stage2（>150/200MA、200MA 向上）+ RS63 排名，每月 top20 等權 long-only
+- 交易對應個股期貨（continuous adj_close，流動性 filter 日均量≥50）
+- H1.1 加熊市 regime filter：TAIEX > 200MA 才持有（shift 1）
+- 2 bps、無 lookahead
+
+### 結果（OOS）
+| 版本 | OOS CAGR | OOS Sharpe | OOS MDD |
+|---|---:|---:|---:|
+| H1 | 23.12% | 0.796 | -42.29% |
+| H1.1 regime | 27.89% | 0.957 | -42.29% |
+| TAIEX | 22.33% | 1.012 | -28.47% |
+
+### 判定
+- H1：NO-GO（MDD -42%）
+- H1.1：NEEDS-MORE（Sharpe 0.957 好，但 MDD 仍 -42%，regime filter 未壓到 OOS MDD）
+
+### 下一步（單一變數）
+- 加 per-position 停損 5–8%（VCP 操作規則），試壓 MDD

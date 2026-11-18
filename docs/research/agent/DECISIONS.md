@@ -137,3 +137,9 @@
 - NO-GO
 - meanrev TX OOS Sharpe 0.061 / MDD -21.37%；Full Sharpe -0.073
 - 單邊趨勢中逆勢虧損，停損無效
+
+### 2026-11-18 H1 / H1.1 VCP 選股
+- H1 NO-GO：OOS Sharpe 0.796 / MDD -42.29%
+- H1.1 regime：OOS Sharpe 0.957 / MDD -42.29%，NEEDS-MORE
+- Sharpe 未顯著勝 TAIEX；MDD 過深
+- 下一步：加 per-position 停損 5–8%

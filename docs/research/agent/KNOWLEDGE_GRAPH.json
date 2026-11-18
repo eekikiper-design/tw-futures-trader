@@ -633,6 +633,57 @@
       "props": {
         "reason": "trending losses"
       }
+    },
+    {
+      "id": "h_vcp",
+      "type": "hypothesis",
+      "label": "Stage2+RS 選股優於大盤",
+      "props": {
+        "axis": "selection"
+      }
+    },
+    {
+      "id": "exp_h1_20261118",
+      "type": "experiment",
+      "label": "H1 Stage2+RS selection",
+      "props": {
+        "n": 20,
+        "rebalance": "monthly"
+      }
+    },
+    {
+      "id": "exp_h1_regime_20261118",
+      "type": "experiment",
+      "label": "H1.1 regime filter",
+      "props": {
+        "regime": "TAIEX>200MA"
+      }
+    },
+    {
+      "id": "res_h1_no_go",
+      "type": "result",
+      "label": "H1 NO-GO",
+      "props": {
+        "oos_sharpe": 0.796,
+        "oos_mdd": -0.4229
+      }
+    },
+    {
+      "id": "res_h1_regime_needs_more",
+      "type": "result",
+      "label": "H1.1 NEEDS-MORE",
+      "props": {
+        "oos_sharpe": 0.957,
+        "oos_mdd": -0.4229
+      }
+    },
+    {
+      "id": "dec_h1_regime_needs_more",
+      "type": "decision",
+      "label": "H1.1 NEEDS-MORE",
+      "props": {
+        "reason": "MDD too deep"
+      }
     }
   ],
   "edges": [
@@ -970,6 +1021,31 @@
       "source": "res_meanrev_no_go",
       "target": "led_to",
       "relation": "dec_meanrev_no_go"
+    },
+    {
+      "source": "h_vcp",
+      "target": "tested_in",
+      "relation": "exp_h1_20261118"
+    },
+    {
+      "source": "exp_h1_20261118",
+      "target": "produced",
+      "relation": "res_h1_no_go"
+    },
+    {
+      "source": "exp_h1_20261118",
+      "target": "tested_in",
+      "relation": "exp_h1_regime_20261118"
+    },
+    {
+      "source": "exp_h1_regime_20261118",
+      "target": "produced",
+      "relation": "res_h1_regime_needs_more"
+    },
+    {
+      "source": "res_h1_regime_needs_more",
+      "target": "led_to",
+      "relation": "dec_h1_regime_needs_more"
     }
   ],
   "correction": {

@@ -23,3 +23,6 @@
 | S1 | 進場 | 波動壓縮後突破更有延續性 | squeeze filter + 20/10 breakout | archived (NO-GO) | 11 |
 
 | S2 | 進場 | 指數超買超賣回歸 | z-score 均值回歸 + 2×ATR stop | archived (NO-GO) | 12 |
+
+| H1 | 選股 | Stage2+RS 選股優於大盤 | top20 等權 long-only | archived (NO-GO, MDD -42%) | 13 |
+| H1.1 | 選股 | regime filter 壓 MDD | TAIEX>200MA 才持有 | needs-more (Sharpe 0.957, MDD -42%) | 14 |
