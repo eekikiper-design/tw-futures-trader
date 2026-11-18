@@ -950,6 +950,7 @@ python -m tw_futures backtest --days 20
 | v1.46.0 | 2026-11-18 | H2a VCP 篩選：NEEDS-MORE |
 | v1.47.0 | 2026-11-18 | H2b -7% 停損：NO-GO |
 | v1.48.0 | 2026-11-18 | VCP 型態篩選研究：無 edge |
+| v1.49.0 | 2026-11-18 | VCP 嚴格版：20/40 日 OOS 正向 edge |
 
 ---
 
