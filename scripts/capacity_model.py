@@ -59,6 +59,7 @@ def main() -> int:
 
     front, margin_map = load_data()
     spot = load_spot()
+    run_mini(args.capital, args.threshold)
     cyc = build_cycles(front, spot, margin_map)
     cyc["month"] = cyc.expiry.dt.to_period("M")
     C = args.capital; thr = args.threshold
@@ -80,6 +81,56 @@ def main() -> int:
     print("\n逐年（合格 vs 實際）:")
     print(fm.groupby('year').agg(eligible=('eligible','sum'), funded=('funded','sum')).to_string())
     return 0
+
+
+
+
+def run_mini(capital: float, threshold: float) -> None:
+    import pandas as pd
+    front = pd.read_csv("data/taifex/front/front_month.csv", parse_dates=["date", "expiry"], dtype={"symbol": str})
+    listing = pd.read_csv("data/taifex/mini_listing.csv", dtype={"underlying_code": str}, parse_dates=["first_date"])
+    margin = pd.read_csv("data/margin/stock_margining.csv", dtype={"underlying_code": str})
+    mini_margin = {str(r.underlying_code): float(r.initial_rate) for r in margin[margin["name"].str.contains("小型", na=False)].itertuples()}
+    spot = load_spot()
+    rows = []
+    for sym, g in front.groupby("symbol"):
+        if sym not in spot.columns or sym not in set(listing.underlying_code):
+            continue
+        first = listing[listing.underlying_code == sym].first_date.iloc[0]
+        g = g[g.date >= first]  # point-in-time：掛牌後才可交易
+        if g.empty:
+            continue
+        s = spot[sym].reindex(g.date).ffill()
+        g = g.assign(spot=s.values, basis=g.front_close.values - s.values).dropna(subset=["basis"]).sort_values("date")
+        for (exp,), gg in g.groupby(["expiry"]):
+            row = gg.iloc[0]
+            px = row.spot
+            if px <= 0:
+                continue
+            rows.append({
+                "symbol": sym, "expiry": exp, "basis_pct": row.basis / px, "px": px,
+                "capital": 100 * px * (1 + mini_margin.get(sym, 0.135) + 0.30),
+            })
+    cyc = pd.DataFrame(rows).sort_values("expiry")
+    cyc["month"] = cyc.expiry.dt.to_period("M")
+    fm = []
+    for m, g in cyc.groupby("month"):
+        elig = g[g.basis_pct > threshold].sort_values("basis_pct", ascending=False)
+        used = 0.0; n = 0
+        for _, r in elig.iterrows():
+            if used + r.capital > capital:
+                break
+            used += r.capital; n += 1
+        fm.append({"month": m, "eligible": len(elig), "funded": n, "used": used})
+    fm = pd.DataFrame(fm)
+    fm["year"] = fm.month.astype(str).str[:4].astype(int)
+    years = (cyc.expiry.max() - cyc.expiry.min()).days / 365.25
+    print(f"\n=== 小型期貨(100股) 容量模型 ===  資金={capital:,.0f} 門檻>{threshold:.2%}")
+    print(f"可交易檔數={cyc.symbol.nunique()}，起始 {cyc.expiry.min().date()} ~ {cyc.expiry.max().date()}")
+    print(f"每筆資金占用中位 {cyc.capital.median():,.0f} 元")
+    print(f"每月合格中位 {fm.eligible.median():.0f}、實際進場中位 {fm.funded.median():.0f}、利用率中位 {fm.used.median()/capital:.0%}")
+    print(f"總可進場 {fm.funded.sum()} 次 / {years:.1f} 年 ≈ {fm.funded.sum()/years:.0f} 次/年")
+    print(fm.groupby('year').agg(eligible=('eligible','sum'), funded=('funded','sum')).to_string())
 
 
 if __name__ == "__main__":
