@@ -41,7 +41,7 @@ Data Steward 每日檢查 `latest.json` fetched_at：
 ## 5. 整合狀態
 
 - 費率 ✅ 已接回 `scripts/cost_model.py`（`tw_futures.costs`）
-- 部位限制 ⬜ 待接 Risk Manager
+- 部位限制 ✅ 已接 `tw_futures.limits` → `RiskManager.screen_entry`（自然人部位限制股數 ÷ 乘數 = 口數上限）
 - 結算價 ⬜ 待接換月/對帳
 
 `src/tw_futures/costs.py` 提供：
@@ -52,3 +52,12 @@ per_side_fee_twd("TX", notional, broker_commission)
 ```
 
 `constants.py` 的硬編值保留為 fallback。
+
+部位限制：
+
+```python
+from tw_futures.limits import position_limit_contracts
+position_limit_contracts("1303", 2000)  # 8000 股 / 2000 = 4 口
+```
+
+已接進 `RiskManager.screen_entry`，與 risk/margin/fixed 口數取最小值。

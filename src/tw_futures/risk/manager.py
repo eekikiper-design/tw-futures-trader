@@ -20,6 +20,7 @@ from typing import Optional, Tuple
 from ..config import CostConfig, RiskConfig
 from ..constants import TAIPEI
 from ..contracts import ContractSpec
+from ..limits import position_limit_contracts
 from ..models import Bar, Position
 
 
@@ -150,6 +151,7 @@ class RiskManager:
             if change >= self.cfg.price_limit_pct * 0.98:
                 return RiskDecision(False, 0, f"接近漲跌停（{change:.1%}），不追價")
 
+        exchange_limit = position_limit_contracts(spec.underlying, spec.multiplier)
         risk_budget = max(equity, 0.0) * self.cfg.risk_per_trade_pct
         risk_per_contract = stop_distance * spec.multiplier
         qty_by_risk = int(risk_budget // risk_per_contract) if risk_per_contract > 0 else 0
@@ -167,6 +169,8 @@ class RiskManager:
                 else 0
             )
             qty = min(qty_by_fixed, qty_by_margin, self.cfg.max_position_contracts)
+            if exchange_limit is not None:
+                qty = min(qty, exchange_limit)
             if qty <= 0:
                 return RiskDecision(
                     False,
@@ -181,6 +185,8 @@ class RiskManager:
             )
 
         qty = min(qty_by_risk, qty_by_margin, self.cfg.max_position_contracts)
+        if exchange_limit is not None:
+            qty = min(qty, exchange_limit)
         if qty <= 0:
             return RiskDecision(
                 False,
