@@ -917,6 +917,7 @@ python -m tw_futures backtest --days 20
 | v1.15.0 | 2026-11-18 | 部位限制接回 Risk Manager |
 | v1.16.0 | 2026-11-18 | 結算價接回換月/對帳 |
 | v1.17.0 | 2026-11-18 | 契約調整後向調整（continuous_adj） |
+| v1.18.0 | 2026-11-18 | gap 驗證 + baseline 重測與 live 風險 |
 
 ---
 
