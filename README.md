@@ -1,5 +1,7 @@
 # 台灣股票期貨自動交易系統（tw-futures-trader）
 
+> 目前版本 **v1.28.0**（private repo）
+
 以 **Python + 永豐金證券 Shioaji API** 實作的台灣股票期貨自動交易骨架：
 回測 → 模擬交易 → 小資金實盤，一本專案從頭走到尾。
 
@@ -767,8 +769,8 @@ touch KILL_SWITCH
 ## 開發與測試
 
 ```bash
-source .venv/bin/activate
-pytest -q                      # 167 項測試
+source ../.venv/bin/activate
+pytest -q                      # 199 項測試
 python -m tw_futures backtest --days 20
 ```
 
