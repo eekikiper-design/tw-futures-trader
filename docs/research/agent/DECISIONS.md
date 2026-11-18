@@ -102,3 +102,10 @@
 - OOS CAGR 23.22%、Sharpe 1.972、MDD -9.14%
 - 10 bps 下 MDD -9.6%，接近上限
 - 未改正式 config；採納需 Red Team + 風險上限調整 + 人類批准
+
+### 2026-11-18 全域 lookahead 修正（CRITICAL）
+- 發現 1 日前視偏差污染所有實驗與 baseline
+- 修正後 baseline：Full Sharpe 0.776 / OOS 0.480 / MDD -11.56%
+- 先前 Sharpe 2.13/1.97 與所有改善結論失效
+- D1 exit5 REJECT；1.4× 候選 INVALIDATED
+- 重跑全部前，不採納任何策略、不放 paper、不談 live

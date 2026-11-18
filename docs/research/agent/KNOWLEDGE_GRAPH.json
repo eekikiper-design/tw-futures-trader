@@ -523,6 +523,15 @@
       "props": {
         "reason": "cost/LOO not robust"
       }
+    },
+    {
+      "id": "dec_lookahead_invalidated",
+      "type": "decision",
+      "label": "全域 lookahead：先前結果失效",
+      "props": {
+        "severity": "critical",
+        "fixed": true
+      }
     }
   ],
   "edges": [
@@ -820,6 +829,16 @@
       "source": "gap_cvar",
       "target": "has_result",
       "relation": "res_cvar_no_go"
+    },
+    {
+      "source": "dec_lookahead_invalidated",
+      "target": "baseline",
+      "relation": "invalidates"
+    },
+    {
+      "source": "dec_lookahead_invalidated",
+      "target": "dec_d1_conditional",
+      "relation": "invalidates"
     }
   ]
 }

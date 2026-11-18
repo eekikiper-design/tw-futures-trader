@@ -59,17 +59,17 @@ def donchian_positions(df: pd.DataFrame, entry: int = 55, exit: int = 20) -> pd.
         elif pos == -1 and c > xh:
             pos = 0
         out.append(pos)
-    return pd.Series(out, index=df.index, dtype=float)
+    return pd.Series(out, index=df.index, dtype=float).shift(1).fillna(0.0)
 
 
 def tsmom_positions(df: pd.DataFrame, lookback: int = 63) -> pd.Series:
     ret = df.close / df.close.shift(lookback) - 1
-    return pd.Series(np.sign(ret), index=df.index).fillna(0.0)
+    return pd.Series(np.sign(ret), index=df.index).shift(1).fillna(0.0)
 
 
 def ma_positions(df: pd.DataFrame, fast: int = 20, slow: int = 60) -> pd.Series:
     f = df.close.rolling(fast).mean(); s = df.close.rolling(slow).mean()
-    return pd.Series(np.where(f > s, 1.0, np.where(f < s, -1.0, 0.0)), index=df.index)
+    return pd.Series(np.where(f > s, 1.0, np.where(f < s, -1.0, 0.0)), index=df.index).shift(1).fillna(0.0)
 
 
 def ensemble_components(df: pd.DataFrame) -> Dict[str, pd.Series]:

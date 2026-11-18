@@ -67,7 +67,7 @@ def main() -> int:
         rows.append({"version": f"ensemble_{int(target*100)}", "target_vol": target, **metrics(net), "avg_exposure": float(pos.abs().mean())})
     # individual best components no vol target
     for name, sig in components.items():
-        pos = sig.shift(1).fillna(0); turnover = pos.diff().abs().fillna(pos.abs())
+        pos = sig.fillna(0); turnover = pos.diff().abs().fillna(pos.abs())
         net = pos * mtx.ret - turnover * 2 / 10000
         curves[name] = (1 + net).cumprod()
         rows.append({"version": name, "target_vol": np.nan, **metrics(net), "avg_exposure": float(pos.abs().mean())})
