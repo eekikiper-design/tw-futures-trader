@@ -13,8 +13,9 @@ def test_resample_5min():
     idx = pd.date_range("2026-01-05 08:45", periods=4, freq="1min")
     df = pd.DataFrame({"open": [1, 2, 3, 4], "high": [2, 3, 4, 5], "low": [0, 1, 2, 3], "close": [1.5, 2.5, 3.5, 4.5], "volume": [1, 1, 1, 1]}, index=idx)
     r = resample(df, "2min")
-    assert len(r) == 2
-    assert r.iloc[0]["high"] == 3  # max(2,3)
+    assert len(r) == 3
+    assert r.iloc[1]["high"] == 4  # 08:46 桶含 08:46,08:47 → max(3,4)
+    assert r.iloc[1]["volume"] == 2
 
 
 def test_trade_stats_empty():
