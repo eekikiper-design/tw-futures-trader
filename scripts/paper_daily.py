@@ -134,8 +134,22 @@ def main() -> int:
         realized = float(fills_frame["realized_pnl_twd"].sum())
     else:
         realized = 0.0
+    # unrealized PnL：追蹤進場價 vs 最新參考價
+    new_sign = _side_sign(record["side"])
+    qty = record["contracts"] * new_sign
+    prev_sign = _side_sign(prev.get("side", "FLAT")) if prev else 0
+    prev_qty = int(prev.get("contracts", 0)) * prev_sign if prev else 0
+    if prev is None or prev_qty == 0 or prev_sign != new_sign:
+        entry = float(record.get("fill_price") or record.get("ref_price") or 0)
+    else:
+        entry = float(prev.get("entry_price") or record.get("fill_price") or record.get("ref_price") or 0)
+    mult = float(CFG["multiplier_twd"])
+    ref = float(record["ref_price"])
+    unrealized = (ref - entry) * qty * mult if qty != 0 else 0.0
+    record["entry_price"] = round(entry, 2)
     record["realized_pnl_twd"] = round(realized, 2)
-    record["equity_twd"] = round(float(CFG["capital_twd"]) + realized, 2)
+    record["unrealized_pnl_twd"] = round(unrealized, 2)
+    record["equity_twd"] = round(float(CFG["capital_twd"]) + realized + unrealized, 2)
 
     # 2) daily log 依 asof 去重
     path = OUT / "daily_log.jsonl"
@@ -164,7 +178,7 @@ def main() -> int:
                     erows.append(row)
             except Exception:
                 continue
-    erows.append({"asof": record["asof"], "equity_twd": record["equity_twd"], "realized_pnl_twd": record["realized_pnl_twd"], "capital_twd": CFG["capital_twd"]})
+    erows.append({"asof": record["asof"], "equity_twd": record["equity_twd"], "realized_pnl_twd": record["realized_pnl_twd"], "unrealized_pnl_twd": record["unrealized_pnl_twd"], "entry_price": record["entry_price"], "capital_twd": CFG["capital_twd"]})
     erows.sort(key=lambda r: r.get("asof", ""))
     epath.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in erows) + "\n", encoding="utf-8")
     pd.DataFrame(erows).to_csv(OUT / "equity.csv", index=False, encoding="utf-8")

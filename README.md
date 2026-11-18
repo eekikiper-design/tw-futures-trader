@@ -927,6 +927,7 @@ python -m tw_futures backtest --days 20
 | v1.25.0 | 2026-11-18 | 1.4× 候選版本（非正式） |
 | v1.26.0 | 2026-11-18 | Telegram 通知接 Paper Signal / Risk ALERT |
 | v1.27.0 | 2026-11-18 | Paper 淨資產（equity）追蹤 |
+| v1.28.0 | 2026-11-18 | Paper 未實現損益 + 淨資產 |
 
 ---
 
