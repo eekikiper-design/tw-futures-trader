@@ -45,8 +45,16 @@ data/contract_adj/
 - 完整歷史需另外從公告/歷史資料補
 - 尚未把調整接回 `taifex_continuous.py` 的連續合約建置
 
-## 6. 下一步
+## 6. 整合狀態
 
-1. 把契約調整接回連續合約建置
+- ✅ `tw_futures.adjustment`：讀調整事件 + 後向調整
+- ✅ `scripts/taifex_continuous_adjusted.py`：輸出到 `data/taifex/continuous_adj`
+- 本次：245 檔中 **33 檔有調整事件**，已後向調整
+- ⬜ 尚未把 `continuous_adj` 切換為正式 `continuous`
+
+## 7. 下一步
+
+1. 驗證 `continuous_adj` 的 gap 是否消失（與 `continuous` 比較）
 2. 補完整歷史調整（若回測需要）
 3. Risk/Execution 用調整後契約規格
+4. 驗證通過後再切換正式目錄
