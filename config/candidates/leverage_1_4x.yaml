@@ -1,0 +1,14 @@
+# 候選版本（非正式）— 多市場 trend ensemble，槓桿 1.4×
+name: trend_ensemble_leverage_1_4x
+status: candidate
+based_on: multi-market trend ensemble baseline
+target_portfolio_vol: 0.14
+max_leverage: 1.4
+markets: [TX, TF, XIF, GTF]
+cost_bps: 2
+max_mdd: 0.10
+signals:
+  - donchian_55_20
+  - tsmom_63
+  - tsmom_126
+  - ma_20_60

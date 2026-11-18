@@ -95,3 +95,10 @@
 - leave-one-out 拿掉 TX/TF/XIF 都低於 baseline
 - 只換到小幅 MDD，不進正式版本
 - 不再調 window/target
+
+### 2026-11-18 候選版本：槓桿 1.4×
+- 狀態 CANDIDATE，非正式
+- Full CAGR 25.29%、Sharpe 2.129、MDD -9.14%
+- OOS CAGR 23.22%、Sharpe 1.972、MDD -9.14%
+- 10 bps 下 MDD -9.6%，接近上限
+- 未改正式 config；採納需 Red Team + 風險上限調整 + 人類批准
