@@ -109,3 +109,11 @@
 - 先前 Sharpe 2.13/1.97 與所有改善結論失效
 - D1 exit5 REJECT；1.4× 候選 INVALIDATED
 - 重跑全部前，不採納任何策略、不放 paper、不談 live
+
+### 2026-11-18 修正後重跑全部實驗
+- baseline OOS 0.480 / MDD -9.83%
+- B1/B2/A1/C2/D1/E1 皆 NO-GO（無大而穩健改善）
+- B6 binary 0.2：OOS 0.832 / MDD -5.87%，NEEDS-MORE（threshold 事後 + exposure 未查）
+- E2 cvar120/1%：OOS 0.553 / MDD -7.76%，NEEDS-MORE（需成本/LOO）
+- C2 停損：Sharpe 略升但 MDD -12.7% 以上，NO-GO
+- 結論：trend ensemble edge 弱；不採納任何變體/槓桿
