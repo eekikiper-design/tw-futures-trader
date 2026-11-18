@@ -78,6 +78,7 @@ class ExperimentManifest:
     created_at: str
     git_commit: str = ""
     data_version: str = ""
+    data_fingerprint: str = ""
     params: Dict[str, Any] = field(default_factory=dict)
     costs: Dict[str, Any] = field(default_factory=dict)
     universe: List[str] = field(default_factory=list)

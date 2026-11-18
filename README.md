@@ -770,7 +770,7 @@ touch KILL_SWITCH
 
 ```bash
 source ../.venv/bin/activate
-pytest -q                      # 199 項測試
+pytest -q                      # 202 項測試
 python -m tw_futures backtest --days 20
 ```
 
@@ -936,6 +936,7 @@ python -m tw_futures backtest --days 20
 | v1.32.0 | 2026-11-18 | 2007–2014 危機壓力測試結果 |
 | v1.33.0 | 2026-11-18 | Red Team 審查 Brief |
 | v1.34.0 | 2026-11-18 | 修正全域 1 日 lookahead；baseline 重算 |
+| v1.35.0 | 2026-11-18 | 研究可重現性：git commit + 資料 fingerprint |
 
 ---
 

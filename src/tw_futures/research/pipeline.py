@@ -10,6 +10,7 @@ from typing import Dict, Optional
 import pandas as pd
 
 from tw_futures.data_contracts import ExperimentManifest
+from tw_futures.research.reproduce import data_fingerprint, git_commit
 from tw_futures.research.trend import (
     TrendConfig,
     ensemble_position,
@@ -36,14 +37,16 @@ class TrendExperiment:
             net = net.loc[start:]
         if end:
             net = net.loc[:end]
-        return {"net": net, "positions": positions, "metrics": performance(net), "manifest": self.manifest()}
+        files = [Path(self.config.data_dir) / f"{m}_rolladj.csv" for m in self.config.markets]
+        return {"net": net, "positions": positions, "metrics": performance(net), "manifest": self.manifest(git_commit(), data_fingerprint(files))}
 
-    def manifest(self, git_commit: str = "") -> ExperimentManifest:
+    def manifest(self, commit: str = "", fingerprint: str = "") -> ExperimentManifest:
         return ExperimentManifest(
             experiment_id=self.name,
             created_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-            git_commit=git_commit,
+            git_commit=commit,
             data_version="taifex_index_rolladj_v1",
+            data_fingerprint=fingerprint,
             params={
                 "markets": self.config.markets,
                 "target_vol": self.config.target_vol,

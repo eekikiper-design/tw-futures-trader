@@ -42,6 +42,22 @@ C 晉升：蒙地卡羅 + 參數熱力圖 + gap/settlement
 - 任一 `fail` → 不通過（exit 1）
 - `warn` → 記錄但通過（如 settlement 少數 mismatch）
 
+## 4.5 可重現性
+
+每個 experiment 的 `run.json` 現在包含：
+
+```json
+{
+  "git_commit": "...",
+  "data_fingerprint": "..."
+}
+```
+
+- `git_commit`：程式版本
+- `data_fingerprint`：輸入資料 sha256 摘要
+
+工具：`src/tw_futures/research/reproduce.py`
+
 ## 5. 使用原則
 
 - 任何策略進正式版本前，必須 `make validate` 通過
