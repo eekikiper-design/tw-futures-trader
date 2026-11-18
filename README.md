@@ -921,6 +921,7 @@ python -m tw_futures backtest --days 20
 | v1.19.0 | 2026-11-18 | 對照文件四層面 + 驗證 gate |
 | v1.20.0 | 2026-11-18 | 蒙地卡羅 bootstrap + 壓力測試 |
 | v1.21.0 | 2026-11-18 | Implementation Shortfall 量測框架 |
+| v1.22.0 | 2026-11-18 | 常規驗證 Gate（make validate） |
 
 ---
 

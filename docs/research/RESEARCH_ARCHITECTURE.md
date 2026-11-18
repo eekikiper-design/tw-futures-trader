@@ -101,6 +101,16 @@ reports/agent_research/<date>_<id>/
 - `REVIEWS.md`
 - `KNOWLEDGE_GRAPH.json`
 
+## 4.5 常規驗證 Gate
+
+任何策略進正式版本前，必須跑：
+
+```bash
+make validate
+```
+
+見 [VALIDATION_GATE.md](VALIDATION_GATE.md)。
+
 ## 5. Gate 規則
 
 ### 不得開新實驗
