@@ -18,9 +18,9 @@ def third_wednesday(y: int, m: int) -> date:
     return date(y, m, days[2])
 
 
-def read_rows(codes: set[str]) -> pd.DataFrame:
+def read_rows(codes: set[str], raw_dir: str = "data/taifex/raw") -> pd.DataFrame:
     rows = []
-    for path in sorted(Path("data/taifex/raw").glob("*.csv")):
+    for path in sorted(Path(raw_dir).glob("*.csv")):
         with path.open(encoding="big5", newline="") as fh:
             reader = csv.reader(fh)
             header = [c.strip() for c in next(reader, [])]
@@ -39,9 +39,10 @@ def main() -> int:
     parser.add_argument("--codes", default="TE,TF,TX,MTX,T5F,GTF,XIF")
     parser.add_argument("--cost-bps", type=float, default=2.0)
     parser.add_argument("--out", default="data/taifex/index")
+    parser.add_argument("--raw-dir", default="data/taifex/raw")
     args = parser.parse_args()
     codes = {c.strip() for c in args.codes.split(",") if c.strip()}
-    df = read_rows(codes)
+    df = read_rows(codes, args.raw_dir)
     df["契約"] = df["契約"].str.strip()
     df["到期月份(週別)"] = df["到期月份(週別)"].str.strip()
     df = df[df["交易時段"] == "一般"]
