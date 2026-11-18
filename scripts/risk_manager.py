@@ -9,6 +9,10 @@ from pathlib import Path
 
 import pandas as pd
 import yaml
+from dotenv import load_dotenv
+from tw_futures.notify import Notifier
+
+load_dotenv(".env")
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "reports" / "risk"
@@ -20,6 +24,10 @@ def load_json(path: Path) -> dict:
 
 
 def main() -> int:
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--notify", action="store_true")
+    args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     data_health = load_json(ROOT / "reports/data_health/latest.json")
     paper = load_json(ROOT / "reports/paper/paper_state.json")
@@ -52,6 +60,10 @@ def main() -> int:
     lines = ["# Risk Manager", "", f"Overall: **{overall}**", "", "| Check | Status | Value | Detail |", "|---|---|---|---|"]
     lines += [f"| {c['name']} | {c['status']} | {c['value']} | {c['detail']} |" for c in checks]
     (OUT / "risk_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if args.notify and overall in ("WARN", "BREACH"):
+        detail = "; ".join(f"{c['name']}={c['status']}" for c in checks if c["status"] in ("WARN", "BREACH"))
+        text = f"Risk Manager {overall}: {detail}"
+        Notifier().warn(text) if overall == "WARN" else Notifier().error(text)
     print("\n".join(lines))
     return 0
 

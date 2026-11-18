@@ -10,6 +10,10 @@ from pathlib import Path
 
 import pandas as pd
 import yaml
+from dotenv import load_dotenv
+from tw_futures.notify import Notifier
+
+load_dotenv(".env")
 
 from trend_ensemble import donchian, load_mtx, ma, tsmom
 
@@ -94,6 +98,7 @@ def main() -> int:
     parser.add_argument("--fill-price", type=float, default=None)
     parser.add_argument("--simulate-fill", action="store_true")
     parser.add_argument("--note", default="")
+    parser.add_argument("--notify", action="store_true")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     prev = None
@@ -140,6 +145,14 @@ def main() -> int:
         if existing:
             pd.DataFrame([json.loads(x) for x in existing]).to_csv(OUT / "fills.csv", index=False, encoding="utf-8")
         print("fill event:", json.dumps(event, ensure_ascii=False))
+    if args.notify:
+        msg = (
+            f"Paper Signal {record['asof']} | {record['market']} {record['side']} "
+            f"{record['contracts']}口 | target {record['target_weight']:+.2%} "
+            f"actual {record['actual_weight']:+.2%} (err {record['weight_error']:+.2%}) "
+            f"| ref {record['ref_price']} | {record['fill_status']}"
+        )
+        Notifier().trade(msg)
     print(json.dumps(record, ensure_ascii=False, indent=2))
     return 0
 
