@@ -54,3 +54,21 @@ raw = pos[t] * ret[t]
 2. 補 run.json / 資料快照，避免 CSV 覆寫漂移
 3. OOS 紀律：探索值不得進選參
 4. 在此之前，不採納任何策略、不放大 paper、不談 live
+
+
+## 6. 獨立複驗結果（2026-11-18，red-team）
+
+- ✅ `pos[t]` 只使用 `t-1` 以前資訊；`portfolio_returns` 無前視
+- ✅ rolling vol + `scale.shift(1)` 無前視
+- ✅ `multi_market_portfolio.py`、`paper_daily.py` 經委派已修正
+- 實證：`corr(sig[t], ret[t]) ≈ 0.002`；exit grid OOS Sharpe exit5=0.457、exit10=0.506、exit20=0.480（exit5 不再最佳）
+
+### 殘留（已 REJECT 實驗，非主路徑）
+
+1. `research_c2_atr.py` `stopped_position`：停損觸發日整日歸零，有同日停損前視（C2 已 NO-GO，未採用）
+2. `research_b6_flow.py`：法人流 `net_value` 是否為收盤後公布值未核實（point-in-time 疑慮，B6 已 NO-GO）
+3. Donchian 語義：修正後突破判斷保守一日（昨收 vs 截至前日窗），屬定義變化非 bug
+
+### 範圍外未複核
+
+sector rotation / regime / daily_research 等非 trend-ensemble 腳本，不在本次審查範圍。

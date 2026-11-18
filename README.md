@@ -937,6 +937,7 @@ python -m tw_futures backtest --days 20
 | v1.33.0 | 2026-11-18 | Red Team 審查 Brief |
 | v1.34.0 | 2026-11-18 | 修正全域 1 日 lookahead；baseline 重算 |
 | v1.35.0 | 2026-11-18 | 研究可重現性：git commit + 資料 fingerprint |
+| v1.36.0 | 2026-11-18 | lookahead 修正複驗記錄 |
 
 ---
 
