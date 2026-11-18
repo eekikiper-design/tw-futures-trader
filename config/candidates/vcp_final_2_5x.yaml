@@ -1,0 +1,20 @@
+# 候選配置：VCP 最終版 + 2.5 倍槓桿
+name: vcp_final_2_5x
+status: candidate
+signal:
+  trend: "close>MA50>MA150>MA200, slopes up"
+  contraction: "60>20>10 range shrink, last<12%"
+  dry_up: "v10 < 0.8*v50"
+  breakout: "close>prior10d_high and volume>1.5*v50"
+  rs_quantile: 0.5
+entry: next_open
+stop: -5%
+breakeven: "+1R -> cost"
+trailing: ATR x 4
+risk_per_trade: 0.005
+max_positions: 10
+leverage: 2.5
+max_drawdown: 0.25
+warn_drawdown: 0.20
+expected_cagr: 0.178
+expected_mdd: -0.231

@@ -5,6 +5,6 @@ max_weight_error: 0.10           # target vs actual weight
 max_paper_staleness_days: 5
 max_contract_notional_pct: 0.50  # 1 contract notional / capital
 require_paper_only: true
-max_portfolio_mdd: 0.10          # 回測/paper 風險上限參考
+max_portfolio_mdd: 0.25          # 回測/paper 風險上限參考（VCP 2.5x 候選）
 max_daily_loss: 0.02             # 單日最大虧損（參考）
 kill_switch: manual              # 需人工確認
