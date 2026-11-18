@@ -491,3 +491,25 @@ Full Sharpe -0.073、MDD -31.4%。
 
 ### 下一步（單一變數）
 - 加 per-position 停損 5–8%（VCP 操作規則），試壓 MDD
+
+## 2026-11-18 ｜ H2a / H2b VCP 完整篩選
+
+### 設定
+- H1.1（Stage2+RS+regime）+ Gemini VCP 收縮（60/20/10 區間遞減 + 10日<12%）+ 量能萎縮（10日均量<50日×0.8）
+- H2b：H2a + per-position 停損 -7%（close-based）
+
+### 結果（OOS）
+| 版本 | OOS CAGR | OOS Sharpe | OOS MDD |
+|---|---:|---:|---:|
+| H1.1 | 27.89% | 0.957 | -42.29% |
+| H2a | 14.83% | 0.732 | -18.18% |
+| H2b（-7% stop） | 7.25% | 0.539 | -22.84% |
+| TAIEX | 22.33% | 1.012 | -28.47% |
+
+### 判定
+- H2a：NEEDS-MORE（MDD 大降，但 Sharpe 0.732 仍低於 TAIEX）
+- H2b：NO-GO（停損使 Sharpe/MDD 皆變差）
+
+### 結論
+- VCP 篩選有效降風險，但報酬同步下降
+- 修正後，沒有任何策略在風險調整上勝過持有 TAIEX

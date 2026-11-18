@@ -143,3 +143,8 @@
 - H1.1 regime：OOS Sharpe 0.957 / MDD -42.29%，NEEDS-MORE
 - Sharpe 未顯著勝 TAIEX；MDD 過深
 - 下一步：加 per-position 停損 5–8%
+
+### 2026-11-18 H2a / H2b VCP
+- H2a NEEDS-MORE：OOS Sharpe 0.732 / MDD -18.18%（MDD 優於 TAIEX，但 Sharpe 低）
+- H2b NO-GO：-7% stop 使 Sharpe 0.539 / MDD -22.84%
+- 修正後，無策略在風險調整上勝過 TAIEX

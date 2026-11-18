@@ -26,3 +26,6 @@
 
 | H1 | 選股 | Stage2+RS 選股優於大盤 | top20 等權 long-only | archived (NO-GO, MDD -42%) | 13 |
 | H1.1 | 選股 | regime filter 壓 MDD | TAIEX>200MA 才持有 | needs-more (Sharpe 0.957, MDD -42%) | 14 |
+
+| H2a | 選股 | VCP 收縮+量能降 MDD | H1.1 + VCP screen | needs-more (Sharpe 0.732, MDD -18%) | 15 |
+| H2b | 風控 | per-position stop -7% 提升 Sharpe | H2a + -7% stop | archived (NO-GO) | 16 |

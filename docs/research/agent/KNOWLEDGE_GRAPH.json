@@ -684,6 +684,48 @@
       "props": {
         "reason": "MDD too deep"
       }
+    },
+    {
+      "id": "exp_h2a_20261118",
+      "type": "experiment",
+      "label": "H2a full VCP screen",
+      "props": {
+        "n": 20
+      }
+    },
+    {
+      "id": "exp_h2b_20261118",
+      "type": "experiment",
+      "label": "H2b -7% stop",
+      "props": {
+        "stop": -0.07
+      }
+    },
+    {
+      "id": "res_h2a_needs_more",
+      "type": "result",
+      "label": "H2a NEEDS-MORE",
+      "props": {
+        "oos_sharpe": 0.732,
+        "oos_mdd": -0.1818
+      }
+    },
+    {
+      "id": "res_h2b_no_go",
+      "type": "result",
+      "label": "H2b NO-GO",
+      "props": {
+        "oos_sharpe": 0.539,
+        "oos_mdd": -0.2284
+      }
+    },
+    {
+      "id": "dec_h2b_no_go",
+      "type": "decision",
+      "label": "H2b NO-GO",
+      "props": {
+        "reason": "stop worsened"
+      }
     }
   ],
   "edges": [
@@ -1046,6 +1088,31 @@
       "source": "res_h1_regime_needs_more",
       "target": "led_to",
       "relation": "dec_h1_regime_needs_more"
+    },
+    {
+      "source": "exp_h1_regime_20261118",
+      "target": "tested_in",
+      "relation": "exp_h2a_20261118"
+    },
+    {
+      "source": "exp_h2a_20261118",
+      "target": "produced",
+      "relation": "res_h2a_needs_more"
+    },
+    {
+      "source": "exp_h2a_20261118",
+      "target": "tested_in",
+      "relation": "exp_h2b_20261118"
+    },
+    {
+      "source": "exp_h2b_20261118",
+      "target": "produced",
+      "relation": "res_h2b_no_go"
+    },
+    {
+      "source": "res_h2b_no_go",
+      "target": "led_to",
+      "relation": "dec_h2b_no_go"
     }
   ],
   "correction": {
