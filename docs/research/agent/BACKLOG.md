@@ -29,3 +29,5 @@
 
 | H2a | 選股 | VCP 收縮+量能降 MDD | H1.1 + VCP screen | needs-more (Sharpe 0.732, MDD -18%) | 15 |
 | H2b | 風控 | per-position stop -7% 提升 Sharpe | H2a + -7% stop | archived (NO-GO) | 16 |
+
+| VCP-resume | 研究 | 待小型期貨歷史更長/日內資料後，重驗 VCP 選股胖尾機制 | 機制有效但資料不足 | — | resume later |
