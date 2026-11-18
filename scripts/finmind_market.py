@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import argparse
+from datetime import date
+
 import calendar
 import json
 import os
@@ -106,17 +109,21 @@ def build_mtx(rows: List[Dict[str, Any]]) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start", default="2015-01-01")
+    parser.add_argument("--end", default=date.today().isoformat())
+    args = parser.parse_args()
     token = load_token()
     out = Path("data/finmind/market")
     out.mkdir(parents=True, exist_ok=True)
-    taiex = fetch("TaiwanStockTotalReturnIndex", "TAIEX", "2015-01-01", "2026-11-13", token)
+    taiex = fetch("TaiwanStockTotalReturnIndex", "TAIEX", args.start, args.end, token)
     tdf = pd.DataFrame(taiex).rename(columns={"price": "close"})
     tdf["date"] = pd.to_datetime(tdf["date"])
     tdf = tdf.sort_values("date")[["date", "close"]]
     tdf.to_csv(out / "TAIEX.csv", index=False, encoding="utf-8")
     print("TAIEX", len(tdf), tdf.date.min().date(), tdf.date.max().date())
 
-    mtx = fetch("TaiwanFuturesDaily", "MTX", "2015-01-01", "2026-11-13", token)
+    mtx = fetch("TaiwanFuturesDaily", "MTX", args.start, args.end, token)
     front, cont, rolls = build_mtx(mtx)
     front.to_csv(out / "MTX_front.csv", index=False, encoding="utf-8")
     cont.to_csv(out / "MTX.csv", index=False, encoding="utf-8")
