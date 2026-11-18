@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-17T23:15:02",
+  "generated_at": "2026-11-18T15:24:37",
   "project_version": "1.13.0",
   "note": "metadata only; large data not in git; use external backup or rebuild scripts",
   "datasets": [
@@ -76,9 +76,9 @@
       "license": "TAIFEX 條款",
       "tracked": false,
       "exists": true,
-      "files": 584,
-      "size_bytes": 449136006,
-      "last_modified": "2026-11-17T08:34:03"
+      "files": 829,
+      "size_bytes": 482016385,
+      "last_modified": "2026-11-18T08:40:44"
     },
     {
       "id": "finmind",
