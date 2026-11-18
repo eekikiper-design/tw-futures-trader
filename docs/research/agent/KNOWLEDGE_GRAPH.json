@@ -599,6 +599,40 @@
       "props": {
         "reason": "misses trend"
       }
+    },
+    {
+      "id": "h_meanrev",
+      "type": "hypothesis",
+      "label": "指數超買超賣回歸",
+      "props": {
+        "axis": "entry"
+      }
+    },
+    {
+      "id": "exp_meanrev_20261118",
+      "type": "experiment",
+      "label": "S2 mean reversion",
+      "props": {
+        "entry": 2,
+        "stop": 2
+      }
+    },
+    {
+      "id": "res_meanrev_no_go",
+      "type": "result",
+      "label": "S2 NO-GO",
+      "props": {
+        "oos_sharpe": 0.061,
+        "oos_mdd": -0.2137
+      }
+    },
+    {
+      "id": "dec_meanrev_no_go",
+      "type": "decision",
+      "label": "S2 NO-GO",
+      "props": {
+        "reason": "trending losses"
+      }
     }
   ],
   "edges": [
@@ -921,6 +955,21 @@
       "source": "res_squeeze_no_go",
       "target": "led_to",
       "relation": "dec_squeeze_no_go"
+    },
+    {
+      "source": "h_meanrev",
+      "target": "tested_in",
+      "relation": "exp_meanrev_20261118"
+    },
+    {
+      "source": "exp_meanrev_20261118",
+      "target": "produced",
+      "relation": "res_meanrev_no_go"
+    },
+    {
+      "source": "res_meanrev_no_go",
+      "target": "led_to",
+      "relation": "dec_meanrev_no_go"
     }
   ],
   "correction": {

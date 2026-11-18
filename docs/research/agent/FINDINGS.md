@@ -447,3 +447,25 @@ OOS 合計：+319.5%、CAGR 20.8%、Sharpe **2.50**、MDD **-5.94%**。
 - 單市場 TX trend OOS Sharpe 0.693，但 MDD -17.5%
 - 四市場 trend OOS Sharpe 0.480，但 MDD -9.8%
 - 分散降低 MDD，也降低 Sharpe；未來權衡需考慮
+
+## 2026-11-18 ｜ S2 指數均值回歸（嚴格停損）
+
+### 設定
+- z = (close - SMA20)/std20，shift 1
+- 進場 z≤-2 多、z≥+2 空；出場 z 回 0 或 2×ATR 停損
+- TX 單市場，2 bps，roll-adjusted，無 lookahead
+
+### 結果（OOS）
+| 版本 | OOS CAGR | OOS Sharpe | OOS MDD |
+|---|---:|---:|---:|
+| trend TX | 6.61% | 0.693 | -17.51% |
+| meanrev TX | 0.07% | 0.061 | -21.37% |
+
+Full Sharpe -0.073、MDD -31.4%。
+
+### 判定
+**NO-GO**
+
+- 均值回歸在指數期貨單邊趨勢中連續逆勢虧損
+- 停損仍無法改善，MDD 更深
+- 不調 entry/exit/stop 硬拗

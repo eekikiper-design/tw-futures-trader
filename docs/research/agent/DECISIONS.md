@@ -132,3 +132,8 @@
 - squeeze TX OOS Sharpe 0.067 / MDD -20.25%
 - squeeze 4 OOS Sharpe -0.023 / MDD -11.25%
 - 過度限制進場、錯過趨勢，不調參硬拗
+
+### 2026-11-18 S2 均值回歸
+- NO-GO
+- meanrev TX OOS Sharpe 0.061 / MDD -21.37%；Full Sharpe -0.073
+- 單邊趨勢中逆勢虧損，停損無效

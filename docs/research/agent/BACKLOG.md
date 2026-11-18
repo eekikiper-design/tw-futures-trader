@@ -21,3 +21,5 @@
 | E2 | 風控 | CVaR overlay 可降尾部且不傷 Sharpe | rolling CVaR → 降杠杆 | archived (NO-GO) | 10 |
 
 | S1 | 進場 | 波動壓縮後突破更有延續性 | squeeze filter + 20/10 breakout | archived (NO-GO) | 11 |
+
+| S2 | 進場 | 指數超買超賣回歸 | z-score 均值回歸 + 2×ATR stop | archived (NO-GO) | 12 |
