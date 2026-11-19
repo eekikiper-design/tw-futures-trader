@@ -9,6 +9,7 @@
     python -m tw_futures live --confirm-live
     python -m tw_futures doctor
     python -m tw_futures contracts
+    python -m tw_futures lookahead-gate --file scripts/my_strategy.py
 """
 
 from __future__ import annotations
@@ -895,6 +896,50 @@ def cmd_strategies(args) -> int:
 
 
 # ---------------------------------------------------------------------------
+# lookahead-gate（前視檢查）
+# ---------------------------------------------------------------------------
+def cmd_lookahead_gate(args) -> int:
+    import inspect
+
+    from .lookahead_gate import checklist, scan_source
+
+    if args.checklist:
+        print("前視檢查清單（回測接受前逐項勾）：")
+        for item in checklist():
+            print(f"  {item}")
+        return 0
+
+    if args.file:
+        path = Path(args.file)
+        if not path.exists():
+            raise SystemExit(f"找不到檔案：{path}")
+        source = path.read_text(encoding="utf-8")
+        label = str(path)
+    elif args.strategy:
+        try:
+            from importlib import import_module
+
+            module = import_module(f"tw_futures.strategy.{args.strategy}")
+        except ImportError as exc:
+            raise SystemExit(f"找不到策略模組 {args.strategy}：{exc}") from exc
+        source = inspect.getsource(module)
+        label = f"策略 {args.strategy}"
+    else:
+        raise SystemExit("請提供 --file 或 --strategy（或 --checklist 列出清單）")
+
+    violations = scan_source(source)
+    print(f"前視檢查：{label}")
+    if violations:
+        print(f"❌ 發現 {len(violations)} 個前視違規：")
+        for v in violations:
+            print(f"  {v}")
+        print("（前視 = 回測引用了決策當下不存在的資料，績效不可信）")
+        return 1
+    print("✅ 無前視違規")
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # argparse
 # ---------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
@@ -1118,6 +1163,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_strategies = sub.add_parser("strategies", help="列出可用策略")
     p_strategies.set_defaults(func=cmd_strategies)
+
+    p_lookahead = sub.add_parser(
+        "lookahead-gate",
+        help="前視檢查（偵測 shift(-N)/idxmin/rolling極值 等前視模式）",
+    )
+    p_lookahead.add_argument("--file", help="要掃描的 Python 腳本路徑")
+    p_lookahead.add_argument("--strategy", help="要掃描的註冊策略名稱（例如 ma_cross）")
+    p_lookahead.add_argument("--checklist", action="store_true", help="列出人工檢查清單")
+    p_lookahead.set_defaults(func=cmd_lookahead_gate)
 
     return parser
 
