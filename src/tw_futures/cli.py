@@ -928,14 +928,23 @@ def cmd_lookahead_gate(args) -> int:
         raise SystemExit("請提供 --file 或 --strategy（或 --checklist 列出清單）")
 
     violations = scan_source(source)
+    errors = [v for v in violations if v.severity == "error"]
+    warnings = [v for v in violations if v.severity == "warning"]
     print(f"前視檢查：{label}")
-    if violations:
-        print(f"❌ 發現 {len(violations)} 個前視違規：")
-        for v in violations:
+    if errors:
+        print(f"❌ 發現 {len(errors)} 個「確定前視」違規（阻擋）：")
+        for v in errors:
             print(f"  {v}")
         print("（前視 = 回測引用了決策當下不存在的資料，績效不可信）")
         return 1
-    print("✅ 無前視違規")
+    if warnings:
+        print(f"⚠️  發現 {len(warnings)} 個「需人工確認」的警告：")
+        for v in warnings:
+            print(f"  {v}")
+    if not errors and not warnings:
+        print("✅ 無前視違規")
+    else:
+        print("✅ 無「確定前視」違規（警告需人工確認，不自動阻擋）")
     return 0
 
 

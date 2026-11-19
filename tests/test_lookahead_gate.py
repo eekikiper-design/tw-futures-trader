@@ -54,4 +54,19 @@ def test_check_buggy_strategy_fails():
     src = "entry = g['low'].idxmin()\nret = g.close.shift(-1)"
     report = check(src)
     assert not report.passed
-    assert len(report.violations) >= 2
+    assert len(report.errors) >= 2
+
+
+def test_windowed_extremum_is_warning_not_error():
+    # 只用 rolling min/max（可能是「訊號在收盤、進場隔日」的合法寫法）→ 只警告、不阻擋
+    src = "lo = df.low.rolling(20).min()"
+    report = check(src)
+    assert report.passed  # 不阻擋
+    assert any(v.rule == "WINDOWED_EXTREMUM" and v.severity == "warning" for v in report.warnings)
+
+
+def test_negative_shift_is_error():
+    src = "ret = df.close.shift(-1)"
+    report = check(src)
+    assert not report.passed
+    assert report.errors and report.errors[0].severity == "error"

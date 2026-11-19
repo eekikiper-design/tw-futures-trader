@@ -26,6 +26,7 @@ class LookaheadViolation:
     rule: str
     detail: str
     line: int | None = None
+    severity: str = "error"  # "error"=確定前視（阻擋）；"warning"=需人工確認
 
     def __str__(self) -> str:
         loc = f" (line {self.line})" if self.line else ""
@@ -65,7 +66,8 @@ class _Visitor(ast.NodeVisitor):
                 f".{node.func.attr}() 回傳極值位置，通常是「用完整時段找最低/最高點」的前視",
                 node.lineno,
             ))
-        # 3) rolling(N).min/max 未 shift(1)：用「含當下」的窗口極值，當收盤才可得
+        # 3) rolling(N).min/max 未 shift(1)：可能是「訊號在收盤、進場在隔日」的合法寫法，
+        #    也可能是「買在窗口最低點」的前視 → 標為「警告」，需人工確認
         if (
             isinstance(node.func, ast.Attribute)
             and node.func.attr in ("min", "max")
@@ -75,8 +77,10 @@ class _Visitor(ast.NodeVisitor):
         ):
             self.violations.append(LookaheadViolation(
                 "WINDOWED_EXTREMUM",
-                "rolling(N).min()/.max() 含當下 bar 的極值；進場/停損若要用它，應 .shift(1) 再取用",
+                "rolling(N).min()/.max() 含當下 bar 極值；若用於「進場價」是前視，"
+                "若用於「收盤後的訊號」（隔日進場）則合法，請人工確認",
                 node.lineno,
+                severity="warning",
             ))
         self.generic_visit(node)
 
@@ -140,11 +144,19 @@ def checklist() -> List[str]:
 @dataclass
 class LookaheadReport:
     violations: List[LookaheadViolation] = field(default_factory=list)
-    passed: bool = True
 
-    def fail(self) -> "LookaheadReport":
-        self.passed = False
-        return self
+    @property
+    def errors(self) -> List[LookaheadViolation]:
+        return [v for v in self.violations if v.severity == "error"]
+
+    @property
+    def warnings(self) -> List[LookaheadViolation]:
+        return [v for v in self.violations if v.severity == "warning"]
+
+    @property
+    def passed(self) -> bool:
+        """只有「確定前視」（error）會阻擋；warning 不阻擋。"""
+        return not self.errors
 
 
 def check(fn_or_source: Any) -> LookaheadReport:
@@ -161,7 +173,7 @@ def check(fn_or_source: Any) -> LookaheadReport:
         violations = scan_callable(fn_or_source)
     else:
         raise TypeError("lookahead_gate.check 需要函數或程式碼字串")
-    return LookaheadReport(violations=violations, passed=not violations)
+    return LookaheadReport(violations=violations)
 
 
 class LookaheadGateError(RuntimeError):
