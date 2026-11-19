@@ -31,3 +31,5 @@
 | H2b | 風控 | per-position stop -7% 提升 Sharpe | H2a + -7% stop | archived (NO-GO) | 16 |
 
 | VCP-resume | 研究 | 待小型期貨歷史更長/日內資料後，重驗 VCP 選股胖尾機制 | 機制有效但資料不足 | — | resume later |
+
+| basis-dist | 研究 | 結算前 1 個月「正價差」分布（常態分佈水準） | 需歷史 tick/1分K 同步 Bid/Ask | — | waiting-data |
