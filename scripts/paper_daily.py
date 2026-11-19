@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""每日 TMF paper 記錄（只記錄，不下單）。"""
+"""每日 TMF paper 記錄（只記錄，不下單）。
+
+⚠️ 狀態（2026-11-19 檢討）：
+- 目前訊號是「趨勢 ensemble」（Donchian+TSMOM+MA），
+  其中 Donchian/MA 已在台指期被驗證「無 edge」、趨勢 ensemble Sharpe 0.48。
+- 本訊號定位是「低成本 beta + 風控 + 自動化」的「佔位」，
+  不是「alpha」。若要驗證 VCP，應把此處訊號換成 VCP。
+- 詳見 docs/research/STRATEGY_STATUS.md
+"""
 
 from __future__ import annotations
 
