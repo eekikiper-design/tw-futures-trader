@@ -25,6 +25,13 @@ PAIRS = [  # (A期貨碼, B期貨碼, 名稱)
     ("DHFR1", "DKFR1", "鴻海-廣達"),
 ]
 
+# 期貨 master code（前3字元）→ 股票代碼
+MASTER_TO_SYMBOL = {
+    "CDF": "2330", "DVF": "2454", "DHF": "2317", "DKF": "2382",
+    "CKF": "2882", "CEF": "2881", "DFF": "1101", "CBF": "2002",
+    "DYF": "1102", "FBF": "2006",
+}
+
 
 def load_futures() -> dict[str, pd.Series]:
     d = {}
@@ -36,8 +43,9 @@ def load_futures() -> dict[str, pd.Series]:
 
 
 def pair_stats(futures, a, b):
-    # a, b 是期貨碼，對應到 symbol（去掉 R1）
-    sa = a[:-2]; sb = b[:-2]
+    # a, b 是期貨碼（如 CEFR1），先轉成股票代碼（CEF → 2881）
+    sa = MASTER_TO_SYMBOL.get(a[:-2], a[:-2])
+    sb = MASTER_TO_SYMBOL.get(b[:-2], b[:-2])
     if sa not in futures or sb not in futures:
         return None
     la = np.log(futures[sa].replace(0, np.nan).dropna())
