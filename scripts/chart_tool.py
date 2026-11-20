@@ -95,7 +95,7 @@ def build(sym, start, end, with_vcp, with_ma):
 
 HTML = r'''<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>看盤 {{sym}}</title>
-<script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>body{font-family:sans-serif;margin:0;background:#131722;color:#d1d4dc}#hdr{padding:10px 16px;font-size:15px;border-bottom:1px solid #2a2e39}</style></head>
 <body>
 <div id="hdr">{{sym}} ｜ {{start}} ~ {{end}} ｜ 滑鼠滾輪縮放、拖曳平移、hover 看價</div>
@@ -105,6 +105,9 @@ const CANDLES = {{candles}};
 const VOLUME = {{volume}};
 const MARKERS = {{markers}};
 const MA = {{ma}};
+if (typeof LightweightCharts === 'undefined') {
+  document.getElementById('chart').innerHTML = '<p style="color:red;padding:20px">圖表庫載入失敗（請確認網路可連到 cdn.jsdelivr.net）</p>';
+} else {
 const chart = LightweightCharts.createChart(document.getElementById('chart'), {
   layout: { background: { color: '#131722' }, textColor: '#d1d4dc' },
   grid: { vertLines: { color: '#1e222d' }, horzLines: { color: '#1e222d' } },
@@ -123,6 +126,7 @@ for (const [k, data] of Object.entries(MA)) {
   line.setData(data);
 }
 chart.timeScale().fitContent();
+}
 </script></body></html>'''
 
 
