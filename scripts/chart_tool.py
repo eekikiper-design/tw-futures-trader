@@ -87,9 +87,15 @@ def build(sym, start, end, with_vcp, with_ma):
                "color": "#2e7d32" if r.close >= r.open else "#c62828"} for d, r in df.iterrows()]
     ma_data = {}
     if with_ma:
-        for w in (20, 60):
+        for w in (5, 10, 20, 60):
             ma = df.close.rolling(w).mean().dropna()
             ma_data[f"ma{w}"] = [{"time": d.strftime("%Y-%m-%d"), "value": float(v)} for d, v in ma.items()]
+        # 布林通道（20日，2倍標準差）
+        mid = df.close.rolling(20).mean()
+        sd = df.close.rolling(20).std()
+        for key, series in [("bb_up", mid + 2 * sd), ("bb_mid", mid), ("bb_low", mid - 2 * sd)]:
+            s = series.dropna()
+            ma_data[key] = [{"time": d.strftime("%Y-%m-%d"), "value": float(v)} for d, v in s.items()]
     return candles, volume, markers, ma_data, df
 
 
@@ -121,8 +127,19 @@ if (MARKERS.length) candle.setMarkers(MARKERS);
 const vol = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'vol' });
 chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
 vol.setData(VOLUME);
+const MA_STYLE = {
+  ma5:   { color: '#e91e63', width: 1 },
+  ma10:  { color: '#ff9800', width: 1 },
+  ma20:  { color: '#42a5f5', width: 1 },
+  ma60:  { color: '#9c27b0', width: 1 },
+  bb_up:  { color: '#546e7a', width: 1, dashed: true },
+  bb_mid: { color: '#b0bec5', width: 1, dashed: true },
+  bb_low: { color: '#546e7a', width: 1, dashed: true }
+};
 for (const [k, data] of Object.entries(MA)) {
-  const line = chart.addLineSeries({ color: k === 'ma20' ? '#42a5f5' : '#ffa726', lineWidth: 1, priceScaleId: 'right' });
+  const st = MA_STYLE[k] || { color: '#888', width: 1 };
+  const line = chart.addLineSeries({ color: st.color, lineWidth: st.width, priceScaleId: 'right' });
+  if (st.dashed) line.applyOptions({ lineStyle: LightweightCharts.LineStyle.Dashed });
   line.setData(data);
 }
 chart.timeScale().fitContent();
