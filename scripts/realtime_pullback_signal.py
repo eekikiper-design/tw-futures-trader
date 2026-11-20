@@ -34,10 +34,13 @@ def main() -> int:
 
     api = sj.Shioaji()
     api.login(api_key=os.environ["SJ_API_KEY"].strip(), secret_key=os.environ["SJ_SEC_KEY"].strip())
-    # 狀態機
-    S = {fut: {"sym": sym, "state": "idle", "open": None, "morning_low": None,
-               "entry": None, "peak": None, "stop": None} for sym, fut in WATCH}
-    fut_to_sym = {fut: sym for sym, fut in WATCH}
+    # 解析契約代碼（R1 → 實際近月，如 CDFR1 → CDFL6），狀態機 key 用解析後代碼
+    fut_to_sym = {}
+    for sym, fut_r1 in WATCH:
+        c = api.contracts.get(fut_r1)
+        fut_to_sym[(c.code if c else fut_r1)[:3]] = sym  # master code 前3字元
+    S = {code: {"sym": sym, "state": "idle", "open": None, "morning_low": None,
+                "entry": None, "peak": None, "stop": None} for code, sym in fut_to_sym.items()}
     out = Path(args.out); out.parent.mkdir(parents=True, exist_ok=True)
     f = open(out, "a", newline="", encoding="utf-8")
     w = csv.writer(f)
@@ -49,13 +52,13 @@ def main() -> int:
 
     @api.on_bidask_fop_v1()
     def on_fop(ba: BidAskFOPv1):
-        sym = fut_to_sym.get(ba.code)
+        sym = fut_to_sym.get(ba.code[:3])
         if sym is None or not ba.bid_price or not ba.ask_price:
             return
         if not ba.bid_price[0] or not ba.ask_price[0]:
             return
         mid = (float(ba.bid_price[0]) + float(ba.ask_price[0])) / 2
-        st = S[ba.code]
+        st = S[ba.code[:3]]
         now = datetime.now().time()
         # 開盤價 = 08:45 後第一筆
         if st["open"] is None and now >= datetime.strptime("08:45", "%H:%M").time():

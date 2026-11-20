@@ -67,13 +67,14 @@ def main() -> int:
         s = pair_stats(futures, a, b)
         if s:
             pair_info[(a, b)] = {"name": name, "beta": s[0], "mean": s[1], "std": s[2]}
-    fut_to_sym = {f: s for s, f in STOCKS}
-    latest = {}  # key: 契約碼 -> {bid1, ask1}
+    # key: 現股用代碼(如 2330)、期貨用 master code(前3字元，如 CDF)，
+    # 跨換月（CDFR1/CDFL6）都用前3字元對照，避免代碼不一致
+    latest = {}
 
     @api.on_bidask_fop_v1()
     def on_fop(bidask: BidAskFOPv1):
         if len(bidask.bid_price) and len(bidask.ask_price) and bidask.bid_price[0] and bidask.ask_price[0]:
-            latest[bidask.code] = {"bid1": float(bidask.bid_price[0]), "ask1": float(bidask.ask_price[0])}
+            latest[bidask.code[:3]] = {"bid1": float(bidask.bid_price[0]), "ask1": float(bidask.ask_price[0])}
 
     @api.on_bidask_stk_v1()
     def on_stk(bidask: BidAskSTKv1):
@@ -100,13 +101,13 @@ def main() -> int:
             ts = datetime.now().isoformat(timespec="seconds")
             # basis
             for sym, fc in STOCKS:
-                s = latest.get(sym, {}); fq = latest.get(fc, {})
+                s = latest.get(sym, {}); fq = latest.get(fc[:3], {})
                 if "ask1" in s and "bid1" in fq:
                     basis = (fq["bid1"] - s["ask1"]) / s["ask1"]
                     w.writerow([ts, "basis", sym, s["ask1"], round(basis, 5)])
             # pairs z-score
             for (a, b), info in pair_info.items():
-                fa = latest.get(a, {}); fb = latest.get(b, {})
+                fa = latest.get(a[:3], {}); fb = latest.get(b[:3], {})
                 if "bid1" in fa and "ask1" in fa and "bid1" in fb and "ask1" in fb:
                     ma = (fa["bid1"] + fa["ask1"]) / 2
                     mb = (fb["bid1"] + fb["ask1"]) / 2
