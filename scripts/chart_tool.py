@@ -37,6 +37,27 @@ def vcp_setup(close, high, low, vol, bk=1.2):
     return trend & contraction & dry & breakout
 
 
+def vcp_trades(full: pd.DataFrame):
+    """回傳 (訊號日, 進場日, 進場價, 出場日, 出場價, 原因) 清單。"""
+    sig = vcp_setup(full.close, full.high, full.low, full.volume)
+    o, h, l, c = full.open.values, full.high.values, full.low.values, full.close.values
+    idx = full.index
+    n = len(full)
+    trades = []
+    for d in range(n - 2):
+        if not sig.iloc[d] or not np.isfinite(o[d + 1]) or o[d + 1] <= 0:
+            continue
+        entry = o[d + 1]; stop = entry * 0.95
+        exit_i = None; reason = ""
+        for j in range(d + 1, min(d + 1 + 180, n)):
+            if l[j] <= stop:
+                exit_i = j; reason = "止損"; break
+        if exit_i is None:
+            exit_i = min(d + 180, n - 1); reason = "時間出場"
+        trades.append((idx[d], idx[d + 1], entry, idx[exit_i], c[exit_i], reason))
+    return trades
+
+
 def build(sym, start, end, with_vcp, with_ma):
     df = load_ohlcv(sym)
     if start:
@@ -45,17 +66,21 @@ def build(sym, start, end, with_vcp, with_ma):
         df = df[df.index <= end]
     if not start and not end:
         df = df.tail(120)
-    # 訊號/進場/出場標記
     markers = []
     if with_vcp:
         full = load_ohlcv(sym)
-        sig = vcp_setup(full.close, full.high, full.low, full.volume)
-        # 在選取範圍內找訊號
-        sig_idx = sig.index
-        for d in df.index:
-            if d in sig_idx and sig.loc[d]:
-                markers.append({"time": d.strftime("%Y-%m-%d"), "position": "belowBar",
-                                "color": "#ffcc00", "shape": "arrowUp", "text": "VCP 訊號"})
+        trades = vcp_trades(full)
+        lo = df.index.min(); hi = df.index.max()
+        for sig_d, ent_d, ent_px, ext_d, ext_px, reason in trades:
+            if lo <= sig_d <= hi:
+                markers.append({"time": sig_d.strftime("%Y-%m-%d"), "position": "belowBar",
+                                "color": "#ffcc00", "shape": "arrowUp", "text": "訊號"})
+            if lo <= ent_d <= hi:
+                markers.append({"time": ent_d.strftime("%Y-%m-%d"), "position": "belowBar",
+                                "color": "#00ff88", "shape": "circle", "text": f"進場{ent_px:.0f}"})
+            if lo <= ext_d <= hi:
+                markers.append({"time": ext_d.strftime("%Y-%m-%d"), "position": "aboveBar",
+                                "color": "#ff5555", "shape": "arrowDown", "text": f"{reason}{ext_px:.0f}"})
     candles = [{"time": d.strftime("%Y-%m-%d"), "open": r.open, "high": r.high, "low": r.low, "close": r.close}
                for d, r in df.iterrows()]
     volume = [{"time": d.strftime("%Y-%m-%d"), "value": int(r.volume),
