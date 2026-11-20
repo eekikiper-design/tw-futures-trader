@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.twfutures.watchdog</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/shiuclaire/Documents/deepseek-harness/default-workspace/.venv/bin/python</string>
+        <string>/Users/shiuclaire/Documents/deepseek-harness/default-workspace/tw-futures-trader/scripts/watchdog.py</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/shiuclaire/Documents/deepseek-harness/default-workspace/tw-futures-trader</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/Users/shiuclaire/Documents/deepseek-harness/default-workspace/tw-futures-trader/data/watchdog.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/shiuclaire/Documents/deepseek-harness/default-workspace/tw-futures-trader/data/watchdog.err.log</string>
+</dict>
+</plist>
