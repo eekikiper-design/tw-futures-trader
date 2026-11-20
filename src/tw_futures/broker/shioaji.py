@@ -1,7 +1,8 @@
 """Shioaji（永豐金證券）轉接層。
 
 對應 Shioaji Python SDK 1.7.x：
-- 登入：`sj.Shioaji(simulation=...)` + `api.login(api_key=..., secret_key=...)`
+- 登入：`sj.Shioaji(simulation=...)` + `api.login(..., force_refresh=True)`
+  （force_refresh 可避開 1.7.6+ 對 signed=False 帳戶的 406 Account Not Acceptable）
 - 商品：`api.contracts.get()` / `api.contracts.futures()` / `futures_by_underlying()`
 - 行情：`api.subscribe(contract, quote_type=sj.QuoteType.Tick)`
 - 下單：`sj.FuturesOrder(...)` + `api.place_order(contract, order)`
@@ -92,7 +93,13 @@ class ShioajiSession:
         self.sj = sj
         api = sj.Shioaji(simulation=bool(cfg.simulation))
         try:
-            self.accounts = api.login(api_key=cfg.api_key, secret_key=cfg.secret_key) or []
+            # force_refresh：1.7.6 起若 API Key 底下有 signed=False 的帳戶，
+            # 沿用本地 token pool 會回 406 Account Not Acceptable；強制換新 token 可避開。
+            self.accounts = api.login(
+                api_key=cfg.api_key,
+                secret_key=cfg.secret_key,
+                force_refresh=True,
+            ) or []
         except Exception as exc:
             message = redact_secrets(f"{type(exc).__name__}: {exc}", cfg.api_key, cfg.secret_key)
             raise BrokerError(f"Shioaji 登入失敗：{message}") from exc
@@ -638,8 +645,16 @@ class ShioajiBroker(Broker):
         ts: Optional[datetime] = None,
         reason: str = "",
     ) -> Fill:
+        # ── 最底層硬性風控（不可被 engine 層 bug 繞過）──
+        from ..execution.kill_switch import KillSwitch
+
+        if KillSwitch().active():
+            raise OrderRejected("KILL_SWITCH 已啟動，拒絕下單")
         if qty <= 0:
             raise ValueError("qty 必須 > 0")
+        hard_cap = getattr(self.config.risk, "max_order_contracts", 0)
+        if hard_cap and qty > hard_cap:
+            raise OrderRejected(f"單筆口數 {qty} 超過硬上限 {hard_cap}，拒絕下單")
         session = self.session
         api = session.api
         sj = session.sj

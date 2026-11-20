@@ -202,6 +202,7 @@ class RiskConfig:
     equity: float = 1_000_000.0
     risk_per_trade_pct: float = 0.01
     max_position_contracts: int = 3
+    max_order_contracts: int = 10  # 單筆下單「硬上限」（broker 層強制，防 bug 爆量）
     sizing_mode: str = "risk"
     fixed_margin_pct: float = 0.20
     max_daily_loss_pct: float = 0.03
