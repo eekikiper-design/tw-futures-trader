@@ -37,6 +37,17 @@ def vcp_setup(close, high, low, vol, bk=1.2):
     return trend & contraction & dry & breakout
 
 
+def detect_fvg(high, low):
+    """ICT FVG：回傳 (bull, bear)，每個 = (index, top, bottom) 缺口區。"""
+    bull, bear = [], []
+    for i in range(2, len(high)):
+        if low[i] > high[i - 2]:      # 看漲：第3根低 > 第1根高
+            bull.append((i, float(low[i]), float(high[i - 2])))
+        elif high[i] < low[i - 2]:    # 看跌：第3根高 < 第1根低
+            bear.append((i, float(low[i - 2]), float(high[i])))
+    return bull, bear
+
+
 def vcp_trades(full: pd.DataFrame):
     """回傳 (訊號日, 進場日, 進場價, 出場日, 出場價, 原因) 清單。"""
     sig = vcp_setup(full.close, full.high, full.low, full.volume)
@@ -58,7 +69,7 @@ def vcp_trades(full: pd.DataFrame):
     return trades
 
 
-def build(sym, start, end, with_vcp, with_ma):
+def build(sym, start, end, with_vcp, with_ma, with_fvg):
     df = load_ohlcv(sym)
     if start:
         df = df[df.index >= start]
@@ -67,6 +78,16 @@ def build(sym, start, end, with_vcp, with_ma):
     if not start and not end:
         df = df.tail(120)
     markers = []
+    if with_fvg:
+        bull, bear = detect_fvg(df.high.values, df.low.values)
+        for i, top, bottom in bull:
+            t = df.index[i].strftime("%Y-%m-%d")
+            markers.append({"time": t, "position": "belowBar", "color": "#26a69a",
+                            "shape": "square", "text": f"FVG+ {bottom:.0f}-{top:.0f}"})
+        for i, top, bottom in bear:
+            t = df.index[i].strftime("%Y-%m-%d")
+            markers.append({"time": t, "position": "aboveBar", "color": "#ef5350",
+                            "shape": "square", "text": f"FVG- {bottom:.0f}-{top:.0f}"})
     if with_vcp:
         full = load_ohlcv(sym)
         trades = vcp_trades(full)
@@ -153,9 +174,10 @@ def main() -> int:
     ap.add_argument("--start", default=None)
     ap.add_argument("--end", default=None)
     ap.add_argument("--vcp", action="store_true", help="標記 VCP 訊號")
-    ap.add_argument("--ma", action="store_true", help="畫 MA20/MA60")
+    ap.add_argument("--ma", action="store_true", help="畫 MA/布林通道")
+    ap.add_argument("--fvg", action="store_true", help="標記 ICT FVG 缺口")
     args = ap.parse_args()
-    candles, volume, markers, ma_data, df = build(args.symbol, args.start, args.end, args.vcp, args.ma)
+    candles, volume, markers, ma_data, df = build(args.symbol, args.start, args.end, args.vcp, args.ma, args.fvg)
     html = HTML.replace("{{sym}}", args.symbol).replace("{{start}}", str(df.index[0].date())).replace("{{end}}", str(df.index[-1].date()))
     html = html.replace("{{candles}}", json.dumps(candles)).replace("{{volume}}", json.dumps(volume))
     html = html.replace("{{markers}}", json.dumps(markers)).replace("{{ma}}", json.dumps(ma_data))
