@@ -258,3 +258,14 @@
 - ⚠️ 策略註冊表 7 檔未標 NO-GO 狀態
 - ❌ VCP 未整合進 src/strategy（只在 scripts/）
 - 下一步：paper 訊號與註冊表對齊最新結論
+
+### 2026-11-26 paper 出場覆蓋層（實作 + 驗證）
+- 新增 `src/tw_futures/paper_exit.py`、`scripts/backtest_paper_exit.py`；`paper_daily.py` 接入、config 開關控制
+- 驗證設定：IS = TX_rolladj 2015-2023（615 筆）、OOS = TMF_rolladj 2024-07~2026-11（105 筆）；成本 50/邊 + 稅 0.00002 + 1 tick 滑價/邊
+- **2×ATR 硬停損**：IS +44.2% / OOS +10.9%（baseline +43.8% / +10.0%），stop 1.5/2.0/2.5 無懸崖 → **已啟用**
+- **ATR 移動停利**（MFE 回吐 1×ATR）：IS Sharpe 0.553→0.287、MDD -16.6%→-25.2%；trail_atr 1.25 即崩到 0.215 → 不啟用
+- **保本停損**（MFE≥1×ATR 回到成本價出）：IS +35.2%、全期累積較 baseline 少約 8pp；OOS 僅 +0.9pp → 不啟用
+- **誤差平倉**（<0.5 口且扣成本有利）：回測從未觸發；實際誤差來自 0.94 口取整，此規則解不到
+- config 最終：`exit.enabled=true`、`stop_enabled=true`、`trail_enabled=false`、`breakeven_enabled=false`、`stop_atr=2.0`
+- 誤差問題真正解法：提高 `capital_twd`（2 口以上）或改小數名目，不靠出場規則
+- 詳見 `docs/research/PAPER_EXIT_OVERLAY.md`、`docs/superpowers/specs/2026-11-26-paper-exit-overlay-design.md`
