@@ -124,6 +124,7 @@ def main() -> int:
             bars = aggregate(rows)
             for ts, o, h, l, c, v in bars:
                 fh.write(f"{ts.strftime('%Y-%m-%d %H:%M:%S')},{o},{h},{l},{c},{v}\n")
+            fh.flush()  # 每天落盤，避免中途掛掉資料全失
             print(f"  {date}: {len(rows)} 筆成交 → {len(bars)} 根分鐘")
     print(f"\n完成，寫入 {OUT}")
     return 0
