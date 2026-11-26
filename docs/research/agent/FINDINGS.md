@@ -1117,3 +1117,18 @@ Full Sharpe -0.073、MDD -31.4%。
   - 滾動252日β（無前視）：55次、年化+26.1%、MDD-8.0%、Sharpe1.89、每年皆正
 - 關鍵：正確β把之前β=1的「+50%」修正為「+26.1%」，與用戶友人「10年10倍=26%年化」高度吻合
 - 但書：仍是FLTW ETF proxy(有溢折價)，匯率需避險，需真實TWN期貨終極確認
+
+
+## 2026-11-26 ｜ 富台指 TWN 資料來源（SGX 官方，免費 tick 級）
+- 來源：SGX 官方歷史資料，免費
+- URL：https://links.sgx.com/1.0.0/derivatives-historical/{index}/{file}
+- index：從 2021-01-01 = 4803 起，每「交易日」+1（週末跳過）
+- 檔案：WEBPXTICK_DT.zip（tick 級，每天 28MB，含所有 SGX 商品）、TC.txt（摘要）
+- WEBPXTICK_DT.csv 格式（無 header，逗號分隔）：
+  Commodity,Contract_Type,Delivery_Month,Delivery_Year,Strike,Business_Date,Match_Time,Price,Side,Volume
+  例：MTWN,F,X,2026,0,20261125,083000,3369.25,A,1
+  → TWN = 富台指(FTSE Taiwan 期貨)；月份碼 F=1月...X=11月 Z=12月
+  → 一天 TWN 約 88.7萬筆 tick（流動性高）
+- 規格：富台指 TWN 契約 = 指數×40美元；追富時台灣指數
+- 下載規模：~1500 交易日 × 28MB ≈ 42GB（過濾 TWN 後 ~4.6GB）
+- 已解決「TWN 資料難拿」問題（之前 yfinance 無歷史、需付費）
