@@ -62,7 +62,7 @@ if decision.exit:
     contracts, side, actual_weight = 0, "FLAT", 0.0
 ```
 
-- 位置：`build_record()` 回傳前，或 `main()` 中改寫 record；採後者以維持 `build_record` 純函式。
+- 位置：在 `main()` 中、`build_record()` 之後改寫 record，維持 `build_record` 為純函式。
 - `--no-exit` flag 可單次停用（除錯用）。
 - config 新增 `exit:` 區塊（`enabled: false` 預設，OOS 驗證通過後才開）：
 
