@@ -21,10 +21,10 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import requests
 
 OUT = Path("data/sgx/twn_minute.csv")
-PRICE_LO, PRICE_HI = 2500.0, 4000.0  # 富台指合理價格區間
 
 
 def date_to_index(date: str) -> int:
@@ -61,17 +61,22 @@ def fetch_day(date: str) -> list[tuple]:
             hh, mm, ss = int(t[0:2]), int(t[2:4]), int(t[4:6])
             price = float(f[7])
             vol = int(f[9]) if f[9].strip() else 0
-            if PRICE_LO <= price <= PRICE_HI:
-                ts = datetime(d.year, d.month, d.day, hh, mm, ss)
-                rows.append((month, ts, price, vol))
+            ts = datetime(d.year, d.month, d.day, hh, mm, ss)
+            rows.append((month, ts, price, vol))
         except (ValueError, IndexError):
             continue
     # 近月 = tick 最多的交割月份
     if not month_count:
         return []
     front = month_count.most_common(1)[0][0]
-    rows = [(ts, p, v) for m, ts, p, v in rows if m == front]
-    return rows
+    front_rows = [(ts, p, v) for m, ts, p, v in rows if m == front]
+    # 動態過濾：以近月「價格中位數 ±10%」剔除異常（0 價、極端價）
+    if not front_rows:
+        return []
+    prices = np.array([p for _, p, _ in front_rows])
+    med = np.median(prices)
+    lo, hi = med * 0.9, med * 1.1
+    return [(ts, p, v) for ts, p, v in front_rows if lo <= p <= hi]
 
 
 def aggregate(rows: list[tuple]) -> list[tuple]:
