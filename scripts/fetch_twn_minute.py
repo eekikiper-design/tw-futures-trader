@@ -44,7 +44,11 @@ def fetch_day(date: str) -> list[tuple]:
     if r.status_code != 200 or len(r.content) < 1000:
         print(f"  {date}: 下載失敗 HTTP {r.status_code}")
         return []
-    z = zipfile.ZipFile(io.BytesIO(r.content))
+    try:
+        z = zipfile.ZipFile(io.BytesIO(r.content))
+    except zipfile.BadZipFile:
+        print(f"  {date}: 非 zip（HTML 錯誤頁或無資料），跳過")
+        return []
     name = z.namelist()[0]
     rows = []
     d = datetime.strptime(date, "%Y-%m-%d").date()
