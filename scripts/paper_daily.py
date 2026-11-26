@@ -116,10 +116,12 @@ def _exit_config() -> ExitConfig:
     base = ExitConfig()
     stop_on = bool(raw.get("stop_enabled", True))
     trail_on = bool(raw.get("trail_enabled", True))
+    be_on = bool(raw.get("breakeven_enabled", True))
     return ExitConfig(
         stop_atr=float(raw.get("stop_atr", base.stop_atr)) if stop_on else DISABLED_ATR,
         trail_atr=float(raw.get("trail_atr", base.trail_atr)) if trail_on else DISABLED_ATR,
         arm_atr=float(raw.get("arm_atr", base.arm_atr)) if trail_on else DISABLED_ATR,
+        breakeven_atr=float(raw.get("breakeven_atr", base.breakeven_atr)) if be_on else DISABLED_ATR,
         lock_days=int(raw.get("lock_days", base.lock_days)) if stop_on else 0,
         flat_fraction=float(raw.get("flat_fraction", base.flat_fraction)),
         cost_points=base.cost_points,

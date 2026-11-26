@@ -105,3 +105,27 @@ def test_round_trip_cost_points_covers_fees_tax_slippage():
     )
     # 100 TWD 手續費 + 6 TWD 稅 + 20 TWD 滑價 = 126 TWD → 12.6 點
     assert pts == pytest.approx(12.6, abs=1e-6)
+
+
+def test_breakeven_stop_after_mfe_threshold():
+    # MFE 1.2 ATR 後回到成本價 → 保本出場
+    first = _decide(close=ENTRY - 1.2 * ATR)
+    assert first.exit is False
+    second = _decide(close=ENTRY + 1, state=first.state)
+    assert second.exit is True
+    assert second.reason == "breakeven_stop"
+
+
+def test_breakeven_not_active_before_threshold():
+    # MFE 只有 0.8 ATR，回到成本價不出場
+    first = _decide(close=ENTRY - 0.8 * ATR)
+    second = _decide(close=ENTRY + 1, state=first.state)
+    assert second.exit is False
+
+
+def test_breakeven_disabled_by_large_atr():
+    cfg = ExitConfig(stop_atr=2.0, trail_atr=1e9, arm_atr=1e9, breakeven_atr=1e9)
+    first = _decide(close=ENTRY - 1.2 * ATR, cfg=cfg)
+    assert first.exit is False
+    second = _decide(close=ENTRY + 1, state=first.state, cfg=cfg)
+    assert second.exit is False

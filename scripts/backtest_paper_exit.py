@@ -45,6 +45,8 @@ VARIANTS = {
     "trail": dict(stop=False, trail=True, flat=False),
     "both": dict(stop=True, trail=True, flat=False),
     "both_flat": dict(stop=True, trail=True, flat=True),
+    "breakeven": dict(stop=True, trail=False, flat=False, be=True),
+    "be_only": dict(stop=False, trail=False, flat=False, be=True),
 }
 
 
@@ -69,6 +71,7 @@ def simulate(mtx: pd.DataFrame, pos: pd.Series, flags: dict, cfg: ExitConfig) ->
         stop_atr=cfg.stop_atr if flags["stop"] else 1e9,
         trail_atr=cfg.trail_atr if flags["trail"] else 1e9,
         arm_atr=cfg.arm_atr if flags["trail"] else 1e9,
+        breakeven_atr=cfg.breakeven_atr if flags.get("be") else 1e9,
         flat_fraction=cfg.flat_fraction if flags["flat"] else 0.0,
         lock_days=cfg.lock_days if flags["stop"] else 0,
     )
@@ -193,6 +196,8 @@ def main() -> int:
             out = pd.concat([out, run_split(f"OOS_stop{s}", args.oos_file, args.oos_start, args.oos_end, replace(cfg, stop_atr=s))], ignore_index=True)
         for t in (0.75, 1.25):
             out = pd.concat([out, run_split(f"OOS_trail{t}", args.oos_file, args.oos_start, args.oos_end, replace(cfg, trail_atr=t))], ignore_index=True)
+        for b in (0.75, 1.5):
+            out = pd.concat([out, run_split(f"OOS_be{b}", args.oos_file, args.oos_start, args.oos_end, replace(cfg, breakeven_atr=b))], ignore_index=True)
 
     dest = ROOT / "reports" / "paper_exit"
     dest.mkdir(parents=True, exist_ok=True)

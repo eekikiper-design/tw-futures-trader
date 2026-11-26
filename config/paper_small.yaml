@@ -14,6 +14,8 @@ exit:
   enabled: true        # 只開停損（trail 依 PAPER_EXIT_OVERLAY.md 結論關閉）
   stop_enabled: true
   trail_enabled: false
+  breakeven_enabled: false
+  breakeven_atr: 1.0
   stop_atr: 2.0
   trail_atr: 1.0
   arm_atr: 1.0

@@ -15,6 +15,7 @@ SIDE_SIGN = {"BUY": 1, "SELL": -1, "FLAT": 0}
 
 REASON_STOP = "stop_loss"
 REASON_TRAIL = "trail_take_profit"
+REASON_BREAKEVEN = "breakeven_stop"
 REASON_ROUNDING = "rounding_flat"
 
 
@@ -23,6 +24,7 @@ class ExitConfig:
     stop_atr: float = 2.0
     trail_atr: float = 1.0
     arm_atr: float = 1.0
+    breakeven_atr: float = 1.0
     lock_days: int = 2
     flat_fraction: float = 0.5
     cost_points: float = 13.0
@@ -84,13 +86,17 @@ def decide_exit(
         stopped = ExitState(lock_until=_next_lock_date(asof, cfg.lock_days))
         return ExitDecision(True, REASON_STOP, stopped, excursion, _is_locked(stopped, asof))
 
-    # 2) 移動停利（MFE 達門檻才啟動）
+    # 2) 保本停損：MFE 達門檻後，回到成本價就出（不讓獲利單變虧損單）
+    if mfe >= cfg.breakeven_atr * atr and excursion <= 0.0:
+        return ExitDecision(True, REASON_BREAKEVEN, ExitState(lock_until=state.lock_until), excursion, locked)
+
+    # 3) 移動停利（MFE 達門檻才啟動）
     if mfe >= cfg.arm_atr * atr:
         new_state = replace(new_state, trail_armed=True)
     if new_state.trail_armed and (mfe - excursion) >= cfg.trail_atr * atr:
         return ExitDecision(True, REASON_TRAIL, ExitState(lock_until=state.lock_until), excursion, locked)
 
-    # 3) 誤差平倉（小於半口且扣成本仍有利）
+    # 4) 誤差平倉（小於半口且扣成本仍有利）
     if abs(raw_contracts) < cfg.flat_fraction and excursion >= cfg.cost_points:
         return ExitDecision(True, REASON_ROUNDING, ExitState(lock_until=state.lock_until), excursion, locked)
 
