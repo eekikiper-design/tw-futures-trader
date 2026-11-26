@@ -20,6 +20,13 @@ import pandas as pd
 import yaml
 from dotenv import load_dotenv
 from tw_futures.notify import Notifier
+from tw_futures.paper_exit import (
+    ExitConfig,
+    ExitState,
+    atr_series,
+    decide_exit,
+    round_trip_cost_points,
+)
 
 load_dotenv(".env")
 
@@ -101,12 +108,99 @@ def build_record(fill_price: float | None, note: str) -> dict:
     }
 
 
+DISABLED_ATR = 1e9  # 以極大 ATR 倍數代表「規則關閉」
+
+
+def _exit_config() -> ExitConfig:
+    raw = dict(CFG.get("exit") or {})
+    base = ExitConfig()
+    stop_on = bool(raw.get("stop_enabled", True))
+    trail_on = bool(raw.get("trail_enabled", True))
+    return ExitConfig(
+        stop_atr=float(raw.get("stop_atr", base.stop_atr)) if stop_on else DISABLED_ATR,
+        trail_atr=float(raw.get("trail_atr", base.trail_atr)) if trail_on else DISABLED_ATR,
+        arm_atr=float(raw.get("arm_atr", base.arm_atr)) if trail_on else DISABLED_ATR,
+        lock_days=int(raw.get("lock_days", base.lock_days)) if stop_on else 0,
+        flat_fraction=float(raw.get("flat_fraction", base.flat_fraction)),
+        cost_points=base.cost_points,
+    )
+
+
+def apply_exit_overlay(record: dict, prev: dict | None, *, enabled: bool) -> dict:
+    """套用停損／移動停利／誤差平倉，直接改寫並回傳 record。"""
+    if not enabled:
+        return record
+    mtx = load_mtx("data/taifex/index/TMF_rolladj.csv")
+    atr = float(atr_series(mtx).iloc[-1])
+    ref = float(record["ref_price"])
+    cost = round_trip_cost_points(
+        price=ref,
+        multiplier=float(CFG["multiplier_twd"]),
+        commission_per_side=float(CFG["commission_twd_per_side"]),
+        tax_rate=float(CFG["tax_rate"]),
+        slippage_ticks=float(CFG["slippage_ticks_per_side"]),
+        tick_points=float(CFG["tick_points"]),
+    )
+    cfg = ExitConfig(**{**_exit_config().__dict__, "cost_points": round(cost, 4)})
+
+    prev = prev or {}
+    same_side = (
+        prev.get("side") == record["side"]
+        and int(prev.get("contracts") or 0) > 0
+        and record["side"] in ("BUY", "SELL")
+    )
+    state = (
+        ExitState(
+            mfe_points=float(prev.get("mfe_points") or 0.0),
+            mae_points=float(prev.get("mae_points") or 0.0),
+            trail_armed=bool(prev.get("trail_armed") or False),
+            lock_until=prev.get("lock_until") or None,
+        )
+        if same_side
+        else ExitState(lock_until=prev.get("lock_until") or None)
+    )
+    entry = float(prev.get("entry_price") or ref) if same_side else ref
+    raw_contracts = float(record["target_value_twd"]) / max(float(record["contract_notional_twd"]), 1.0)
+
+    decision = decide_exit(
+        state=state,
+        side=record["side"],
+        entry=entry,
+        close=ref,
+        atr=atr,
+        raw_contracts=raw_contracts,
+        asof=record["asof"],
+        cfg=cfg,
+    )
+    record["mfe_points"] = round(decision.state.mfe_points, 2)
+    record["mae_points"] = round(decision.state.mae_points, 2)
+    record["trail_armed"] = decision.state.trail_armed
+    record["lock_until"] = decision.state.lock_until
+    record["exit_reason"] = decision.reason
+
+    if decision.exit or decision.entry_blocked:
+        if record.get("fill_price") is None:
+            record["fill_price"] = round(ref, 2)
+            record["fill_status"] = "filled_simulated"
+        record["side"] = "FLAT"
+        record["contracts"] = 0
+        record["actual_weight"] = 0.0
+        record["weight_error"] = round(-float(record["target_weight"]), 4)
+        record["notional_twd"] = 0.0
+        reason = decision.reason or "lockout"
+        record["exit_reason"] = reason
+        record["note"] = f"{record['note']} exit:{reason}".strip()
+    return record
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--fill-price", type=float, default=None)
     parser.add_argument("--simulate-fill", action="store_true")
     parser.add_argument("--note", default="")
     parser.add_argument("--notify", action="store_true")
+    parser.add_argument("--no-exit", action="store_true", help="本次停用出場覆蓋層")
+    parser.add_argument("--force-exit", action="store_true", help="即使 config 關閉也套用出場覆蓋層（驗證用）")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     prev = None
@@ -126,6 +220,10 @@ def main() -> int:
         record["fill_price"] = record["ref_price"]
         record["fill_status"] = "filled_simulated"
         record["note"] = (record["note"] + " simulate_fill").strip()
+    exit_enabled = bool((CFG.get("exit") or {}).get("enabled", False)) or args.force_exit
+    if args.no_exit:
+        exit_enabled = False
+    record = apply_exit_overlay(record, prev, enabled=exit_enabled)
     # 1) fills：依 asof 去重後累積
     event = compute_fill_event(prev, record, float(CFG["multiplier_twd"]))
     fpath = OUT / "fills.jsonl"

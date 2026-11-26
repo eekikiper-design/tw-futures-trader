@@ -1,6 +1,6 @@
 # Paper 出場覆蓋層（停損 + ATR 移動停利 + 誤差平倉）設計
 
-> 日期：2026-11-26 ｜ 狀態：待實作 ｜ 影響範圍：`scripts/paper_daily.py`、`config/paper_small.yaml`、新增 `src/tw_futures/paper_exit.py`、新增 `scripts/backtest_paper_exit.py`
+> 日期：2026-11-26 ｜ 狀態：已實作；驗證結果見 `docs/research/PAPER_EXIT_OVERLAY.md`（`exit.enabled` 仍為 false） ｜ 影響範圍：`scripts/paper_daily.py`、`config/paper_small.yaml`、新增 `src/tw_futures/paper_exit.py`、新增 `scripts/backtest_paper_exit.py`
 
 ## 1. 問題
 
