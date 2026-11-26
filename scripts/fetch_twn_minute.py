@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""下載 SGX 富台指（TWN）tick 資料，聚合成分鐘級 OHLC。
+"""下載 SGX 富台指（TWN）tick 資料，聚合成分鐘級 OHLC（回測用）。
+
+策略：
+- 只取「近月契約」（當日 tick 數最多的交割月份，自然換月）
+- 只取「成交（MTWN）」的價格（TWN 是報價 bid/ask）
+- 過濾異常價格（FTSE 台灣指數約 2500~4000 區間外）
+- 聚合成分鐘 OHLC
 
 用法：
   python scripts/fetch_twn_minute.py --start 2026-11-20 --end 2026-11-25
-  python scripts/fetch_twn_minute.py --date 2026-11-25
-
-輸出：data/sgx/twn_minute.csv（累積 append）
+輸出：data/sgx/twn_minute.csv
 """
 
 from __future__ import annotations
@@ -13,13 +17,14 @@ from __future__ import annotations
 import argparse
 import io
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import requests
 
 OUT = Path("data/sgx/twn_minute.csv")
+PRICE_LO, PRICE_HI = 2500.0, 4000.0  # 富台指合理價格區間
 
 
 def date_to_index(date: str) -> int:
@@ -32,7 +37,7 @@ def date_to_index(date: str) -> int:
 
 
 def fetch_day(date: str) -> list[tuple]:
-    """下載一天的 tick，回傳 [(datetime, price, volume)]。"""
+    """下載一天的成交 tick，回傳 [(month, datetime, price, volume)]。"""
     idx = date_to_index(date)
     url = f"https://links.sgx.com/1.0.0/derivatives-historical/{idx}/WEBPXTICK_DT.zip"
     r = requests.get(url, timeout=180)
@@ -43,24 +48,33 @@ def fetch_day(date: str) -> list[tuple]:
     name = z.namelist()[0]
     rows = []
     d = datetime.strptime(date, "%Y-%m-%d").date()
+    month_count = Counter()
     for line in z.read(name).decode("latin-1", errors="ignore").splitlines():
         f = line.split(",")
-        if len(f) < 10 or "TWN" not in f[0]:
+        # 只取「成交」（MTWN，Commodity 前綴 M）
+        if len(f) < 10 or f[0] != "MTWN":
             continue
+        month = f[2]  # 交割月份碼
+        month_count[month] += 1
         try:
-            t = f[6]  # HHMMSS
+            t = f[6]
             hh, mm, ss = int(t[0:2]), int(t[2:4]), int(t[4:6])
             price = float(f[7])
             vol = int(f[9]) if f[9].strip() else 0
-            ts = datetime(d.year, d.month, d.day, hh, mm, ss)
-            rows.append((ts, price, vol))
+            if PRICE_LO <= price <= PRICE_HI:
+                ts = datetime(d.year, d.month, d.day, hh, mm, ss)
+                rows.append((month, ts, price, vol))
         except (ValueError, IndexError):
             continue
+    # 近月 = tick 最多的交割月份
+    if not month_count:
+        return []
+    front = month_count.most_common(1)[0][0]
+    rows = [(ts, p, v) for m, ts, p, v in rows if m == front]
     return rows
 
 
 def aggregate(rows: list[tuple]) -> list[tuple]:
-    """聚合成分鐘 OHLC。"""
     buckets = defaultdict(list)
     for ts, price, vol in rows:
         key = ts.replace(second=0)
@@ -80,7 +94,6 @@ def main() -> int:
     ap.add_argument("--date", nargs="+", default=None)
     args = ap.parse_args()
 
-    dates = []
     if args.date:
         dates = args.date
     elif args.start and args.end:
@@ -106,8 +119,8 @@ def main() -> int:
             bars = aggregate(rows)
             for ts, o, h, l, c, v in bars:
                 fh.write(f"{ts.strftime('%Y-%m-%d %H:%M:%S')},{o},{h},{l},{c},{v}\n")
-            print(f"  {date}: {len(rows)} 筆 tick → {len(bars)} 根分鐘")
-    print(f"\n完成，寫入 {OUT}，目前共 {sum(1 for _ in open(OUT))-1} 根分鐘")
+            print(f"  {date}: {len(rows)} 筆成交 → {len(bars)} 根分鐘")
+    print(f"\n完成，寫入 {OUT}")
     return 0
 
 
