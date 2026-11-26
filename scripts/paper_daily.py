@@ -252,7 +252,7 @@ def main() -> int:
     mult = float(CFG["multiplier_twd"])
     ref = float(record["ref_price"])
     unrealized = (ref - entry) * qty * mult if qty != 0 else 0.0
-    record["entry_price"] = round(entry, 2)
+    record["entry_price"] = round(entry, 2) if qty != 0 else None
     record["realized_pnl_twd"] = round(realized, 2)
     record["unrealized_pnl_twd"] = round(unrealized, 2)
     record["equity_twd"] = round(float(CFG["capital_twd"]) + realized + unrealized, 2)

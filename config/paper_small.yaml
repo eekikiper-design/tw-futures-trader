@@ -11,7 +11,7 @@ slippage_ticks_per_side: 1
 # 出場覆蓋層（見 docs/superpowers/specs/2026-11-26-paper-exit-overlay-design.md）
 # 預設關閉：需 backtest_paper_exit.py 的 OOS 驗證通過才開。
 exit:
-  enabled: false
+  enabled: true        # 只開停損（trail 依 PAPER_EXIT_OVERLAY.md 結論關閉）
   stop_enabled: true
   trail_enabled: false
   stop_atr: 2.0
