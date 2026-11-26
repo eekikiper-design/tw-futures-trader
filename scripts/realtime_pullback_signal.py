@@ -26,7 +26,7 @@ TRAIL = 0.008
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--minutes", type=int, default=390)
-    ap.add_argument("--out", type=str, default="data/intraday/realtime_pullback.csv")
+    ap.add_argument("--out", type=str, default=None, help="輸出檔（預設帶日期，避免覆寫）")
     args = ap.parse_args()
     load_dotenv(".env")
     import shioaji as sj
@@ -41,6 +41,8 @@ def main() -> int:
         fut_to_sym[(c.code if c else fut_r1)[:3]] = sym  # master code 前3字元
     S = {code: {"sym": sym, "state": "idle", "open": None, "morning_low": None,
                 "entry": None, "peak": None, "stop": None} for code, sym in fut_to_sym.items()}
+    if args.out is None:
+        args.out = f"data/intraday/realtime_pullback_{datetime.now().strftime('%Y%m%d')}.csv"
     out = Path(args.out); out.parent.mkdir(parents=True, exist_ok=True)
     f = open(out, "a", newline="", encoding="utf-8")
     w = csv.writer(f)

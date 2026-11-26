@@ -61,7 +61,7 @@ def pair_stats(futures, a, b):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--minutes", type=int, default=390)
-    ap.add_argument("--out", type=str, default="data/intraday/realtime_observer.csv")
+    ap.add_argument("--out", type=str, default=None, help="輸出檔（預設帶日期，避免覆寫）")
     args = ap.parse_args()
     load_dotenv(".env")
     import shioaji as sj
@@ -98,6 +98,8 @@ def main() -> int:
             f = api.contracts.get(c)
             if f: api.subscribe(f, quote_type=sj.QuoteType.BidAsk)
 
+    if args.out is None:
+        args.out = f"data/intraday/realtime_observer_{datetime.now().strftime('%Y%m%d')}.csv"
     out = Path(args.out); out.parent.mkdir(parents=True, exist_ok=True)
     print(f"開始記錄，寫入 {out}")
     with open(out, "a", newline="", encoding="utf-8") as f:
