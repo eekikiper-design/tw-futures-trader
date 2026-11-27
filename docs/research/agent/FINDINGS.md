@@ -1162,3 +1162,14 @@ Full Sharpe -0.073、MDD -31.4%。
 - bug：pipeline 過濾用「MTWN 前綴」，漏掉 2024 年的「TWN Side=T」成交
 - 修正：改過濾「Side=T（成交）」，資料回溯到 2024-01-02（重新下載中）
 - 影響：回測期間從 1.7 年可擴大到 ~2.9 年（2024-01~2026-11）
+
+
+## 2026-11-27 ｜ 確認 SGX 資料格式（官方 TickData_structure.dat）
+- 欄位：Commodity(5)/Type(1)/Month(1)/Year(4)/Strike(7)/Date(8)/Time(6)/
+  Price(10)/MessageCode(1)/Volume(5)
+- Message Code：B=買價 A=賣價 T=成交（T=Traded 才是成交）
+- 正確解析：f[7]=價格、f[8]=MessageCode、f[9]=量
+- ★ 修正：成交過濾 = f[8]=="T"（不是「MTWN 前綴」）
+- 「M 前綴（MTWN）」≠成交代號；Message Code T 才是
+- 2026-03-03 SGX 原始資料「真實異常」：TWN報價 -62~68635（垃圾）、MTWN成交 ~690（比正常低4倍）
+- 原則修正：不「隨意過濾」（跳空>15%刪除是錯的），應查清異常原因
