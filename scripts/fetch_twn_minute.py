@@ -55,8 +55,10 @@ def fetch_day(date: str) -> list[tuple]:
     month_count = Counter()
     for line in z.read(name).decode("latin-1", errors="ignore").splitlines():
         f = line.split(",")
-        # 只取「成交」（MTWN，Commodity 前綴 M）
-        if len(f) < 10 or f[0] != "MTWN":
+        # 只取「成交」：Commodity 含 TWN，且 Side(欄位8) == "T"（成交）
+        if len(f) < 10 or "TWN" not in f[0]:
+            continue
+        if f[8] != "T":
             continue
         month = f[2]  # 交割月份碼
         month_count[month] += 1
