@@ -21,7 +21,7 @@ def main() -> int:
     txf = txf.set_index("time")["close"]
 
     # 富台指（美元）
-    twn = pd.read_csv("data/sgx/twn_minute.csv", parse_dates=["ts"])
+    twn = pd.read_csv("data/sgx/twn/twn_1min.csv", parse_dates=["ts"])
     twn = twn.set_index("ts")["close"]
 
     # 匯率 USD/TWD（日頻）

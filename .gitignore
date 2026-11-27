@@ -52,6 +52,10 @@ data/contract_adj/
 
 data/reference/
 
+# SGX raw data (large CSV, regenerable via scripts/fetch_twn_minute.py)
+data/sgx/*.csv
+data/sgx/twn/*.csv
+
 .env.bak*
 .env.save
 .env.save*

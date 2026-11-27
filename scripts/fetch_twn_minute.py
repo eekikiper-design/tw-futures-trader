@@ -9,7 +9,7 @@
 
 用法：
   python scripts/fetch_twn_minute.py --start 2026-11-20 --end 2026-11-25
-輸出：data/sgx/twn_minute.csv
+輸出：data/sgx/twn/twn_1min.csv
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 import requests
 
-OUT = Path("data/sgx/twn_minute.csv")
+OUT = Path("data/sgx/twn/twn_1min.csv")
 
 
 def date_to_index(date: str) -> int:
