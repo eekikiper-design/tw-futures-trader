@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
-"""台指期(TXF) vs 富台指(TWN) 價差即時監控（PAPER，不下單）。
+"""台指期(TXF) vs 富台指(TWN) 價差即時監控 + 訊號 + 倉位管理 + 通知（PAPER，不下單）。
 
 資料源：
-  - 台指期 TXF 夜盤：Shioaji（即時 bid/ask，近月契約）
-  - 富台指 TWN：yfinance 1 分鐘（輪詢，可能延遲；近月 TWN-Z26.SI 等）
-  - 富台指 proxy FLTW：yfinance（美股即時，交叉驗證）
+  - 台指期 TXF 夜盤：Shioaji 即時 bid/ask（近月）
+  - 富台指 TWN：yfinance 1 分鐘輪詢（近月 TWN-Z26.SI 等）
   - 匯率 USD/TWD：yfinance
 
-訊號（優化後指標）：Z-score = (價差 − 10日均) / 10日σ
-  進場 |Z|>2、出場 |Z|<0.5（滯後）
+訊號（優化後）：Z-score，進場 |Z|>2、出場 |Z|<0.5（滯後）、10 日窗
+
+倉位管理（持久化，一筆一筆做，平倉後才能再進）：
+  data/sgx/position.json = {"state":"flat|long|short","entry":{...},"ts":...}
 
 輸出：
-  data/sgx/spread_monitor.csv（每分鐘 append）
-  reports/sgx/spread_signal.json（最新狀態）
+  data/sgx/spread_monitor.csv（每分鐘流水）
+  reports/sgx/spread_signal.json（最新狀態 + 心跳，供 agent/watchdog 讀）
+  進出場時：Telegram 通知「你」＋寫 signal.json 通知「我(agent)」
 
 用法：
   python scripts/monitor_spread.py --once          # 抓一次
-  python scripts/monitor_spread.py --minutes 390   # 監控 390 分鐘
+  python scripts/monitor_spread.py --minutes 840   # 夜盤監控（15:00~05:00）
 """
 
 from __future__ import annotations
@@ -39,10 +41,41 @@ from tw_futures.data.sgx_twn import load_twn_daily  # noqa: E402
 
 OUT_CSV = Path("data/sgx/spread_monitor.csv")
 OUT_JSON = Path("reports/sgx/spread_signal.json")
+POSITION = Path("data/sgx/position.json")
 
 ENTRY_Z = 2.0
 EXIT_HYST = 0.5
 WINDOW = 10
+
+
+def load_position() -> dict:
+    if POSITION.exists():
+        try:
+            return json.loads(POSITION.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {"state": "flat", "entry": None, "ts": None}
+
+
+def save_position(pos: dict):
+    POSITION.parent.mkdir(parents=True, exist_ok=True)
+    POSITION.write_text(json.dumps(pos, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def send_telegram(text: str) -> bool:
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
+    if not token or not chat_id:
+        return False
+    try:
+        import urllib.parse
+        import urllib.request
+        url = f"https://api.telegram.org/bot{token}/sendMessage"
+        data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
+        with urllib.request.urlopen(url, data=data, timeout=10):
+            return True
+    except Exception:
+        return False
 
 
 def load_baseline() -> dict:
@@ -74,33 +107,6 @@ def fetch_twn_price() -> dict:
     return {}
 
 
-def fetch_fltw_price() -> float | None:
-    try:
-        h = yf.Ticker("FLTW").history(period="1d", interval="1m")
-        if len(h):
-            return float(h.Close.iloc[-1])
-    except Exception:
-        pass
-    return None
-
-
-def send_telegram(text: str) -> bool:
-    """用 TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID 直接發訊息（不依賴 bot 長輪詢）。"""
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
-    if not token or not chat_id:
-        return False
-    try:
-        import urllib.parse
-        import urllib.request
-        url = f"https://api.telegram.org/bot{token}/sendMessage"
-        data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
-        with urllib.request.urlopen(url, data=data, timeout=10):
-            return True
-    except Exception:
-        return False
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
@@ -114,7 +120,7 @@ def main() -> int:
     import shioaji as sj
     api = sj.Shioaji()
     api.login(api_key=os.environ["SJ_API_KEY"].strip(), secret_key=os.environ["SJ_SEC_KEY"].strip())
-    txf = api.contracts.futures("TXF")[0]  # 近月
+    txf = api.contracts.futures("TXF")[0]
     print(f"TXF 近月 = {txf.code}")
 
     txf_latest = {}
@@ -125,50 +131,69 @@ def main() -> int:
             txf_latest["ask"] = float(bidask.ask_price[0])
             txf_latest["ts"] = datetime.now().isoformat(timespec="seconds")
     api.subscribe(txf, quote_type=sj.QuoteType.BidAsk)
-    time.sleep(3)  # 等第一筆 bid/ask
+    time.sleep(3)
 
-    state = {"prev_signal": "觀望"}
+    pos = load_position()
+    print(f"目前倉位：{pos['state']}")
 
     def step():
         twn = fetch_twn_price()
-        fltw = fetch_fltw_price()
         fx_now = yf.Ticker("TWD=X").fast_info.last_price
         bid = txf_latest.get("bid")
         ask = txf_latest.get("ask")
+        now = datetime.now().isoformat(timespec="seconds")
         if not twn or not bid or not fx_now:
-            print("資料不齊（TWN/TXF/FX），跳過")
             return
         txf_mid = (bid + ask) / 2
         twn_twd = twn["twn_price"] * float(fx_now)
         spread = np.log(txf_mid) - np.log(twn_twd)
         z = (spread - baseline["mean"]) / baseline["std"]
+
+        # 倉位管理（一筆一筆做）
+        state = pos["state"]
+        signal = None
+        if state == "flat":
+            if z < -ENTRY_Z:
+                state = "long"; signal = f"🟢 買入訊號（做多價差）：Z={z:+.2f}"
+            elif z > ENTRY_Z:
+                state = "short"; signal = f"🔴 買入訊號（做空價差）：Z={z:+.2f}"
+        elif state == "long":
+            if z >= -EXIT_HYST:
+                state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"
+        elif state == "short":
+            if z <= EXIT_HYST:
+                state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"
+
+        if signal:
+            pos["state"] = state
+            pos["entry"] = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
+                            "txf": round(txf_mid, 1), "twn": twn["twn_price"]}
+            pos["ts"] = now
+            save_position(pos)
+            msg = (f"{signal}\nTXF={txf_mid:.0f} TWN={twn['twn_price']:.1f} "
+                   f"價差={float(spread):.4f}")
+            send_telegram(msg)  # 通知「你」
+
+        # 寫最新狀態（含心跳，供 agent/watchdog 讀）
         res = {
-            "ts": datetime.now().isoformat(timespec="seconds"),
-            "txf_code": txf.code, "txf_bid": bid, "txf_ask": ask, "txf_mid": round(txf_mid, 1),
+            "ts": now, "heartbeat": now,
+            "txf_code": txf.code, "txf_mid": round(txf_mid, 1),
             "twn_sym": twn.get("twn_sym"), "twn_price": twn.get("twn_price"),
-            "fltw_price": fltw, "usdtwd": round(float(fx_now), 4),
-            "twn_twd": round(twn_twd, 1), "spread": round(float(spread), 5), "z": round(float(z), 3),
+            "usdtwd": round(float(fx_now), 4), "spread": round(float(spread), 5),
+            "z": round(float(z), 3), "position": state, "signal": signal,
         }
-        OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
+        OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+        OUT_JSON.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+
         first = not OUT_CSV.exists()
+        OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
         with open(OUT_CSV, "a", encoding="utf-8") as f:
             if first:
                 f.write(",".join(res.keys()) + "\n")
             f.write(",".join("" if v is None else str(v) for v in res.values()) + "\n")
-        OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-        OUT_JSON.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
-        signal = "多價差" if z < -ENTRY_Z else ("空價差" if z > ENTRY_Z else "觀望")
-        print(f"[{res['ts']}] TXF={txf_mid:.0f} TWN={twn['twn_price']:.1f} "
-              f"價差={float(spread):.4f} Z={z:+.2f} → {signal}")
-        # 訊號變化（Z 突破 ±2）→ Telegram 推播
-        if signal != state["prev_signal"]:
-            if signal != "觀望":
-                send_telegram(f"⚠️ 台指/富台指 價差訊號：Z={z:+.2f} → {signal}\n"
-                              f"TXF={txf_mid:.0f} TWN={twn['twn_price']:.1f} 價差={float(spread):.4f}")
-            elif state["prev_signal"] != "觀望":
-                send_telegram(f"✅ 價差回歸平倉訊號：Z={z:+.2f} → 觀望\n"
-                              f"TXF={txf_mid:.0f} TWN={twn['twn_price']:.1f}")
-            state["prev_signal"] = signal
+
+        tag = {"flat": "觀望", "long": "持多價差", "short": "持空價差"}[state]
+        print(f"[{now}] TXF={txf_mid:.0f} TWN={twn['twn_price']:.1f} Z={z:+.2f} → {tag}")
 
     if args.once:
         step()
