@@ -84,6 +84,23 @@ def fetch_fltw_price() -> float | None:
     return None
 
 
+def send_telegram(text: str) -> bool:
+    """用 TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID 直接發訊息（不依賴 bot 長輪詢）。"""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
+    if not token or not chat_id:
+        return False
+    try:
+        import urllib.parse
+        import urllib.request
+        url = f"https://api.telegram.org/bot{token}/sendMessage"
+        data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
+        with urllib.request.urlopen(url, data=data, timeout=10):
+            return True
+    except Exception:
+        return False
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
@@ -109,6 +126,8 @@ def main() -> int:
             txf_latest["ts"] = datetime.now().isoformat(timespec="seconds")
     api.subscribe(txf, quote_type=sj.QuoteType.BidAsk)
     time.sleep(3)  # 等第一筆 bid/ask
+
+    state = {"prev_signal": "觀望"}
 
     def step():
         twn = fetch_twn_price()
@@ -141,6 +160,15 @@ def main() -> int:
         signal = "多價差" if z < -ENTRY_Z else ("空價差" if z > ENTRY_Z else "觀望")
         print(f"[{res['ts']}] TXF={txf_mid:.0f} TWN={twn['twn_price']:.1f} "
               f"價差={float(spread):.4f} Z={z:+.2f} → {signal}")
+        # 訊號變化（Z 突破 ±2）→ Telegram 推播
+        if signal != state["prev_signal"]:
+            if signal != "觀望":
+                send_telegram(f"⚠️ 台指/富台指 價差訊號：Z={z:+.2f} → {signal}\n"
+                              f"TXF={txf_mid:.0f} TWN={twn['twn_price']:.1f} 價差={float(spread):.4f}")
+            elif state["prev_signal"] != "觀望":
+                send_telegram(f"✅ 價差回歸平倉訊號：Z={z:+.2f} → 觀望\n"
+                              f"TXF={txf_mid:.0f} TWN={twn['twn_price']:.1f}")
+            state["prev_signal"] = signal
 
     if args.once:
         step()
