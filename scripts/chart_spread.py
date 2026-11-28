@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""產生「台指期 vs 富台指」三層圖（正規化走勢 + log價差進出場 + Z-score）。
+
+輸出：reports/sgx/txf_vs_twn_spread.html（可每日重跑更新）
+
+用法：python scripts/chart_spread.py
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import yfinance as yf
+
+sys.path.insert(0, str(Path("src").resolve()))
+from tw_futures.data.sgx_twn import load_twn_daily  # noqa: E402
+
+
+def main() -> int:
+    txf = pd.read_csv("data/intraday/TXF_1min.csv", parse_dates=["time"]).set_index("time")["close"]
+    twn_d = load_twn_daily()
+    fx = yf.Ticker("TWD=X").history(period="max")["Close"]
+    fx.index = fx.index.tz_localize(None).normalize()
+    txf_d = txf.resample("D").last().dropna()
+    both = pd.concat([txf_d, twn_d], axis=1, join="inner").dropna()
+    both.columns = ["txf", "twn"]
+    fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
+    twn_twd = both.twn * both.index.normalize().map(fx_map).values
+
+    txf_n = both.txf / both.txf.iloc[0]
+    twn_n = twn_twd / twn_twd.iloc[0]
+    spread = np.log(txf_n) - np.log(twn_n)
+    roll_mean = spread.rolling(10).mean().shift(1)
+    roll_std = spread.rolling(10).std().shift(1)
+    z = (spread - roll_mean) / roll_std
+
+    markers = []
+    state = 0
+    for t in range(len(spread)):
+        zt = z.iloc[t]
+        if np.isnan(zt):
+            continue
+        d = spread.index[t].strftime("%Y-%m-%d")
+        if state == 0:
+            if zt < -2:
+                state = 1
+                markers.append({"time": d, "position": "belowBar", "color": "#26a69a", "shape": "arrowUp", "text": "做多"})
+            elif zt > 2:
+                state = -1
+                markers.append({"time": d, "position": "aboveBar", "color": "#ef5350", "shape": "arrowDown", "text": "做空"})
+        elif state == 1:
+            if zt >= -0.5:
+                state = 0
+                markers.append({"time": d, "position": "aboveBar", "color": "#e0e0e0", "shape": "circle", "text": "平倉"})
+        elif state == -1:
+            if zt <= 0.5:
+                state = 0
+                markers.append({"time": d, "position": "belowBar", "color": "#e0e0e0", "shape": "circle", "text": "平倉"})
+
+    def to_series(s):
+        return [{"time": d.strftime("%Y-%m-%d"), "value": round(float(v), 4)} for d, v in s.items()]
+
+    txf_series = to_series(txf_n)
+    twn_series = to_series(twn_n)
+    spread_series = to_series(spread)
+    mean_series = [{"time": d.strftime("%Y-%m-%d"), "value": round(float(v), 4)} for d, v in roll_mean.items() if not np.isnan(v)]
+    z_series = [{"time": d.strftime("%Y-%m-%d"), "value": round(float(v), 3)} for d, v in z.items() if not np.isnan(v)]
+
+    html = '''<!DOCTYPE html><html><head><meta charset="utf-8"><title>台指期 vs 富台指 價差 + 進出場</title>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>body{font-family:sans-serif;margin:0;background:#131722;color:#d1d4dc}#hdr{padding:8px 16px;font-size:14px;border-bottom:1px solid #2a2e39}</style></head><body>
+<div id="hdr">台指期 vs 富台指（換台幣）｜上：正規化走勢｜中：log價差+10日均+進出場｜下：Z-score</div>
+<div id="c1" style="width:100%;height:42vh"></div>
+<div id="c2" style="width:100%;height:28vh"></div>
+<div id="c3" style="width:100%;height:25vh"></div>
+<script>
+const TXF=__TXF__, TWN=__TWN__, SPREAD=__SPREAD__, MEAN=__MEAN__, MARKERS=__MARKERS__, Z=__Z__;
+const opts={layout:{background:{color:'#131722'},textColor:'#d1d4dc'},grid:{vertLines:{color:'#1e222d'},horzLines:{color:'#1e222d'}},timeScale:{borderColor:'#2a2e39'},rightPriceScale:{borderColor:'#2a2e39'}};
+const c1=LightweightCharts.createChart(document.getElementById('c1'),opts);
+c1.addLineSeries({color:'#42a5f5',lineWidth:2}).setData(TXF);
+c1.addLineSeries({color:'#ffa726',lineWidth:2}).setData(TWN);
+c1.timeScale().fitContent();
+const c2=LightweightCharts.createChart(document.getElementById('c2'),opts);
+const s=c2.addHistogramSeries({}); s.setData(SPREAD.map(x=>({time:x.time,value:x.value,color:x.value>=0?'#26a69a':'#ef5350'})));
+const m=c2.addLineSeries({color:'#e0e0e0',lineWidth:1,lineStyle:2,priceLineVisible:false}); m.setData(MEAN);
+s.setMarkers(MARKERS);
+c2.timeScale().fitContent();
+const c3=LightweightCharts.createChart(document.getElementById('c3'),opts);
+const zs=c3.addLineSeries({color:'#b39ddb',lineWidth:1}); zs.setData(Z);
+zs.createPriceLine({price:2,color:'#ef5350',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'+2'});
+zs.createPriceLine({price:-2,color:'#ef5350',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'-2'});
+zs.createPriceLine({price:0.5,color:'#26a69a',lineWidth:1,lineStyle:1,axisLabelVisible:false,title:'+0.5'});
+zs.createPriceLine({price:-0.5,color:'#26a69a',lineWidth:1,lineStyle:1,axisLabelVisible:false,title:'-0.5'});
+c3.timeScale().fitContent();
+</script></body></html>'''
+    html = (html.replace("__TXF__", json.dumps(txf_series))
+                .replace("__TWN__", json.dumps(twn_series))
+                .replace("__SPREAD__", json.dumps(spread_series))
+                .replace("__MEAN__", json.dumps(mean_series))
+                .replace("__MARKERS__", json.dumps(markers))
+                .replace("__Z__", json.dumps(z_series)))
+    out = Path("reports/sgx/txf_vs_twn_spread.html")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(html, encoding="utf-8")
+    print(f"已產生 {out}（{len(spread_series)} 日、{len(markers)} 個進出場標記）")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
