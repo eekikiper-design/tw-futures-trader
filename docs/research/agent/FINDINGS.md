@@ -1248,3 +1248,14 @@ Full Sharpe -0.073、MDD -31.4%。
 - ★ 更正結論：富台指來回成本 ≈ 0.03%（跟我原始回測假設一致）
   → 策略「+14.3%、Sharpe 1.84」是「成立的」，不是被滑價吃掉的假象
 - 之前「0.26%~1.75%」是「11-24/25 高波動日 + 中位bid/ask方法錯誤」造成的
+
+
+## 2026-11-28 ｜ ✅ SGX 官方權威依據：富台指價差 = 1.5 bps（已核實）
+- 權威來源（SGX 官方 Factsheet，2026-07）：
+  https://api2.sgx.com/sites/default/files/2026-08/SGX%20FTSE%20Taiwan%20Index%20Futures%20and%20Options%20Factsheet%20%28EN%29%20%28Jul%202026%29.pdf
+- 官方原文：「1-2 ticks (1.5bps) bid-offer spreads across Asia, Europe and US trading sessions」
+- 換算：tick=0.25點；1~2 ticks = 0.25~0.50點 ≈ 0.75~1.5 bps
+- 來回成本 = TWN 1.5bps + TXF ~0.018% ≈ 0.03%（與原始回測一致）
+- ★ 結論：策略「+14.3%、Sharpe 1.84」成立；成本 0.03% 正確
+- 教訓：自算「中位 bid − 中位 ask」會混入盤中走動，得 0.26%~1.75% 假高值，
+  未先查 SGX 官方就當結論 → 錯誤。任何「自算市場微結構數據」先對照權威來源
