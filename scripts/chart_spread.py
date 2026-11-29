@@ -71,31 +71,41 @@ def main() -> int:
     z_series = [{"time": d.strftime("%Y-%m-%d"), "value": round(float(v), 3)} for d, v in z.items() if not np.isnan(v)]
 
     html = '''<!DOCTYPE html><html><head><meta charset="utf-8"><title>台指期 vs 富台指 價差 + 進出場</title>
+<meta http-equiv="refresh" content="60">
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>body{font-family:sans-serif;margin:0;background:#131722;color:#d1d4dc}#hdr{padding:8px 16px;font-size:14px;border-bottom:1px solid #2a2e39}</style></head><body>
-<div id="hdr">台指期 vs 富台指（換台幣）｜上：正規化走勢｜中：log價差+10日均+進出場｜下：Z-score</div>
+<div id="hdr">台指期 vs 富台指（換台幣）｜上：正規化走勢｜中：log價差+10日均+進出場｜下：Z-score｜每 60 秒自動刷新</div>
 <div id="c1" style="width:100%;height:42vh"></div>
 <div id="c2" style="width:100%;height:28vh"></div>
 <div id="c3" style="width:100%;height:25vh"></div>
 <script>
 const TXF=__TXF__, TWN=__TWN__, SPREAD=__SPREAD__, MEAN=__MEAN__, MARKERS=__MARKERS__, Z=__Z__;
-const opts={layout:{background:{color:'#131722'},textColor:'#d1d4dc'},grid:{vertLines:{color:'#1e222d'},horzLines:{color:'#1e222d'}},timeScale:{borderColor:'#2a2e39'},rightPriceScale:{borderColor:'#2a2e39'}};
+const opts={layout:{background:{color:'#131722'},textColor:'#d1d4dc'},grid:{vertLines:{color:'#1e222d'},horzLines:{color:'#1e222d'}},timeScale:{borderColor:'#2a2e39',rightOffset:2},rightPriceScale:{borderColor:'#2a2e39'}};
 const c1=LightweightCharts.createChart(document.getElementById('c1'),opts);
 c1.addLineSeries({color:'#42a5f5',lineWidth:2}).setData(TXF);
 c1.addLineSeries({color:'#ffa726',lineWidth:2}).setData(TWN);
-c1.timeScale().fitContent();
 const c2=LightweightCharts.createChart(document.getElementById('c2'),opts);
 const s=c2.addHistogramSeries({}); s.setData(SPREAD.map(x=>({time:x.time,value:x.value,color:x.value>=0?'#26a69a':'#ef5350'})));
 const m=c2.addLineSeries({color:'#e0e0e0',lineWidth:1,lineStyle:2,priceLineVisible:false}); m.setData(MEAN);
 s.setMarkers(MARKERS);
-c2.timeScale().fitContent();
 const c3=LightweightCharts.createChart(document.getElementById('c3'),opts);
 const zs=c3.addLineSeries({color:'#b39ddb',lineWidth:1}); zs.setData(Z);
 zs.createPriceLine({price:2,color:'#ef5350',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'+2'});
 zs.createPriceLine({price:-2,color:'#ef5350',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'-2'});
 zs.createPriceLine({price:0.5,color:'#26a69a',lineWidth:1,lineStyle:1,axisLabelVisible:false,title:'+0.5'});
 zs.createPriceLine({price:-0.5,color:'#26a69a',lineWidth:1,lineStyle:1,axisLabelVisible:false,title:'-0.5'});
-c3.timeScale().fitContent();
+// 時間軸同步：3 個面板共用同一個時間軸（縮放/捲動連動）
+const charts=[c1,c2,c3];
+let syncing=false;
+charts.forEach((ch,i)=>{
+  ch.timeScale().subscribeVisibleLogicalRangeChange((range)=>{
+    if(syncing||!range) return;
+    syncing=true;
+    charts.forEach((other,j)=>{ if(j!==i) other.timeScale().setVisibleLogicalRange(range); });
+    syncing=false;
+  });
+});
+charts.forEach(ch=>ch.timeScale().fitContent());
 </script></body></html>'''
     html = (html.replace("__TXF__", json.dumps(txf_series))
                 .replace("__TWN__", json.dumps(twn_series))
