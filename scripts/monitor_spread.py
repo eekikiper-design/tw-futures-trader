@@ -47,6 +47,29 @@ ENTRY_Z = 2.0
 EXIT_HYST = 0.5
 WINDOW = 10
 
+FX_CACHE = Path("data/sgx/usdtwd_daily.csv")
+
+
+def load_fx_daily() -> pd.Series:
+    """載入 USD/TWD 日資料：有今日快取就用快取，否則重抓（固定範圍 + 超時）。
+
+    網路不穩時 yfinance 的 period="max" 大下載易卡死，改用「快取 + 固定範圍」。
+    """
+    now = pd.Timestamp.now()
+    if FX_CACHE.exists():
+        try:
+            fx = pd.read_csv(FX_CACHE, index_col=0, parse_dates=True).squeeze()
+            if len(fx) and (now.normalize() - fx.index[-1].normalize()).days <= 1:
+                return fx
+        except Exception:
+            pass
+    # 重抓：固定範圍（涵蓋 TWN 資料起點 2024），加超時，避免 period="max" 大下載卡死
+    fx = yf.Ticker("TWD=X").history(start="2023-06-01", timeout=15)["Close"]
+    fx.index = fx.index.tz_localize(None).normalize()
+    FX_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    fx.to_csv(FX_CACHE)
+    return fx
+
 
 def load_position() -> dict:
     if POSITION.exists():
@@ -81,8 +104,7 @@ def send_telegram(text: str) -> bool:
 def load_baseline() -> dict:
     txf = pd.read_csv("data/intraday/TXF_1min.csv", parse_dates=["time"]).set_index("time")["close"]
     twn_d = load_twn_daily()
-    fx = yf.Ticker("TWD=X").history(period="max")["Close"]
-    fx.index = fx.index.tz_localize(None).normalize()
+    fx = load_fx_daily()
     txf_d = txf.resample("D").last().dropna()
     both = pd.concat([txf_d, twn_d], axis=1, join="inner").dropna()
     both.columns = ["txf", "twn"]
@@ -99,7 +121,7 @@ def load_baseline() -> dict:
 def fetch_twn_price() -> dict:
     for sym in ["TWN-Z26.SI", "TWN-X26.SI", "TWN-H27.SI", "TWN-F27.SI"]:
         try:
-            h = yf.Ticker(sym).history(period="1d", interval="1m")
+            h = yf.Ticker(sym).history(period="1d", interval="1m", timeout=15)
             if len(h):
                 return {"twn_sym": sym, "twn_price": float(h.Close.iloc[-1])}
         except Exception:
@@ -138,7 +160,10 @@ def main() -> int:
 
     def step():
         twn = fetch_twn_price()
-        fx_now = yf.Ticker("TWD=X").fast_info.last_price
+        try:
+            fx_now = yf.Ticker("TWD=X").fast_info.last_price
+        except Exception:
+            fx_now = None
         bid = txf_latest.get("bid")
         ask = txf_latest.get("ask")
         now = datetime.now().isoformat(timespec="seconds")
