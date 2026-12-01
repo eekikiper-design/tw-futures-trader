@@ -21,25 +21,49 @@ from tw_futures.data.sgx_twn import load_twn_daily  # noqa: E402
 
 
 def main() -> int:
-    txf = pd.read_csv("data/intraday/TXF_1min.csv", parse_dates=["time"]).set_index("time")["close"]
-    twn_d = load_twn_daily()
+    # 六年資料（2021-2023 ext + 2024-2026 current）
+    txf = pd.concat([
+        pd.read_csv("data/intraday/TXF_1min_ext.csv", parse_dates=["time"]).set_index("time")["close"],
+        pd.read_csv("data/intraday/TXF_1min.csv", parse_dates=["time"]).set_index("time")["close"],
+    ])
+    txf = txf[~txf.index.duplicated(keep="last")].sort_index()
+    twn = pd.concat([
+        pd.read_csv("data/sgx/twn/twn_1min_ext.csv", parse_dates=["ts"]).set_index("ts")["close"],
+        pd.read_csv("data/sgx/twn/twn_1min.csv", parse_dates=["ts"]).set_index("ts")["close"],
+    ])
+    twn = twn[~twn.index.duplicated(keep="last")].sort_index()
+    m = ~((twn.index.hour < 5) | ((twn.index.hour == 5) & (twn.index.minute < 15)))
+    twn = twn[m]
+
     fx = yf.Ticker("TWD=X").history(period="max")["Close"]
     fx.index = fx.index.tz_localize(None).normalize()
     txf_d = txf.resample("D").last().dropna()
+    twn_d = twn.resample("D").last().dropna()
     both = pd.concat([txf_d, twn_d], axis=1, join="inner").dropna()
     both.columns = ["txf", "twn"]
-    fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
-    twn_twd = both.twn * both.index.normalize().map(fx_map).values
+    # 排除換月日（TWN 接縫）
+    fm = pd.read_csv("data/sgx/twn/twn_frontmonth.csv", parse_dates=["date"]).set_index("date")["front_month"]
+    roll_days = set(pd.Timestamp(d).normalize() for d in fm.index[fm != fm.shift(1)])
+    both = both.drop(both.index[both.index.normalize().isin(roll_days)])
 
+    fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
+    fx_hist = both.index.normalize().map(fx_map).values
+
+    # 正規化走勢（換台幣：TWN × 匯率）
+    twn_twd = both.twn * fx_hist
     txf_n = both.txf / both.txf.iloc[0]
     twn_n = twn_twd / twn_twd.iloc[0]
-    spread = np.log(txf_n) - np.log(twn_n)
+    # 價差：w=0.25 加權（s = ln(TXF) − ln(TWN) − 0.25×ln(FX)）
+    W_COEF = 0.25
+    spread = pd.Series(np.log(both.txf.values) - np.log(both.twn.values) - W_COEF * np.log(fx_hist), index=both.index)
     roll_mean = spread.rolling(10).mean().shift(1)
     roll_std = spread.rolling(10).std().shift(1)
     z = (spread - roll_mean) / roll_std
 
+    STOP_PCT = 0.02
     markers = []
     state = 0
+    entry_spread = None
     for t in range(len(spread)):
         zt = z.iloc[t]
         if np.isnan(zt):
@@ -47,19 +71,25 @@ def main() -> int:
         d = spread.index[t].strftime("%Y-%m-%d")
         if state == 0:
             if zt < -2:
-                state = 1
+                state = 1; entry_spread = spread.iloc[t]
                 markers.append({"time": d, "position": "belowBar", "color": "#26a69a", "shape": "arrowUp", "text": "做多"})
             elif zt > 2:
-                state = -1
+                state = -1; entry_spread = spread.iloc[t]
                 markers.append({"time": d, "position": "aboveBar", "color": "#ef5350", "shape": "arrowDown", "text": "做空"})
         elif state == 1:
             if zt >= -0.5:
                 state = 0
                 markers.append({"time": d, "position": "aboveBar", "color": "#e0e0e0", "shape": "circle", "text": "平倉"})
+            elif (spread.iloc[t] - entry_spread) < -STOP_PCT:
+                state = 0
+                markers.append({"time": d, "position": "aboveBar", "color": "#ff7043", "shape": "circle", "text": "停損"})
         elif state == -1:
             if zt <= 0.5:
                 state = 0
                 markers.append({"time": d, "position": "belowBar", "color": "#e0e0e0", "shape": "circle", "text": "平倉"})
+            elif (entry_spread - spread.iloc[t]) < -STOP_PCT:
+                state = 0
+                markers.append({"time": d, "position": "belowBar", "color": "#ff7043", "shape": "circle", "text": "停損"})
 
     def to_series(s):
         return [{"time": d.strftime("%Y-%m-%d"), "value": round(float(v), 4)} for d, v in s.items()]
