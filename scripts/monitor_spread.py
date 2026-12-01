@@ -104,12 +104,32 @@ def send_telegram(text: str) -> bool:
 
 
 def load_baseline() -> dict:
-    txf = pd.read_csv("data/intraday/TXF_1min.csv", parse_dates=["time"]).set_index("time")["close"]
-    twn_d = load_twn_daily()
+    """六年 baseline（2021-2023 ext + 2024-2026 current），排除凌晨盤 + 換月日。"""
+    # 台指期：六年
+    txf = pd.concat([
+        pd.read_csv("data/intraday/TXF_1min_ext.csv", parse_dates=["time"]).set_index("time")["close"],
+        pd.read_csv("data/intraday/TXF_1min.csv", parse_dates=["time"]).set_index("time")["close"],
+    ])
+    txf = txf[~txf.index.duplicated(keep="last")].sort_index()
+    # 富台指：六年，排除凌晨盤（00:00-05:15）
+    twn = pd.concat([
+        pd.read_csv("data/sgx/twn/twn_1min_ext.csv", parse_dates=["ts"]).set_index("ts")["close"],
+        pd.read_csv("data/sgx/twn/twn_1min.csv", parse_dates=["ts"]).set_index("ts")["close"],
+    ])
+    twn = twn[~twn.index.duplicated(keep="last")].sort_index()
+    m = ~((twn.index.hour < 5) | ((twn.index.hour == 5) & (twn.index.minute < 15)))
+    twn = twn[m]
+
     fx = load_fx_daily()
     txf_d = txf.resample("D").last().dropna()
+    twn_d = twn.resample("D").last().dropna()
     both = pd.concat([txf_d, twn_d], axis=1, join="inner").dropna()
     both.columns = ["txf", "twn"]
+    # 排除換月日（TWN 接縫）
+    fm = pd.read_csv("data/sgx/twn/twn_frontmonth.csv", parse_dates=["date"]).set_index("date")["front_month"]
+    roll_days = set(pd.Timestamp(d).normalize() for d in fm.index[fm != fm.shift(1)])
+    both = both.drop(both.index[both.index.normalize().isin(roll_days)])
+
     fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
     fx_hist = both.index.normalize().map(fx_map).values
     spread = np.log(both.txf) - np.log(both.twn) - W_COEF * np.log(fx_hist)
