@@ -45,6 +45,7 @@ POSITION = Path("data/sgx/position.json")
 
 ENTRY_Z = 2.0
 EXIT_HYST = 0.5
+STOP_Z = 3.5
 WINDOW = 10
 
 FX_CACHE = Path("data/sgx/usdtwd_daily.csv")
@@ -190,9 +191,13 @@ def main() -> int:
         elif state == "long":
             if z >= -EXIT_HYST:
                 state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"
+            elif z < -STOP_Z:
+                state = "flat"; signal = f"⛔ 停損訊號（做多價差，價差不回歸）：Z={z:+.2f}"
         elif state == "short":
             if z <= EXIT_HYST:
                 state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"
+            elif z > STOP_Z:
+                state = "flat"; signal = f"⛔ 停損訊號（做空價差，價差不回歸）：Z={z:+.2f}"
 
         if signal:
             pos["state"] = state
