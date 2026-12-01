@@ -72,10 +72,10 @@ def main() -> int:
         if state == 0:
             if zt < -2:
                 state = 1; entry_spread = spread.iloc[t]
-                markers.append({"time": d, "position": "belowBar", "color": "#ffffff", "shape": "arrowUp", "text": "做多"})
+                markers.append({"time": d, "position": "belowBar", "color": "#26a69a", "shape": "arrowUp", "text": "做多"})
             elif zt > 2:
                 state = -1; entry_spread = spread.iloc[t]
-                markers.append({"time": d, "position": "aboveBar", "color": "#ffffff", "shape": "arrowDown", "text": "做空"})
+                markers.append({"time": d, "position": "aboveBar", "color": "#ef5350", "shape": "arrowDown", "text": "做空"})
         elif state == 1:
             if zt >= -0.5:
                 state = 0
@@ -115,7 +115,7 @@ const c1=LightweightCharts.createChart(document.getElementById('c1'),opts);
 c1.addLineSeries({color:'#42a5f5',lineWidth:2}).setData(TXF);
 c1.addLineSeries({color:'#ffa726',lineWidth:2}).setData(TWN);
 const c2=LightweightCharts.createChart(document.getElementById('c2'),opts);
-const s=c2.addHistogramSeries({}); s.setData(SPREAD.map(x=>({time:x.time,value:x.value,color:x.value>=0?'#26a69a':'#ef5350'})));
+const s=c2.addHistogramSeries({}); s.setData(SPREAD.map(x=>({time:x.time,value:x.value,color:x.value>=0?'rgba(66,165,245,0.30)':'rgba(158,158,158,0.30)'})));
 const m=c2.addLineSeries({color:'#e0e0e0',lineWidth:1,lineStyle:2,priceLineVisible:false}); m.setData(MEAN);
 s.setMarkers(MARKERS);
 const c3=LightweightCharts.createChart(document.getElementById('c3'),opts);
