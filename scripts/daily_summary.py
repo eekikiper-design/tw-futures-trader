@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""每日摘要：讀監控/回測狀態，產生摘要並送 Telegram（供主管 08:00 掃一眼）。
+"""每日摘要：讀監控/回測狀態，產生「易懂」摘要並送 Telegram（供主管 08:00 掃一眼）。
 
 讀取：
-  - data/sgx/spread_monitor.csv（即時監測流水，若有）
-  - reports/sgx/spread_signal.json（最新訊號）
-  - 歷史 baseline（價差均值/標準差）
+  - reports/sgx/spread_signal.json（最新訊號：Z、倉位、價差、雙腿價格）
+  - 歷史 baseline（價差均值/標準差，w=0.25、六年樣本）
 
 輸出：Telegram 訊息（TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID）
 """
@@ -20,25 +19,75 @@ import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
 
+W_COEF = 0.25
+WINDOW = 10
+
 
 def load_baseline():
+    """六年 baseline（w=0.25，排除凌晨盤 + 換月日）。"""
     try:
-        sys.path.insert(0, str(Path("src").resolve()))
-        from tw_futures.data.sgx_twn import load_twn_daily
-        txf = pd.read_csv("data/intraday/TXF_1min.csv", parse_dates=["time"]).set_index("time")["close"]
-        twn_d = load_twn_daily()
+        txf = pd.concat([
+            pd.read_csv("data/intraday/TXF_1min_ext.csv", parse_dates=["time"]).set_index("time")["close"],
+            pd.read_csv("data/intraday/TXF_1min.csv", parse_dates=["time"]).set_index("time")["close"],
+        ])
+        txf = txf[~txf.index.duplicated(keep="last")].sort_index()
+        twn = pd.concat([
+            pd.read_csv("data/sgx/twn/twn_1min_ext.csv", parse_dates=["ts"]).set_index("ts")["close"],
+            pd.read_csv("data/sgx/twn/twn_1min.csv", parse_dates=["ts"]).set_index("ts")["close"],
+        ])
+        twn = twn[~twn.index.duplicated(keep="last")].sort_index()
+        m = ~((twn.index.hour < 5) | ((twn.index.hour == 5) & (twn.index.minute < 15)))
+        twn = twn[m]
         import yfinance as yf
-        fx = yf.Ticker("TWD=X").history(period="max")["Close"]
+        fx = yf.Ticker("TWD=X").history(start="2023-06-01", timeout=15)["Close"]
         fx.index = fx.index.tz_localize(None).normalize()
         txf_d = txf.resample("D").last().dropna()
+        twn_d = twn.resample("D").last().dropna()
         both = pd.concat([txf_d, twn_d], axis=1, join="inner").dropna()
         both.columns = ["txf", "twn"]
+        fm = pd.read_csv("data/sgx/twn/twn_frontmonth.csv", parse_dates=["date"]).set_index("date")["front_month"]
+        roll_days = set(pd.Timestamp(d).normalize() for d in fm.index[fm != fm.shift(1)])
+        both = both.drop(both.index[both.index.normalize().isin(roll_days)])
         fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
-        twn_twd = both.twn * both.index.normalize().map(fx_map).values
-        spread = np.log(both.txf) - np.log(twn_twd)
-        return both.index[-1].date(), float(spread.rolling(10).mean().iloc[-1]), float(spread.rolling(10).std().iloc[-1])
+        fx_hist = both.index.normalize().map(fx_map).values
+        spread = np.log(both.txf.values) - np.log(both.twn.values) - W_COEF * np.log(fx_hist)
+        s = pd.Series(spread)
+        return str(both.index[-1].date()), float(s.rolling(WINDOW).mean().iloc[-1]), float(s.rolling(WINDOW).std().iloc[-1])
     except Exception:
         return None, None, None
+
+
+def z_desc(z, pos="flat") -> str:
+    """白話解讀 Z-score（依是否持倉調整措辭）。"""
+    if z is None:
+        return "無訊號"
+    az = abs(z)
+    if az >= 2:
+        if pos in ("long", "short"):
+            return "價差偏高" if z > 0 else "價差偏低"
+        return "進場訊號已觸發：做空" if z > 0 else "進場訊號已觸發：做多"
+    if az >= 1:
+        return "價差偏離，接近進場"
+    if az >= 0.5:
+        return "價差略偏，留意"
+    return "價差正常，觀望中"
+
+
+def position_desc(pos) -> str:
+    """倉位白話。"""
+    if pos == "short":
+        return "🔴 做空價差（賣台指期、買富台指）"
+    if pos == "long":
+        return "🟢 做多價差（買台指期、賣富台指）"
+    return "⚪ 空手（觀望中）"
+
+
+def fmt(x, nd=0) -> str:
+    """千分位格式化。"""
+    try:
+        return f"{float(x):,.{nd}f}"
+    except (TypeError, ValueError):
+        return str(x)
 
 
 def send_telegram(text: str) -> bool:
@@ -58,7 +107,6 @@ def send_telegram(text: str) -> bool:
 
 def main() -> int:
     now = datetime.now()
-    # 讀最新訊號
     sig = {}
     p = Path("reports/sgx/spread_signal.json")
     if p.exists():
@@ -66,33 +114,37 @@ def main() -> int:
             sig = json.loads(p.read_text(encoding="utf-8"))
         except Exception:
             pass
-    # 讀監測流水（最新一筆）
-    mon = {}
-    m = Path("data/sgx/spread_monitor.csv")
-    if m.exists():
-        try:
-            df = pd.read_csv(m)
-            if len(df):
-                mon = df.iloc[-1].to_dict()
-        except Exception:
-            pass
     asof, mean, std = load_baseline()
 
-    lines = [f"📊 每日摘要 {now.strftime('%Y-%m-%d %H:%M')}"]
-    lines.append("")
-    # 開盤判斷
     t = now.time()
     is_night = t >= time(15, 0) or t <= time(5, 0)
-    lines.append(f"盤勢：{'夜盤時段' if is_night else '日盤/休市'}")
-    if sig:
-        lines.append(f"最新訊號：Z={sig.get('z')} ({sig.get('ts', '')[:16]})")
-        lines.append(f"  TXF={sig.get('txf_mid')} TWN={sig.get('twn_price')} 價差={sig.get('spread')}")
-    else:
-        lines.append("最新訊號：尚無（監測未跑或休市）")
-    if mean is not None:
-        lines.append(f"Baseline：均值 {mean:.4f} σ {std:.4f}（asof {asof}）")
+    sess = "夜盤" if is_night else "日盤/休市"
+
+    z = sig.get("z")
+    pos = sig.get("position", "flat")
+
+    lines = [f"📊 台指 vs 富台指 價差監測｜{now:%m/%d %H:%M} {sess}"]
     lines.append("")
-    lines.append("里程碑：✅回測 → 🔶監測 → ⬜Paper → ⬜實盤 → ⬜自動化")
+    lines.append(position_desc(pos))
+    if z is not None:
+        lines.append(f"   （{z_desc(z, pos)}，Z={z:+.1f}）")
+    lines.append("")
+    if sig.get("txf_mid") is not None and sig.get("twn_price") is not None:
+        lines.append(f"📐 台指期 {fmt(sig.get('txf_mid'))}｜富台指 {fmt(sig.get('twn_price'), 1)}")
+    if sig.get("spread") is not None and mean is not None and std is not None:
+        lines.append(f"   價差 {float(sig.get('spread')):.3f}｜均值 {mean:.3f}｜波動 {std*100:.2f}%")
+    lines.append("")
+    if pos == "short":
+        lines.append("🎯 平倉：價差回到 Z=+0.5")
+        lines.append("   ⛔ 停損：價差跌逾 2%")
+    elif pos == "long":
+        lines.append("🎯 平倉：價差回到 Z=-0.5")
+        lines.append("   ⛔ 停損：價差跌逾 2%")
+    else:
+        lines.append("🎯 進場：Z 破 +2 做空／破 -2 做多")
+    lines.append("")
+    lines.append("📌 進度：✅回測 → 🔶監測 → ⬜Paper → ⬜實盤 → ⬜自動化")
+
     text = "\n".join(lines)
     ok = send_telegram(text)
     print("已送 Telegram" if ok else "發送失敗")
@@ -101,5 +153,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    import sys
     raise SystemExit(main())
