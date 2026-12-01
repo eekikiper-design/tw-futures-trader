@@ -62,6 +62,7 @@ def main() -> int:
 
     STOP_PCT = 0.02
     markers = []
+    holding_dates = set()
     state = 0
     entry_spread = None
     for t in range(len(spread)):
@@ -90,6 +91,8 @@ def main() -> int:
             elif (entry_spread - spread.iloc[t]) < -STOP_PCT:
                 state = 0
                 markers.append({"time": d, "position": "belowBar", "color": "#ff7043", "shape": "circle", "text": "停損"})
+        if state != 0:
+            holding_dates.add(d)
 
     def to_series(s):
         return [{"time": d.strftime("%Y-%m-%d"), "value": round(float(v), 4)} for d, v in s.items()]
@@ -109,13 +112,13 @@ def main() -> int:
 <div id="c2" style="width:100%;height:28vh"></div>
 <div id="c3" style="width:100%;height:25vh"></div>
 <script>
-const TXF=__TXF__, TWN=__TWN__, SPREAD=__SPREAD__, MEAN=__MEAN__, MARKERS=__MARKERS__, Z=__Z__;
+const TXF=__TXF__, TWN=__TWN__, SPREAD=__SPREAD__, MEAN=__MEAN__, MARKERS=__MARKERS__, Z=__Z__, HOLDING=new Set(__HOLDING__);
 const opts={layout:{background:{color:'#131722'},textColor:'#d1d4dc'},grid:{vertLines:{color:'#1e222d'},horzLines:{color:'#1e222d'}},timeScale:{borderColor:'#2a2e39',rightOffset:2},rightPriceScale:{borderColor:'#2a2e39'}};
 const c1=LightweightCharts.createChart(document.getElementById('c1'),opts);
 c1.addLineSeries({color:'#42a5f5',lineWidth:2}).setData(TXF);
 c1.addLineSeries({color:'#ffa726',lineWidth:2}).setData(TWN);
 const c2=LightweightCharts.createChart(document.getElementById('c2'),opts);
-const s=c2.addHistogramSeries({}); s.setData(SPREAD.map(x=>({time:x.time,value:x.value,color:x.value>=0?'rgba(66,165,245,0.30)':'rgba(158,158,158,0.30)'})));
+const s=c2.addHistogramSeries({}); s.setData(SPREAD.map(x=>({time:x.time,value:x.value,color:HOLDING.has(x.time)?'rgba(255,235,59,0.35)':(x.value>=0?'rgba(66,165,245,0.30)':'rgba(158,158,158,0.30)')})));
 const m=c2.addLineSeries({color:'#e0e0e0',lineWidth:1,lineStyle:2,priceLineVisible:false}); m.setData(MEAN);
 s.setMarkers(MARKERS);
 const c3=LightweightCharts.createChart(document.getElementById('c3'),opts);
@@ -142,7 +145,8 @@ charts.forEach(ch=>ch.timeScale().fitContent());
                 .replace("__SPREAD__", json.dumps(spread_series))
                 .replace("__MEAN__", json.dumps(mean_series))
                 .replace("__MARKERS__", json.dumps(markers))
-                .replace("__Z__", json.dumps(z_series)))
+                .replace("__Z__", json.dumps(z_series))
+                .replace("__HOLDING__", json.dumps(sorted(holding_dates))))
     out = Path("reports/sgx/txf_vs_twn_spread.html")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html, encoding="utf-8")
