@@ -72,10 +72,10 @@ def main() -> int:
         if state == 0:
             if zt < -2:
                 state = 1; entry_spread = spread.iloc[t]
-                markers.append({"time": d, "position": "belowBar", "color": "#26a69a", "shape": "arrowUp", "text": "做多"})
+                markers.append({"time": d, "position": "belowBar", "color": "#ffffff", "shape": "arrowUp", "text": "做多"})
             elif zt > 2:
                 state = -1; entry_spread = spread.iloc[t]
-                markers.append({"time": d, "position": "aboveBar", "color": "#ef5350", "shape": "arrowDown", "text": "做空"})
+                markers.append({"time": d, "position": "aboveBar", "color": "#ffffff", "shape": "arrowDown", "text": "做空"})
         elif state == 1:
             if zt >= -0.5:
                 state = 0
