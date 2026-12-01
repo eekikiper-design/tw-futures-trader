@@ -170,11 +170,12 @@ def main() -> int:
         if not twn or not bid or not fx_now:
             return
         txf_mid = (bid + ask) / 2
-        # 匯率：持倉期間「固定」在進場價，避免匯率變動打穿訊號造成假平倉/假止損
-        fx_use = fx_now
-        if pos["state"] != "flat" and pos.get("entry") and pos["entry"].get("fx"):
-            fx_use = pos["entry"]["fx"]
-        twn_twd = twn["twn_price"] * float(fx_use)
+        # 匯率：維持「逐日匯率」。
+        # 回測（2026-12-01）證實「進場匯率固定」反而更差：
+        #   停損 3→10 次、Sharpe 2.18→0.65、年化 +14.9%→+4.9%。
+        # 原因：USD/TWD 本身也「均值回歸」，是價差收斂的「助力」而非「雜訊」；
+        #       固定匯率反而拿掉這個助力，使價差收斂變慢、更容易打停損。
+        twn_twd = twn["twn_price"] * float(fx_now)
         spread = np.log(txf_mid) - np.log(twn_twd)
         z = (spread - baseline["mean"]) / baseline["std"]
 
@@ -195,11 +196,8 @@ def main() -> int:
 
         if signal:
             pos["state"] = state
-            entry = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
-                     "txf": round(txf_mid, 1), "twn": twn["twn_price"]}
-            if state != "flat":
-                entry["fx"] = round(float(fx_now), 4)  # 記錄進場匯率（持倉期間固定用）
-            pos["entry"] = entry
+            pos["entry"] = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
+                            "txf": round(txf_mid, 1), "twn": twn["twn_price"]}
             pos["ts"] = now
             save_position(pos)
             msg = (f"{signal}\nTXF={txf_mid:.0f} TWN={twn['twn_price']:.1f} "
@@ -211,8 +209,7 @@ def main() -> int:
             "ts": now, "heartbeat": now,
             "txf_code": txf.code, "txf_mid": round(txf_mid, 1),
             "twn_sym": twn.get("twn_sym"), "twn_price": twn.get("twn_price"),
-            "usdtwd": round(float(fx_use), 4), "usdtwd_live": round(float(fx_now), 4),
-            "spread": round(float(spread), 5),
+            "usdtwd": round(float(fx_now), 4), "spread": round(float(spread), 5),
             "z": round(float(z), 3), "position": state, "signal": signal,
         }
         OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
