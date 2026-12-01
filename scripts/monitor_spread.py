@@ -45,8 +45,9 @@ POSITION = Path("data/sgx/position.json")
 
 ENTRY_Z = 2.0
 EXIT_HYST = 0.5
-STOP_Z = 3.5
+STOP_PCT = 0.02   # live 安全網：-2% 日內硬停損（取代 |Z|>3.5）
 WINDOW = 10
+W_COEF = 0.25     # 匯率加權係數（s(w) = ln(TXF) − ln(TWN) − w×ln(FX)）
 
 FX_CACHE = Path("data/sgx/usdtwd_daily.csv")
 
@@ -110,8 +111,8 @@ def load_baseline() -> dict:
     both = pd.concat([txf_d, twn_d], axis=1, join="inner").dropna()
     both.columns = ["txf", "twn"]
     fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
-    twn_twd = both.twn * both.index.normalize().map(fx_map).values
-    spread = np.log(both.txf) - np.log(twn_twd)
+    fx_hist = both.index.normalize().map(fx_map).values
+    spread = np.log(both.txf) - np.log(both.twn) - W_COEF * np.log(fx_hist)
     return {
         "asof": str(both.index[-1].date()),
         "mean": float(spread.rolling(WINDOW).mean().iloc[-1]),
@@ -171,13 +172,9 @@ def main() -> int:
         if not twn or not bid or not fx_now:
             return
         txf_mid = (bid + ask) / 2
-        # 匯率：維持「逐日匯率」。
-        # 回測（2026-12-01）證實「進場匯率固定」反而更差：
-        #   停損 3→10 次、Sharpe 2.18→0.65、年化 +14.9%→+4.9%。
-        # 原因：USD/TWD 本身也「均值回歸」，是價差收斂的「助力」而非「雜訊」；
-        #       固定匯率反而拿掉這個助力，使價差收斂變慢、更容易打停損。
-        twn_twd = twn["twn_price"] * float(fx_now)
-        spread = np.log(txf_mid) - np.log(twn_twd)
+        # 匯率：加權係數 w=0.25（OpenClaw v3 六年掃描：w=0.25/W10 最優 Sharpe 1.6；
+        # w=1 把「SGX 未定價的匯率變動」當背離訊號 → 深尾部 MDD -12%）
+        spread = np.log(txf_mid) - np.log(twn["twn_price"]) - W_COEF * np.log(float(fx_now))
         z = (spread - baseline["mean"]) / baseline["std"]
 
         # 倉位管理（一筆一筆做）
@@ -191,13 +188,13 @@ def main() -> int:
         elif state == "long":
             if z >= -EXIT_HYST:
                 state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"
-            elif z < -STOP_Z:
-                state = "flat"; signal = f"⛔ 停損訊號（做多價差，價差不回歸）：Z={z:+.2f}"
+            elif pos.get("entry") and (spread - pos["entry"].get("spread", spread)) < -STOP_PCT:
+                state = "flat"; signal = f"⛔ 停損訊號（做多價差，-2% 安全網）"
         elif state == "short":
             if z <= EXIT_HYST:
                 state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"
-            elif z > STOP_Z:
-                state = "flat"; signal = f"⛔ 停損訊號（做空價差，價差不回歸）：Z={z:+.2f}"
+            elif pos.get("entry") and (pos["entry"].get("spread", spread) - spread) < -STOP_PCT:
+                state = "flat"; signal = f"⛔ 停損訊號（做空價差，-2% 安全網）"
 
         if signal:
             pos["state"] = state
