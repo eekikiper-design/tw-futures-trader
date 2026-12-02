@@ -128,7 +128,7 @@ JS_TEMPLATE = r'''
     c1.addLineSeries({ color: THEME.series.txf, lineWidth: 1 }).setData(DATA.txf);
     c1.addLineSeries({ color: THEME.series.twn, lineWidth: 1 }).setData(DATA.twn);
 
-    const c2 = createPanel("c2", "30vh");
+    const c2 = createPanel("c2", "27vh");
     const spread = c2.addLineSeries({ color: THEME.series.spread, lineWidth: 1 });
     spread.setData(DATA.spread);
     spread.setMarkers(DATA.markers);
@@ -144,7 +144,7 @@ JS_TEMPLATE = r'''
     if (DATA.stopSpread != null)
       spread.createPriceLine({ price: DATA.stopSpread, color: THEME.red, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "停損" });
 
-    const c3 = createPanel("c3", "24vh");
+    const c3 = createPanel("c3", "27vh");
     const z = c3.addLineSeries({ color: THEME.series.z, lineWidth: 1 });
     z.setData(DATA.z);
     z.createPriceLine({ price: 2, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "+2" });
@@ -379,7 +379,7 @@ body{{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;c
 #bar .item{{display:inline-flex;align-items:baseline;gap:6px}}
 #bar .k{{color:#94A3B8;font-size:13px;white-space:nowrap}}
 #bar .v{{font-weight:600;font-size:16px;color:#F8FAFC;line-height:1.2}}
-.chart{{width:100%}} #c1{{height:32vh}} #c2{{height:30vh}} #c3{{height:24vh}}
+.chart{{width:100%}} #c1{{height:32vh}} #c2{{height:27vh}} #c3{{height:27vh}}
 #trades{{padding:12px 16px;border-top:1px solid #334155}}
 table{{border-collapse:collapse;width:100%;font-size:13px}}
 th,td{{padding:6px 8px;text-align:left;border-bottom:1px solid #1E293B}}
