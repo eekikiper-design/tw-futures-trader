@@ -45,7 +45,7 @@ JS_TEMPLATE = r'''
       layout: { background: { color: THEME.bg }, textColor: THEME.fg },
       grid: { vertLines: { color: THEME.grid }, horzLines: { color: THEME.grid } },
       timeScale: { borderColor: THEME.border, rightOffset: 2 },
-      rightPriceScale: { borderColor: THEME.border, minimumWidth: 72 },
+      rightPriceScale: { borderColor: THEME.border, minimumWidth: 86 },
     });
   }
 
