@@ -136,10 +136,10 @@ def main() -> int:
     lines.append("")
     if pos == "short":
         lines.append("🎯 平倉：價差回到 Z=+0.5")
-        lines.append("   ⛔ 停損：價差跌逾 2%")
+        lines.append("   ⛔ 停損：價差跌逾 3%")
     elif pos == "long":
         lines.append("🎯 平倉：價差回到 Z=-0.5")
-        lines.append("   ⛔ 停損：價差跌逾 2%")
+        lines.append("   ⛔ 停損：價差跌逾 3%")
     else:
         lines.append("🎯 進場：Z 破 +2 做空／破 -2 做多")
     lines.append("")

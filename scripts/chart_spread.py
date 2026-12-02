@@ -60,7 +60,7 @@ def main() -> int:
     roll_std = spread.rolling(10).std().shift(1)
     z = (spread - roll_mean) / roll_std
 
-    STOP_PCT = 0.02
+    STOP_PCT = 0.03
     markers = []
     holding_dates = set()
     state = 0

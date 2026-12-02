@@ -45,7 +45,7 @@ POSITION = Path("data/sgx/position.json")
 
 ENTRY_Z = 2.0
 EXIT_HYST = 0.5
-STOP_PCT = 0.02   # live 安全網：-2% 日內硬停損（取代 |Z|>3.5）
+STOP_PCT = 0.03   # live 安全網：-3% 日內硬停損（寬到平常不觸發，只防結構性斷裂）
 WINDOW = 10
 W_COEF = 0.25     # 匯率加權係數（s(w) = ln(TXF) − ln(TWN) − w×ln(FX)）
 
@@ -209,12 +209,12 @@ def main() -> int:
             if z >= -EXIT_HYST:
                 state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"
             elif pos.get("entry") and (spread - pos["entry"].get("spread", spread)) < -STOP_PCT:
-                state = "flat"; signal = f"⛔ 停損訊號（做多價差，-2% 安全網）"
+                state = "flat"; signal = f"⛔ 停損訊號（做多價差，-3% 安全網）"
         elif state == "short":
             if z <= EXIT_HYST:
                 state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"
             elif pos.get("entry") and (pos["entry"].get("spread", spread) - spread) < -STOP_PCT:
-                state = "flat"; signal = f"⛔ 停損訊號（做空價差，-2% 安全網）"
+                state = "flat"; signal = f"⛔ 停損訊號（做空價差，-3% 安全網）"
 
         if signal:
             pos["state"] = state
