@@ -454,10 +454,10 @@ body{{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;c
 #bar .item{{display:inline-flex;align-items:baseline;gap:6px}}
 #bar .k{{color:#94A3B8;font-size:13px;white-space:nowrap}}
 #bar .v{{font-weight:600;font-size:16px;color:#F8FAFC;line-height:1.2}}
-#session,#value{{padding:6px 16px;border-bottom:1px solid #334155;background:#0E1223;display:flex;flex-wrap:wrap;gap:20px;align-items:center}}
-#session .item,#value .item{{display:inline-flex;align-items:baseline;gap:6px}}
-#session .k,#value .k{{color:#94A3B8;font-size:12px}}
-#session .v,#value .v{{font-weight:600;font-size:13px;color:#F8FAFC}}
+#session,#value,#value18{{padding:6px 16px;border-bottom:1px solid #334155;background:#0E1223;display:flex;flex-wrap:wrap;gap:20px;align-items:center}}
+#session .item,#value .item,#value18 .item{{display:inline-flex;align-items:baseline;gap:6px}}
+#session .k,#value .k,#value18 .k{{color:#94A3B8;font-size:12px}}
+#session .v,#value .v,#value18 .v{{font-weight:600;font-size:13px;color:#F8FAFC}}
 .chart{{width:100%}} #c1{{height:32vh}} #c2{{height:27vh}} #c3{{height:27vh}}
 #trades{{padding:12px 16px;border-top:1px solid #334155}}
 table{{border-collapse:collapse;width:100%;font-size:13px}}
@@ -485,6 +485,8 @@ th{{color:#94A3B8;font-weight:600}}
   <span class="item"><span class="k">台指期(空 1口)</span><span class="v" id="v_txf">{val12['txf']}</span></span>
   <span class="item"><span class="k">富台指對沖 1:2</span><span class="v" id="v_net12">{val12['net']}</span></span>
   <span class="item"><span class="k">富台指(多×2)</span><span class="v" id="v_twn">{val12['twn']}</span></span>
+</div>
+<div id="value18">
   <span class="item"><span class="k">微型富台指對沖 1:18</span><span class="v" id="v_net18">{val18['net']}</span></span>
   <span class="item"><span class="k">微型富台指(多×18)</span><span class="v" id="v_mtwn">{val18['mtwn']}</span></span>
 </div>
