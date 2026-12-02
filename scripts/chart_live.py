@@ -161,11 +161,8 @@ JS_TEMPLATE = r'''
       const txfPnL = (e.txf - sig.txf_mid) * s.txfMult;
       const twnPnL = (sig.twn_price - e.twn) * s.twnMult * s.twnLots;      // 富台指 1:2（×40）
       const mtwnPnL = (sig.twn_price - e.twn) * s.mtwnMult * s.mtwnLots;   // 微型 1:18（×4）
-      this.el("v_txf").textContent = this.fmt(txfPnL, "TWD");
       this.el("v_net12").textContent = this.fmt(txfPnL + twnPnL * fx, "TWD");
-      this.el("v_twn").textContent = this.fmt(twnPnL, "USD");
       this.el("v_net18").textContent = this.fmt(txfPnL + mtwnPnL * fx, "TWD");
-      this.el("v_mtwn").textContent = this.fmt(mtwnPnL, "USD");
     },
   };
 
@@ -423,6 +420,8 @@ def main() -> int:
                  "txf": f"{txf_pnl:+,.0f} TWD", "twn": f"{twn_pnl:+,.0f} USD"}
         val18 = {"net": f"{txf_pnl + mtwn_pnl * fx:+,.0f} TWD",
                  "txf": f"{txf_pnl:+,.0f} TWD", "mtwn": f"{mtwn_pnl:+,.0f} USD"}
+    entry_txf_s = f"{float(entry_txf):.0f}" if entry_txf is not None else "-"
+    entry_twn_s = f"{float(entry_twn):.0f}" if entry_twn is not None else "-"
     trades_js = []
     for tr in trades:
         try:
@@ -454,10 +453,10 @@ body{{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;c
 #bar .item{{display:inline-flex;align-items:baseline;gap:6px}}
 #bar .k{{color:#94A3B8;font-size:13px;white-space:nowrap}}
 #bar .v{{font-weight:600;font-size:16px;color:#F8FAFC;line-height:1.2}}
-#session,#value,#value12,#value18{{padding:6px 16px;border-bottom:1px solid #334155;background:#0E1223;display:flex;flex-wrap:wrap;gap:20px;align-items:center}}
-#session .item,#value .item,#value12 .item,#value18 .item{{display:inline-flex;align-items:baseline;gap:6px}}
-#session .k,#value .k,#value12 .k,#value18 .k{{color:#94A3B8;font-size:12px}}
-#session .v,#value .v,#value12 .v,#value18 .v{{font-weight:600;font-size:13px;color:#F8FAFC}}
+#session,#value,#value18{{padding:6px 16px;border-bottom:1px solid #334155;background:#0E1223;display:flex;flex-wrap:wrap;gap:20px;align-items:center}}
+#session .item,#value .item,#value18 .item{{display:inline-flex;align-items:baseline;gap:6px}}
+#session .k,#value .k,#value18 .k{{color:#94A3B8;font-size:12px}}
+#session .v,#value .v,#value18 .v{{font-weight:600;font-size:13px;color:#F8FAFC}}
 .chart{{width:100%}} #c1{{height:32vh}} #c2{{height:27vh}} #c3{{height:27vh}}
 #trades{{padding:12px 16px;border-top:1px solid #334155}}
 table{{border-collapse:collapse;width:100%;font-size:13px}}
@@ -482,15 +481,14 @@ th{{color:#94A3B8;font-weight:600}}
   <span class="item"><span class="k">時區</span><span class="v">台灣時間 UTC+8</span></span>
 </div>
 <div id="value">
-  <span class="item"><span class="k">台指期(空 1口)</span><span class="v" id="v_txf">{val12['txf']}</span></span>
-</div>
-<div id="value12">
+  <span class="item"><span class="k">台指期(空 1口)</span><span class="v">進場 {entry_txf_s}</span></span>
   <span class="item"><span class="k">富台指對沖 1:2</span><span class="v" id="v_net12">{val12['net']}</span></span>
-  <span class="item"><span class="k">富台指(多×2)</span><span class="v" id="v_twn">{val12['twn']}</span></span>
+  <span class="item"><span class="k">富台指(多×2)</span><span class="v">進場 {entry_twn_s}</span></span>
 </div>
 <div id="value18">
+  <span class="item"><span class="k">台指期(空 1口)</span><span class="v">進場 {entry_txf_s}</span></span>
   <span class="item"><span class="k">微型富台指對沖 1:18</span><span class="v" id="v_net18">{val18['net']}</span></span>
-  <span class="item"><span class="k">微型富台指(多×18)</span><span class="v" id="v_mtwn">{val18['mtwn']}</span></span>
+  <span class="item"><span class="k">微型(多×18)</span><span class="v">進場 {entry_twn_s}</span></span>
 </div>
 <div id="c1" class="chart"></div>
 <div id="c3" class="chart"></div>
