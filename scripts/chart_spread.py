@@ -73,24 +73,24 @@ def main() -> int:
         if state == 0:
             if zt < -2:
                 state = 1; entry_spread = spread.iloc[t]
-                markers.append({"time": d, "position": "belowBar", "color": "#26a69a", "shape": "arrowUp", "text": "做多"})
+                markers.append({"time": d, "position": "belowBar", "color": "#22C55E", "shape": "arrowUp", "text": "做多"})
             elif zt > 2:
                 state = -1; entry_spread = spread.iloc[t]
-                markers.append({"time": d, "position": "aboveBar", "color": "#ef5350", "shape": "arrowDown", "text": "做空"})
+                markers.append({"time": d, "position": "aboveBar", "color": "#EF4444", "shape": "arrowDown", "text": "做空"})
         elif state == 1:
             if zt >= -0.5:
                 state = 0
-                markers.append({"time": d, "position": "aboveBar", "color": "#e0e0e0", "shape": "circle", "text": "平倉"})
+                markers.append({"time": d, "position": "aboveBar", "color": "#94A3B8", "shape": "circle", "text": "平倉"})
             elif (spread.iloc[t] - entry_spread) < -STOP_PCT:
                 state = 0
-                markers.append({"time": d, "position": "aboveBar", "color": "#ff7043", "shape": "circle", "text": "停損"})
+                markers.append({"time": d, "position": "aboveBar", "color": "#EF4444", "shape": "circle", "text": "停損"})
         elif state == -1:
             if zt <= 0.5:
                 state = 0
-                markers.append({"time": d, "position": "belowBar", "color": "#e0e0e0", "shape": "circle", "text": "平倉"})
+                markers.append({"time": d, "position": "belowBar", "color": "#94A3B8", "shape": "circle", "text": "平倉"})
             elif (entry_spread - spread.iloc[t]) < -STOP_PCT:
                 state = 0
-                markers.append({"time": d, "position": "belowBar", "color": "#ff7043", "shape": "circle", "text": "停損"})
+                markers.append({"time": d, "position": "belowBar", "color": "#EF4444", "shape": "circle", "text": "停損"})
         if state != 0:
             holding_dates.add(d)
 
@@ -105,27 +105,28 @@ def main() -> int:
 
     html = '''<!DOCTYPE html><html><head><meta charset="utf-8"><title>台指期 vs 富台指 價差 + 進出場</title>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<style>body{font-family:sans-serif;margin:0;background:#131722;color:#d1d4dc}#hdr{padding:8px 16px;font-size:14px;border-bottom:1px solid #2a2e39}</style></head><body>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>body{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;color:#F8FAFC}#hdr{padding:10px 16px;font-size:14px;border-bottom:1px solid #334155}</style></head><body>
 <div id="hdr">台指期 vs 富台指（換台幣）｜上：正規化走勢｜中：log價差+10日均+進出場｜下：Z-score｜每 60 秒更新今日資料（不跳動）</div>
 <div id="c1" style="width:100%;height:42vh"></div>
 <div id="c2" style="width:100%;height:28vh"></div>
 <div id="c3" style="width:100%;height:25vh"></div>
 <script>
 const TXF=__TXF__, TWN=__TWN__, SPREAD=__SPREAD__, MEAN=__MEAN__, MARKERS=__MARKERS__, Z=__Z__, HOLDING=new Set(__HOLDING__);
-const opts={layout:{background:{color:'#131722'},textColor:'#d1d4dc'},grid:{vertLines:{color:'#1e222d'},horzLines:{color:'#1e222d'}},timeScale:{borderColor:'#2a2e39',rightOffset:2},rightPriceScale:{borderColor:'#2a2e39'}};
+const opts={layout:{background:{color:'#020617'},textColor:'#F8FAFC'},grid:{vertLines:{color:'#1E293B'},horzLines:{color:'#1E293B'}},timeScale:{borderColor:'#334155',rightOffset:2},rightPriceScale:{borderColor:'#334155',minimumWidth:86}};
 const c1=LightweightCharts.createChart(document.getElementById('c1'),opts);
-c1.addLineSeries({color:'#42a5f5',lineWidth:2}).setData(TXF);
-c1.addLineSeries({color:'#ffa726',lineWidth:2}).setData(TWN);
+c1.addLineSeries({color:'#38BDF8',lineWidth:2}).setData(TXF);
+c1.addLineSeries({color:'#F59E0B',lineWidth:2}).setData(TWN);
 const c2=LightweightCharts.createChart(document.getElementById('c2'),opts);
-const s=c2.addHistogramSeries({}); s.setData(SPREAD.map(x=>({time:x.time,value:x.value,color:HOLDING.has(x.time)?'rgba(255,235,59,0.35)':(x.value>=0?'rgba(66,165,245,0.30)':'rgba(158,158,158,0.30)')})));
-const m=c2.addLineSeries({color:'#e0e0e0',lineWidth:1,lineStyle:2,priceLineVisible:false}); m.setData(MEAN);
+const s=c2.addHistogramSeries({}); s.setData(SPREAD.map(x=>({time:x.time,value:x.value,color:HOLDING.has(x.time)?'rgba(255,235,59,0.35)':(x.value>=0?'rgba(56,189,248,0.30)':'rgba(148,163,184,0.30)')})));
+const m=c2.addLineSeries({color:'#94A3B8',lineWidth:1,lineStyle:2,priceLineVisible:false}); m.setData(MEAN);
 s.setMarkers(MARKERS);
 const c3=LightweightCharts.createChart(document.getElementById('c3'),opts);
-const zs=c3.addLineSeries({color:'#b39ddb',lineWidth:1}); zs.setData(Z);
-zs.createPriceLine({price:2,color:'#ef5350',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'+2'});
-zs.createPriceLine({price:-2,color:'#ef5350',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'-2'});
-zs.createPriceLine({price:0.5,color:'#26a69a',lineWidth:1,lineStyle:1,axisLabelVisible:false,title:'+0.5'});
-zs.createPriceLine({price:-0.5,color:'#26a69a',lineWidth:1,lineStyle:1,axisLabelVisible:false,title:'-0.5'});
+const zs=c3.addLineSeries({color:'#22D3EE',lineWidth:1}); zs.setData(Z);
+zs.createPriceLine({price:2,color:'#EF4444',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'+2'});
+zs.createPriceLine({price:-2,color:'#EF4444',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'-2'});
+zs.createPriceLine({price:0.5,color:'#22C55E',lineWidth:1,lineStyle:1,axisLabelVisible:false,title:'+0.5'});
+zs.createPriceLine({price:-0.5,color:'#22C55E',lineWidth:1,lineStyle:1,axisLabelVisible:false,title:'-0.5'});
 // 時間軸同步：3 個面板「按時間(日期)」同步（Z 因滾動暖機少 10 根，用邏輯索引會錯位約 2 週）
 const charts=[c1,c2,c3];
 let syncing=false;
