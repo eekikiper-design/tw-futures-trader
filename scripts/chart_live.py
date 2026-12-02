@@ -33,7 +33,7 @@ JS_TEMPLATE = r'''
   const THEME = {
     bg: "#020617", fg: "#F8FAFC", muted: "#94A3B8", border: "#334155", grid: "#1E293B",
     green: "#22C55E", red: "#EF4444",
-    series: { txf: "#38BDF8", twn: "#F59E0B", spread: "#A78BFA", z: "#22D3EE" },
+    series: { txf: "#38BDF8", twn: "#F59E0B", spread: "#A78BFA", ma: "#94A3B8", z: "#22D3EE" },
     cost: 0.0003, stopPct: 0.03, refreshMs: 60000,
   };
 
@@ -132,6 +132,8 @@ JS_TEMPLATE = r'''
     const spread = c2.addLineSeries({ color: THEME.series.spread, lineWidth: 1 });
     spread.setData(DATA.spread);
     spread.setMarkers(DATA.markers);
+    const ma = c2.addLineSeries({ color: THEME.series.ma, lineWidth: 1, lineStyle: 2 });
+    ma.setData(DATA.ma);
     if (DATA.stopSpread != null)
       spread.createPriceLine({ price: DATA.stopSpread, color: THEME.red, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "停損" });
 
@@ -208,15 +210,21 @@ def load_5min(mean, std):
     twn5 = twn.resample("5min").last().dropna()
     both = pd.concat([txf5, twn5], axis=1, join="inner").dropna()
     both.columns = ["txf", "twn"]
-    # 近 2 週
-    both = both[both.index >= both.index[-1] - pd.Timedelta(weeks=WEEKS)]
     fx = yf.Ticker("TWD=X").history(start="2023-06-01", timeout=15)["Close"]
     fx.index = fx.index.tz_localize(None).normalize()
     fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
     fx_hist = both.index.normalize().map(fx_map).values
-    spread = np.log(both.txf.values) - np.log(both.twn.values) - W_COEF * np.log(fx_hist)
-    z = (spread - mean) / std
-    return both, spread, z
+    spread = pd.Series(np.log(both.txf.values) - np.log(both.twn.values) - W_COEF * np.log(fx_hist), index=both.index)
+    # 10 日均線（用「全期日級」滾動，非 2 週窗；shift(1) 同回測/舊圖）
+    daily_ma = spread.resample("D").last().dropna().rolling(10).mean().shift(1)
+    ma_by_day = daily_ma.to_dict()
+    # 近 2 週
+    cut = both.index[-1] - pd.Timedelta(weeks=WEEKS)
+    both = both[both.index >= cut]
+    spread = spread[spread.index >= cut]
+    ma_5min = np.array([ma_by_day.get(t.normalize(), np.nan) for t in both.index])
+    z = (spread.values - mean) / std
+    return both, spread.values, z, ma_5min
 
 
 def load_paper():
@@ -242,7 +250,7 @@ def load_paper():
 
 def main() -> int:
     mean, std = load_baseline()
-    both, spread, z = load_5min(mean, std)
+    both, spread, z, ma_5min = load_5min(mean, std)
     pos, sig, summ, trades = load_paper()
 
     # 序列轉 lightweight-charts 格式（分鐘級需用 UNIX 時間戳「秒」，不能用字串）
@@ -252,6 +260,8 @@ def main() -> int:
     txf_series = [{"time": ts(t), "value": round(float(both.txf[t]), 1)} for t in both.index]
     twn_series = [{"time": ts(t), "value": round(float(both.twn[t]), 1)} for t in both.index]
     spread_series = [{"time": ts(t), "value": round(float(spread[i]), 5)} for i, t in enumerate(both.index)]
+    ma_series = [{"time": ts(t), "value": round(float(ma_5min[i]), 5)}
+                 for i, t in enumerate(both.index) if not np.isnan(ma_5min[i])]
     z_series = [{"time": ts(t), "value": round(float(z[i]), 3)} for i, t in enumerate(both.index)]
 
     # 進出場箭頭（from paper_trades.csv，時間對齊到 5 分鐘）
@@ -313,7 +323,7 @@ def main() -> int:
             continue
 
     data = {
-        "txf": txf_series, "twn": twn_series, "spread": spread_series, "z": z_series,
+        "txf": txf_series, "twn": twn_series, "spread": spread_series, "ma": ma_series, "z": z_series,
         "markers": markers, "stopSpread": stop_spread,
         "entry": {"spread": entry_spread, "dir": direction},
         "trades": trades_js,
