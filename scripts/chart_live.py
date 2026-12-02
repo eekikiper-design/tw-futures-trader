@@ -38,13 +38,6 @@ JS_TEMPLATE = r'''
   };
 
   // 圖表面板：封裝建立邏輯（統一右側價位刻度寬度，讓底部時間軸對齊）
-  // 時間刻度用台灣時間（UTC+8），避免 lightweight-charts 預設 UTC 造成 8 小時時差
-  function tpFormatter(t) {
-    if (typeof t !== "number") return String(t);
-    const d = new Date((t + 8 * 3600) * 1000);
-    const p = (n) => String(n).padStart(2, "0");
-    return p(d.getUTCMonth() + 1) + "/" + p(d.getUTCDate()) + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes());
-  }
   function createPanel(id, height) {
     const el = document.getElementById(id);
     el.style.height = height;
@@ -53,7 +46,6 @@ JS_TEMPLATE = r'''
       grid: { vertLines: { color: THEME.grid }, horzLines: { color: THEME.grid } },
       timeScale: { borderColor: THEME.border, rightOffset: 2, timeVisible: true },
       rightPriceScale: { borderColor: THEME.border, minimumWidth: 86 },
-      localization: { timeFormatter: tpFormatter },
     });
   }
 
@@ -124,7 +116,7 @@ JS_TEMPLATE = r'''
   function r5unix(s) {
     const d = s.slice(0, 10), h = s.slice(11, 13), m = s.slice(14, 16);
     const m5 = String(Math.floor(+m / 5) * 5).padStart(2, "0");
-    return Math.floor(new Date(d + "T" + h + ":" + m5 + ":00+08:00").getTime() / 1000);
+    return Math.floor(new Date(d + "T" + h + ":" + m5 + ":00Z").getTime() / 1000);
   }
 
   // 兩地市場開盤時間（Asia/Taipei，分鐘制；夜盤跨午夜）
@@ -295,7 +287,8 @@ def main() -> int:
 
     # 序列轉 lightweight-charts 格式（分鐘級需用 UNIX 時間戳「秒」，不能用字串）
     def ts(t):
-        return int(t.tz_localize("Asia/Taipei").timestamp())
+        # lightweight-charts 不支援時區：把台北時間當 UTC 存（＝原始 UTC 時間戳 +8h）
+        return int(t.tz_localize("Asia/Taipei").timestamp()) + 8 * 3600
 
     txf_series = [{"time": ts(t), "value": round(float(both.txf[t]), 1)} for t in both.index]
     twn_series = [{"time": ts(t), "value": round(float(both.twn[t]), 1)} for t in both.index]
@@ -308,8 +301,8 @@ def main() -> int:
     markers = []
     for tr in trades:
         try:
-            e = int(datetime.fromisoformat(tr["entry_ts"]).timestamp())
-            x = int(datetime.fromisoformat(tr["exit_ts"]).timestamp())
+            e = int(datetime.fromisoformat(tr["entry_ts"]).timestamp()) + 8 * 3600
+            x = int(datetime.fromisoformat(tr["exit_ts"]).timestamp()) + 8 * 3600
         except Exception:
             continue
         d_ = tr["dir"]
@@ -323,7 +316,7 @@ def main() -> int:
     open_dir = pos.get("state", "flat")
     if open_dir != "flat" and pos.get("entry", {}).get("ts"):
         try:
-            e_ts = int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp())
+            e_ts = int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp()) + 8 * 3600
             markers.append({
                 "time": e_ts,
                 "position": "belowBar" if open_dir == "long" else "aboveBar",
@@ -338,14 +331,14 @@ def main() -> int:
     holding_periods = []
     for tr in trades:
         try:
-            holding_periods.append((int(datetime.fromisoformat(tr["entry_ts"]).timestamp()),
-                                    int(datetime.fromisoformat(tr["exit_ts"]).timestamp())))
+            holding_periods.append((int(datetime.fromisoformat(tr["entry_ts"]).timestamp()) + 8 * 3600,
+                                    int(datetime.fromisoformat(tr["exit_ts"]).timestamp()) + 8 * 3600))
         except Exception:
             pass
     if open_dir != "flat" and pos.get("entry", {}).get("ts"):
         try:
-            holding_periods.append((int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp()),
-                                    int(both.index[-1].tz_localize("Asia/Taipei").timestamp())))
+            holding_periods.append((int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp()) + 8 * 3600,
+                                    ts(both.index[-1])))
         except Exception:
             pass
     holding_series = [{"time": ts(t), "value": 1 if any(s <= ts(t) <= e for s, e in holding_periods) else 0}
