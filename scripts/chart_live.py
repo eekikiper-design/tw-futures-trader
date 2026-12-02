@@ -509,7 +509,9 @@ th{{color:#94A3B8;font-weight:600}}
 </div>
 <div style="padding:2px 16px;color:#94A3B8;font-size:12px">正規化走勢（換台幣＋重定基=1.0）　<span style="color:#38BDF8">■ 台指期 {txf_now:.0f}</span>　<span style="color:#F59E0B">■ 富台指 {twn_now:.1f}</span></div>
 <div id="c1" class="chart"></div>
+<div style="padding:2px 16px;color:#94A3B8;font-size:12px">Z-score（進場 |Z|&gt;2、出場 |Z|&lt;0.5）</div>
 <div id="c3" class="chart"></div>
+<div style="padding:2px 16px;color:#94A3B8;font-size:12px">價差（log 價差＋10日均線）</div>
 <div id="c2" class="chart"></div>
 <div id="trades"><h3 style="margin:4px 0">Paper 交易明細</h3><table id="tbl"></table></div>
 <script>window.DASH_DATA = {json.dumps(data, ensure_ascii=False)};</script>
