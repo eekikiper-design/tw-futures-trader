@@ -37,6 +37,12 @@ JS_TEMPLATE = r'''
     cost: 0.0003, stopPct: 0.03, refreshMs: 60000,
   };
 
+  // 時區：依瀏覽器時區動態算偏移（秒），把「真實 UTC」→「當地牆鐘」給 lightweight-charts（不硬編碼）
+  const TZ_SHIFT = -new Date().getTimezoneOffset() * 60;
+  const shiftTime = (t) => t + TZ_SHIFT;
+  const shiftSeries = (s) => s.map((x) => ({ time: shiftTime(x.time), value: x.value }));
+  const shiftMarkers = (ms) => ms.map((x) => ({ ...x, time: shiftTime(x.time) }));
+
   // 圖表面板：封裝建立邏輯（統一右側價位刻度寬度，讓底部時間軸對齊）
   function createPanel(id, height) {
     const el = document.getElementById(id);
@@ -116,7 +122,9 @@ JS_TEMPLATE = r'''
   function r5unix(s) {
     const d = s.slice(0, 10), h = s.slice(11, 13), m = s.slice(14, 16);
     const m5 = String(Math.floor(+m / 5) * 5).padStart(2, "0");
-    return Math.floor(new Date(d + "T" + h + ":" + m5 + ":00Z").getTime() / 1000);
+    // 用「當地時區」解析 signal 的台北時間字串 → 真實 UTC（之後 shiftTime 再轉回牆鐘）
+    const dt = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), +h, +m5, 0);
+    return Math.floor(dt.getTime() / 1000);
   }
 
   // 兩地市場開盤時間（Asia/Taipei，分鐘制；夜盤跨午夜）
@@ -150,28 +158,28 @@ JS_TEMPLATE = r'''
     setInterval(Session.update, 30000);
 
     const c1 = createPanel("c1", "32vh");
-    c1.addLineSeries({ color: THEME.series.txf, lineWidth: 1 }).setData(DATA.txf);
-    c1.addLineSeries({ color: THEME.series.twn, lineWidth: 1 }).setData(DATA.twn);
+    c1.addLineSeries({ color: THEME.series.txf, lineWidth: 1 }).setData(shiftSeries(DATA.txf));
+    c1.addLineSeries({ color: THEME.series.twn, lineWidth: 1 }).setData(shiftSeries(DATA.twn));
 
     const c2 = createPanel("c2", "27vh");
     const spread = c2.addLineSeries({ color: THEME.series.spread, lineWidth: 1 });
-    spread.setData(DATA.spread);
-    spread.setMarkers(DATA.markers);
+    spread.setData(shiftSeries(DATA.spread));
+    spread.setMarkers(shiftMarkers(DATA.markers));
     const ma = c2.addLineSeries({ color: THEME.series.ma, lineWidth: 1, lineStyle: 2 });
-    ma.setData(DATA.ma);
+    ma.setData(shiftSeries(DATA.ma));
     // 持倉陰影帶（黃色半透明，標示「持倉/無持倉」期間）
     const holding = c2.addHistogramSeries({
       priceScaleId: "hold", color: "rgba(255,235,59,0.28)",
       lastValueVisible: false, priceLineVisible: false,
     });
-    holding.setData(DATA.holding);
+    holding.setData(shiftSeries(DATA.holding));
     c2.priceScale("hold").applyOptions({ scaleMargins: { top: 0.9, bottom: 0 }, visible: false });
     if (DATA.stopSpread != null)
       spread.createPriceLine({ price: DATA.stopSpread, color: THEME.red, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "停損" });
 
     const c3 = createPanel("c3", "27vh");
     const z = c3.addLineSeries({ color: THEME.series.z, lineWidth: 1 });
-    z.setData(DATA.z);
+    z.setData(shiftSeries(DATA.z));
     z.createPriceLine({ price: 2, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "+2" });
     z.createPriceLine({ price: -2, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "-2" });
     z.createPriceLine({ price: 0.5, color: THEME.green, lineWidth: 1, lineStyle: 1, title: "+0.5" });
@@ -185,8 +193,8 @@ JS_TEMPLATE = r'''
         const sig = await r.json();
         StatusBar.update(sig);
         const t = r5unix(sig.ts || "");
-        if (sig.spread != null && sig.ts) spread.update({ time: t, value: sig.spread });
-        if (sig.z != null && sig.ts) z.update({ time: t, value: sig.z });
+        if (sig.spread != null && sig.ts) spread.update({ time: shiftTime(t), value: sig.spread });
+        if (sig.z != null && sig.ts) z.update({ time: shiftTime(t), value: sig.z });
       } catch (e) {}
     }
     refresh();
@@ -287,8 +295,8 @@ def main() -> int:
 
     # 序列轉 lightweight-charts 格式（分鐘級需用 UNIX 時間戳「秒」，不能用字串）
     def ts(t):
-        # lightweight-charts 不支援時區：把台北時間當 UTC 存（＝原始 UTC 時間戳 +8h）
-        return int(t.tz_localize("Asia/Taipei").timestamp()) + 8 * 3600
+        # 存真實 UTC 時間戳；顯示時由前端 JS 依瀏覽器時區動態偏移
+        return int(t.tz_localize("Asia/Taipei").timestamp())
 
     txf_series = [{"time": ts(t), "value": round(float(both.txf[t]), 1)} for t in both.index]
     twn_series = [{"time": ts(t), "value": round(float(both.twn[t]), 1)} for t in both.index]
@@ -301,8 +309,8 @@ def main() -> int:
     markers = []
     for tr in trades:
         try:
-            e = int(datetime.fromisoformat(tr["entry_ts"]).timestamp()) + 8 * 3600
-            x = int(datetime.fromisoformat(tr["exit_ts"]).timestamp()) + 8 * 3600
+            e = int(datetime.fromisoformat(tr["entry_ts"]).timestamp())
+            x = int(datetime.fromisoformat(tr["exit_ts"]).timestamp())
         except Exception:
             continue
         d_ = tr["dir"]
@@ -316,7 +324,7 @@ def main() -> int:
     open_dir = pos.get("state", "flat")
     if open_dir != "flat" and pos.get("entry", {}).get("ts"):
         try:
-            e_ts = int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp()) + 8 * 3600
+            e_ts = int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp())
             markers.append({
                 "time": e_ts,
                 "position": "belowBar" if open_dir == "long" else "aboveBar",
@@ -331,13 +339,13 @@ def main() -> int:
     holding_periods = []
     for tr in trades:
         try:
-            holding_periods.append((int(datetime.fromisoformat(tr["entry_ts"]).timestamp()) + 8 * 3600,
-                                    int(datetime.fromisoformat(tr["exit_ts"]).timestamp()) + 8 * 3600))
+            holding_periods.append((int(datetime.fromisoformat(tr["entry_ts"]).timestamp()),
+                                    int(datetime.fromisoformat(tr["exit_ts"]).timestamp())))
         except Exception:
             pass
     if open_dir != "flat" and pos.get("entry", {}).get("ts"):
         try:
-            holding_periods.append((int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp()) + 8 * 3600,
+            holding_periods.append((int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp()),
                                     ts(both.index[-1])))
         except Exception:
             pass
