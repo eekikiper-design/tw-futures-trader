@@ -326,25 +326,27 @@ def main() -> int:
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
 body{{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;color:#F8FAFC}}
-#bar{{padding:10px 16px;border-bottom:1px solid #334155;font-size:14px;display:flex;flex-wrap:wrap;gap:20px;background:#0E1223}}
-#bar .k{{color:#94A3B8;font-size:12px}} #bar .v{{font-weight:600;font-size:15px;color:#F8FAFC}}
+#bar{{padding:12px 16px;border-bottom:1px solid #334155;display:flex;flex-wrap:wrap;gap:24px;background:#0E1223;align-items:center}}
+#bar .item{{display:inline-flex;align-items:baseline;gap:6px}}
+#bar .k{{color:#94A3B8;font-size:13px;white-space:nowrap}}
+#bar .v{{font-weight:600;font-size:16px;color:#F8FAFC;line-height:1.2}}
 .chart{{width:100%}} #c1{{height:32vh}} #c2{{height:30vh}} #c3{{height:24vh}}
-#trades{{padding:10px 16px;border-top:1px solid #334155}}
-table{{border-collapse:collapse;width:100%;font-size:12px}}
-th,td{{padding:4px 8px;text-align:left;border-bottom:1px solid #1E293B}}
+#trades{{padding:12px 16px;border-top:1px solid #334155}}
+table{{border-collapse:collapse;width:100%;font-size:13px}}
+th,td{{padding:6px 8px;text-align:left;border-bottom:1px solid #1E293B}}
 th{{color:#94A3B8;font-weight:600}}
 .long{{color:#22C55E}} .short{{color:#EF4444}}
 .pos-long{{color:#22C55E}} .pos-short{{color:#EF4444}} .pos-flat{{color:#94A3B8}}
 </style></head><body>
 <div id="bar">
-  <span><span class="k">倉位</span> <span class="v" id="pos">-</span></span>
-  <span><span class="k">進場</span> <span class="v" id="entry">-</span></span>
-  <span><span class="k">價差</span> <span class="v" id="spread">-</span></span>
-  <span><span class="k">Z</span> <span class="v" id="z">-</span></span>
-  <span><span class="k">淨浮盈</span> <span class="v" id="pnl">-</span></span>
-  <span><span class="k">距停損</span> <span class="v" id="stop">-</span></span>
-  <span><span class="k">累計</span> <span class="v" id="cum">-</span></span>
-  <span><span class="k">更新</span> <span class="v" id="upd">-</span></span>
+  <span class="item"><span class="k">倉位</span><span class="v" id="pos">-</span></span>
+  <span class="item"><span class="k">進場</span><span class="v" id="entry">-</span></span>
+  <span class="item"><span class="k">價差</span><span class="v" id="spread">-</span></span>
+  <span class="item"><span class="k">Z</span><span class="v" id="z">-</span></span>
+  <span class="item"><span class="k">淨浮盈</span><span class="v" id="pnl">-</span></span>
+  <span class="item"><span class="k">距停損</span><span class="v" id="stop">-</span></span>
+  <span class="item"><span class="k">累計</span><span class="v" id="cum">-</span></span>
+  <span class="item"><span class="k">更新</span><span class="v" id="upd">-</span></span>
 </div>
 <div id="c1" class="chart"></div>
 <div id="c2" class="chart"></div>
