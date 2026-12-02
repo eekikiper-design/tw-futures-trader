@@ -188,43 +188,47 @@ def main() -> int:
             fx_now = None
         bid = txf_latest.get("bid")
         ask = txf_latest.get("ask")
-        now = datetime.now().isoformat(timespec="seconds")
+        now_dt = datetime.now()
+        now = now_dt.isoformat(timespec="seconds")
         if not twn or not bid or not fx_now:
             return
+        # 只在「日收盤」（23:58~23:59）評估訊號，跟回測（日線）一致；其餘時間只收集資料
+        is_daily_close = now_dt.hour == 23 and now_dt.minute >= 58
         txf_mid = (bid + ask) / 2
         # 匯率：加權係數 w=0.25（OpenClaw v3 六年掃描：w=0.25/W10 最優 Sharpe 1.6；
         # w=1 把「SGX 未定價的匯率變動」當背離訊號 → 深尾部 MDD -12%）
         spread = np.log(txf_mid) - np.log(twn["twn_price"]) - W_COEF * np.log(float(fx_now))
         z = (spread - baseline["mean"]) / baseline["std"]
 
-        # 倉位管理（一筆一筆做）
+        # 倉位管理：只在「日收盤」評估訊號（一筆一筆做），跟回測（日線）一致
         state = pos["state"]
         signal = None
-        if state == "flat":
-            if z < -ENTRY_Z:
-                state = "long"; signal = f"🟢 買入訊號（做多價差）：Z={z:+.2f}"
-            elif z > ENTRY_Z:
-                state = "short"; signal = f"🔴 買入訊號（做空價差）：Z={z:+.2f}"
-        elif state == "long":
-            if z >= -EXIT_HYST:
-                state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"
-            elif pos.get("entry") and (spread - pos["entry"].get("spread", spread)) < -STOP_PCT:
-                state = "flat"; signal = f"⛔ 停損訊號（做多價差，-3% 安全網）"
-        elif state == "short":
-            if z <= EXIT_HYST:
-                state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"
-            elif pos.get("entry") and (pos["entry"].get("spread", spread) - spread) < -STOP_PCT:
-                state = "flat"; signal = f"⛔ 停損訊號（做空價差，-3% 安全網）"
+        if is_daily_close:
+            if state == "flat":
+                if z < -ENTRY_Z:
+                    state = "long"; signal = f"🟢 買入訊號（做多價差）：Z={z:+.2f}"
+                elif z > ENTRY_Z:
+                    state = "short"; signal = f"🔴 買入訊號（做空價差）：Z={z:+.2f}"
+            elif state == "long":
+                if z >= -EXIT_HYST:
+                    state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"
+                elif pos.get("entry") and (spread - pos["entry"].get("spread", spread)) < -STOP_PCT:
+                    state = "flat"; signal = f"⛔ 停損訊號（做多價差，-3% 安全網）"
+            elif state == "short":
+                if z <= EXIT_HYST:
+                    state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"
+                elif pos.get("entry") and (pos["entry"].get("spread", spread) - spread) < -STOP_PCT:
+                    state = "flat"; signal = f"⛔ 停損訊號（做空價差，-3% 安全網）"
 
-        if signal:
-            pos["state"] = state
-            pos["entry"] = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
-                            "txf": round(txf_mid, 1), "twn": twn["twn_price"]}
-            pos["ts"] = now
-            save_position(pos)
-            msg = (f"{signal}\nTXF={txf_mid:.0f} TWN={twn['twn_price']:.1f} "
-                   f"價差={float(spread):.4f}")
-            send_telegram(msg)  # 通知「你」
+            if signal:
+                pos["state"] = state
+                pos["entry"] = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
+                                "txf": round(txf_mid, 1), "twn": twn["twn_price"]}
+                pos["ts"] = now
+                save_position(pos)
+                msg = (f"{signal}\nTXF={txf_mid:.0f} TWN={twn['twn_price']:.1f} "
+                       f"價差={float(spread):.4f}")
+                send_telegram(msg)  # 通知「你」
 
         # 寫最新狀態（含心跳，供 agent/watchdog 讀）
         res = {
