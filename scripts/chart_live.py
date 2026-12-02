@@ -134,6 +134,13 @@ JS_TEMPLATE = r'''
     spread.setMarkers(DATA.markers);
     const ma = c2.addLineSeries({ color: THEME.series.ma, lineWidth: 1, lineStyle: 2 });
     ma.setData(DATA.ma);
+    // 持倉陰影帶（黃色半透明，標示「持倉/無持倉」期間）
+    const holding = c2.addHistogramSeries({
+      priceScaleId: "hold", color: "rgba(255,235,59,0.28)",
+      lastValueVisible: false, priceLineVisible: false,
+    });
+    holding.setData(DATA.holding);
+    c2.priceScale("hold").applyOptions({ scaleMargins: { top: 0.9, bottom: 0 }, visible: false });
     if (DATA.stopSpread != null)
       spread.createPriceLine({ price: DATA.stopSpread, color: THEME.red, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "停損" });
 
@@ -279,6 +286,38 @@ def main() -> int:
         markers.append({"time": x, "position": "aboveBar" if d_ == "long" else "belowBar",
                         "color": "#94A3B8", "shape": "circle", "text": "平倉"})
 
+    # 未平倉持倉（position.json）也加「進場」標記
+    open_dir = pos.get("state", "flat")
+    if open_dir != "flat" and pos.get("entry", {}).get("ts"):
+        try:
+            e_ts = int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp())
+            markers.append({
+                "time": e_ts,
+                "position": "belowBar" if open_dir == "long" else "aboveBar",
+                "color": "#22C55E" if open_dir == "long" else "#EF4444",
+                "shape": "arrowUp" if open_dir == "long" else "arrowDown",
+                "text": "做多" if open_dir == "long" else "做空",
+            })
+        except Exception:
+            pass
+
+    # 持倉區間（供中窗「持倉/無持倉」陰影帶）
+    holding_periods = []
+    for tr in trades:
+        try:
+            holding_periods.append((int(datetime.fromisoformat(tr["entry_ts"]).timestamp()),
+                                    int(datetime.fromisoformat(tr["exit_ts"]).timestamp())))
+        except Exception:
+            pass
+    if open_dir != "flat" and pos.get("entry", {}).get("ts"):
+        try:
+            holding_periods.append((int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp()),
+                                    int(both.index[-1].tz_localize("Asia/Taipei").timestamp())))
+        except Exception:
+            pass
+    holding_series = [{"time": ts(t), "value": 1 if any(s <= ts(t) <= e for s, e in holding_periods) else 0}
+                      for t in both.index]
+
     # 停損價差線（若有持倉）
     stop_spread = None
     if pos.get("state") != "flat" and pos.get("entry", {}).get("spread") is not None:
@@ -324,7 +363,7 @@ def main() -> int:
 
     data = {
         "txf": txf_series, "twn": twn_series, "spread": spread_series, "ma": ma_series, "z": z_series,
-        "markers": markers, "stopSpread": stop_spread,
+        "markers": markers, "holding": holding_series, "stopSpread": stop_spread,
         "entry": {"spread": entry_spread, "dir": direction},
         "trades": trades_js,
         "init": {"pos": pos_init, "entry": entry_ts or "", "spread": spread_init, "z": z_init,
