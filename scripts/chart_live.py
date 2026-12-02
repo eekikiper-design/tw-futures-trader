@@ -37,7 +37,7 @@ JS_TEMPLATE = r'''
     cost: 0.0003, stopPct: 0.03, refreshMs: 60000,
   };
 
-  // 圖表面板：封裝建立邏輯
+  // 圖表面板：封裝建立邏輯（統一右側價位刻度寬度，讓底部時間軸對齊）
   function createPanel(id, height) {
     const el = document.getElementById(id);
     el.style.height = height;
@@ -45,23 +45,23 @@ JS_TEMPLATE = r'''
       layout: { background: { color: THEME.bg }, textColor: THEME.fg },
       grid: { vertLines: { color: THEME.grid }, horzLines: { color: THEME.grid } },
       timeScale: { borderColor: THEME.border, rightOffset: 2 },
-      rightPriceScale: { borderColor: THEME.border },
+      rightPriceScale: { borderColor: THEME.border, minimumWidth: 72 },
     });
   }
 
-  // 時間軸同步：單一職責
+  // 時間軸同步：三窗資料等長，用「邏輯範圍」同步（標準做法，縮放/捲動連動）
   class TimeSync {
     constructor(charts) {
       this.charts = charts;
       this.busy = false;
       charts.forEach((ch, i) =>
-        ch.timeScale().subscribeVisibleTimeRangeChange((r) => this.onChange(r, i)));
+        ch.timeScale().subscribeVisibleLogicalRangeChange((r) => this.onChange(r, i)));
       charts.forEach((ch) => ch.timeScale().fitContent());
     }
     onChange(range, from) {
       if (this.busy || !range) return;
       this.busy = true;
-      this.charts.forEach((ch, i) => { if (i !== from) ch.timeScale().setVisibleRange(range); });
+      this.charts.forEach((ch, i) => { if (i !== from) ch.timeScale().setVisibleLogicalRange(range); });
       this.busy = false;
     }
   }
