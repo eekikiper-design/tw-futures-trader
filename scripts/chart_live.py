@@ -429,6 +429,7 @@ th{{color:#94A3B8;font-weight:600}}
 <div id="session">
   <span class="item"><span class="k">台指期</span><span class="v" id="txf_sess">-</span></span>
   <span class="item"><span class="k">富台指</span><span class="v" id="twn_sess">-</span></span>
+  <span class="item"><span class="k">時區</span><span class="v">台灣時間 UTC+8</span></span>
 </div>
 <div id="c1" class="chart"></div>
 <div id="c3" class="chart"></div>
