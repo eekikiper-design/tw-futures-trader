@@ -150,6 +150,21 @@ JS_TEMPLATE = r'''
     },
   };
 
+  // 對沖 P&L 價值標示（對沖比例 1:2）
+  const Value = {
+    el(id) { return document.getElementById(id); },
+    update(sig) {
+      const e = DATA.entry, s = DATA.spec;
+      if (e.txf == null || e.twn == null || sig.txf_mid == null || sig.twn_price == null) return;
+      const txfPnL = (e.txf - sig.txf_mid) * s.txfMult;
+      const twnPnL = (sig.twn_price - e.twn) * s.twnMult * s.twnLots;
+      const net = txfPnL + twnPnL * (sig.usdtwd || 0);
+      this.el("v_net").textContent = (net >= 0 ? "+" : "") + Math.round(net).toLocaleString() + " TWD";
+      this.el("v_txf").textContent = (txfPnL >= 0 ? "+" : "") + Math.round(txfPnL).toLocaleString() + " TWD";
+      this.el("v_twn").textContent = (twnPnL >= 0 ? "+" : "") + Math.round(twnPnL).toLocaleString() + " USD";
+    },
+  };
+
   // Dashboard 控制器：組合各職責
   function boot() {
     StatusBar.render(DATA.init);
@@ -192,6 +207,7 @@ JS_TEMPLATE = r'''
         const r = await fetch("spread_signal.json", { cache: "no-store" });
         const sig = await r.json();
         StatusBar.update(sig);
+        Value.update(sig);
         const t = r5unix(sig.ts || "");
         if (sig.spread != null && sig.ts) spread.update({ time: shiftTime(t), value: sig.spread });
         if (sig.z != null && sig.ts) z.update({ time: shiftTime(t), value: sig.z });
@@ -385,6 +401,21 @@ def main() -> int:
     stop_init = f"{stop_dist*100:.1f}%" if stop_dist is not None else "-"
     cum_init = (f"{n_trades} 筆｜勝率 {win_rate*100:.0f}%｜累計 {cum_pnl*100:+.2f}%"
                 if win_rate is not None else f"{n_trades} 筆")
+
+    # 對沖比例（1:2）即時價值標示初始值
+    entry_txf = pos.get("entry", {}).get("txf")
+    entry_twn = pos.get("entry", {}).get("twn")
+    cur_txf = sig.get("txf_mid")
+    cur_twn = sig.get("twn_price")
+    cur_fx = sig.get("usdtwd")
+    val_net = val_txf = val_twn = "-"
+    if None not in (entry_txf, entry_twn, cur_txf, cur_twn, cur_fx):
+        txf_pnl = (float(entry_txf) - float(cur_txf)) * 200
+        twn_pnl_usd = (float(cur_twn) - float(entry_twn)) * 40 * 2
+        net = txf_pnl + twn_pnl_usd * float(cur_fx)
+        val_net = f"{net:+,.0f} TWD"
+        val_txf = f"{txf_pnl:+,.0f} TWD"
+        val_twn = f"{twn_pnl_usd:+,.0f} USD"
     trades_js = []
     for tr in trades:
         try:
@@ -399,10 +430,12 @@ def main() -> int:
     data = {
         "txf": txf_series, "twn": twn_series, "spread": spread_series, "ma": ma_series, "z": z_series,
         "markers": markers, "holding": holding_series, "stopSpread": stop_spread,
-        "entry": {"spread": entry_spread, "dir": direction},
+        "entry": {"spread": entry_spread, "dir": direction, "txf": entry_txf, "twn": entry_twn},
+        "spec": {"txfMult": 200, "twnMult": 40, "twnLots": 2},
         "trades": trades_js,
         "init": {"pos": pos_init, "entry": entry_ts or "", "spread": spread_init, "z": z_init,
                  "pnl": pnl_init, "stop": stop_init, "cum": cum_init},
+        "value": {"net": val_net, "txf": val_txf, "twn": val_twn},
     }
 
     html = f'''<!DOCTYPE html><html><head><meta charset="utf-8"><title>台指期 vs 富台指 即時監控</title>
@@ -414,10 +447,10 @@ body{{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;c
 #bar .item{{display:inline-flex;align-items:baseline;gap:6px}}
 #bar .k{{color:#94A3B8;font-size:13px;white-space:nowrap}}
 #bar .v{{font-weight:600;font-size:16px;color:#F8FAFC;line-height:1.2}}
-#session{{padding:6px 16px;border-bottom:1px solid #334155;background:#0E1223;display:flex;flex-wrap:wrap;gap:20px;align-items:center}}
-#session .item{{display:inline-flex;align-items:baseline;gap:6px}}
-#session .k{{color:#94A3B8;font-size:12px}}
-#session .v{{font-weight:600;font-size:13px;color:#F8FAFC}}
+#session,#value{{padding:6px 16px;border-bottom:1px solid #334155;background:#0E1223;display:flex;flex-wrap:wrap;gap:20px;align-items:center}}
+#session .item,#value .item{{display:inline-flex;align-items:baseline;gap:6px}}
+#session .k,#value .k{{color:#94A3B8;font-size:12px}}
+#session .v,#value .v{{font-weight:600;font-size:13px;color:#F8FAFC}}
 .chart{{width:100%}} #c1{{height:32vh}} #c2{{height:27vh}} #c3{{height:27vh}}
 #trades{{padding:12px 16px;border-top:1px solid #334155}}
 table{{border-collapse:collapse;width:100%;font-size:13px}}
@@ -440,6 +473,11 @@ th{{color:#94A3B8;font-weight:600}}
   <span class="item"><span class="k">台指期</span><span class="v" id="txf_sess">-</span></span>
   <span class="item"><span class="k">富台指</span><span class="v" id="twn_sess">-</span></span>
   <span class="item"><span class="k">時區</span><span class="v">台灣時間 UTC+8</span></span>
+</div>
+<div id="value">
+  <span class="item"><span class="k">對沖 1:2</span><span class="v" id="v_net">{val_net}</span></span>
+  <span class="item"><span class="k">台指期(空)</span><span class="v" id="v_txf">{val_txf}</span></span>
+  <span class="item"><span class="k">富台指(多×2)</span><span class="v" id="v_twn">{val_twn}</span></span>
 </div>
 <div id="c1" class="chart"></div>
 <div id="c3" class="chart"></div>
