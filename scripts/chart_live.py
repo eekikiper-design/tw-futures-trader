@@ -150,18 +150,22 @@ JS_TEMPLATE = r'''
     },
   };
 
-  // 對沖 P&L 價值標示（對沖比例 1:2）
+  // 對沖 P&L 價值標示（富台指 1:2 + 微型富台指 1:18）
   const Value = {
     el(id) { return document.getElementById(id); },
+    fmt(n, unit) { return (n >= 0 ? "+" : "") + Math.round(n).toLocaleString() + " " + unit; },
     update(sig) {
       const e = DATA.entry, s = DATA.spec;
       if (e.txf == null || e.twn == null || sig.txf_mid == null || sig.twn_price == null) return;
+      const fx = sig.usdtwd || 0;
       const txfPnL = (e.txf - sig.txf_mid) * s.txfMult;
-      const twnPnL = (sig.twn_price - e.twn) * s.twnMult * s.twnLots;
-      const net = txfPnL + twnPnL * (sig.usdtwd || 0);
-      this.el("v_net").textContent = (net >= 0 ? "+" : "") + Math.round(net).toLocaleString() + " TWD";
-      this.el("v_txf").textContent = (txfPnL >= 0 ? "+" : "") + Math.round(txfPnL).toLocaleString() + " TWD";
-      this.el("v_twn").textContent = (twnPnL >= 0 ? "+" : "") + Math.round(twnPnL).toLocaleString() + " USD";
+      const twnPnL = (sig.twn_price - e.twn) * s.twnMult * s.twnLots;      // 富台指 1:2（×40）
+      const mtwnPnL = (sig.twn_price - e.twn) * s.mtwnMult * s.mtwnLots;   // 微型 1:18（×4）
+      this.el("v_txf").textContent = this.fmt(txfPnL, "TWD");
+      this.el("v_net12").textContent = this.fmt(txfPnL + twnPnL * fx, "TWD");
+      this.el("v_twn").textContent = this.fmt(twnPnL, "USD");
+      this.el("v_net18").textContent = this.fmt(txfPnL + mtwnPnL * fx, "TWD");
+      this.el("v_mtwn").textContent = this.fmt(mtwnPnL, "USD");
     },
   };
 
@@ -402,20 +406,23 @@ def main() -> int:
     cum_init = (f"{n_trades} 筆｜勝率 {win_rate*100:.0f}%｜累計 {cum_pnl*100:+.2f}%"
                 if win_rate is not None else f"{n_trades} 筆")
 
-    # 對沖比例（1:2）即時價值標示初始值
+    # 對沖價值標示初始值（富台指 1:2 + 微型富台指 1:18）
     entry_txf = pos.get("entry", {}).get("txf")
     entry_twn = pos.get("entry", {}).get("twn")
     cur_txf = sig.get("txf_mid")
     cur_twn = sig.get("twn_price")
     cur_fx = sig.get("usdtwd")
-    val_net = val_txf = val_twn = "-"
+    val12 = {"net": "-", "txf": "-", "twn": "-"}
+    val18 = {"net": "-", "txf": "-", "mtwn": "-"}
     if None not in (entry_txf, entry_twn, cur_txf, cur_twn, cur_fx):
         txf_pnl = (float(entry_txf) - float(cur_txf)) * 200
-        twn_pnl_usd = (float(cur_twn) - float(entry_twn)) * 40 * 2
-        net = txf_pnl + twn_pnl_usd * float(cur_fx)
-        val_net = f"{net:+,.0f} TWD"
-        val_txf = f"{txf_pnl:+,.0f} TWD"
-        val_twn = f"{twn_pnl_usd:+,.0f} USD"
+        twn_pnl = (float(cur_twn) - float(entry_twn)) * 40 * 2   # 富台指 1:2（大契約 ×40）
+        mtwn_pnl = (float(cur_twn) - float(entry_twn)) * 4 * 18  # 微型富台指 1:18（×4）
+        fx = float(cur_fx)
+        val12 = {"net": f"{txf_pnl + twn_pnl * fx:+,.0f} TWD",
+                 "txf": f"{txf_pnl:+,.0f} TWD", "twn": f"{twn_pnl:+,.0f} USD"}
+        val18 = {"net": f"{txf_pnl + mtwn_pnl * fx:+,.0f} TWD",
+                 "txf": f"{txf_pnl:+,.0f} TWD", "mtwn": f"{mtwn_pnl:+,.0f} USD"}
     trades_js = []
     for tr in trades:
         try:
@@ -431,11 +438,11 @@ def main() -> int:
         "txf": txf_series, "twn": twn_series, "spread": spread_series, "ma": ma_series, "z": z_series,
         "markers": markers, "holding": holding_series, "stopSpread": stop_spread,
         "entry": {"spread": entry_spread, "dir": direction, "txf": entry_txf, "twn": entry_twn},
-        "spec": {"txfMult": 200, "twnMult": 40, "twnLots": 2},
+        "spec": {"txfMult": 200, "twnMult": 40, "twnLots": 2, "mtwnMult": 4, "mtwnLots": 18},
         "trades": trades_js,
         "init": {"pos": pos_init, "entry": entry_ts or "", "spread": spread_init, "z": z_init,
                  "pnl": pnl_init, "stop": stop_init, "cum": cum_init},
-        "value": {"net": val_net, "txf": val_txf, "twn": val_twn},
+        "value": {"hedge12": val12, "hedge18": val18},
     }
 
     html = f'''<!DOCTYPE html><html><head><meta charset="utf-8"><title>台指期 vs 富台指 即時監控</title>
@@ -475,9 +482,11 @@ th{{color:#94A3B8;font-weight:600}}
   <span class="item"><span class="k">時區</span><span class="v">台灣時間 UTC+8</span></span>
 </div>
 <div id="value">
-  <span class="item"><span class="k">對沖 1:2</span><span class="v" id="v_net">{val_net}</span></span>
-  <span class="item"><span class="k">台指期(空)</span><span class="v" id="v_txf">{val_txf}</span></span>
-  <span class="item"><span class="k">富台指(多×2)</span><span class="v" id="v_twn">{val_twn}</span></span>
+  <span class="item"><span class="k">台指期(空 1口)</span><span class="v" id="v_txf">{val12['txf']}</span></span>
+  <span class="item"><span class="k">富台指對沖 1:2</span><span class="v" id="v_net12">{val12['net']}</span></span>
+  <span class="item"><span class="k">富台指(多×2)</span><span class="v" id="v_twn">{val12['twn']}</span></span>
+  <span class="item"><span class="k">微型富台指對沖 1:18</span><span class="v" id="v_net18">{val18['net']}</span></span>
+  <span class="item"><span class="k">微型富台指(多×18)</span><span class="v" id="v_mtwn">{val18['mtwn']}</span></span>
 </div>
 <div id="c1" class="chart"></div>
 <div id="c3" class="chart"></div>
