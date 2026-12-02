@@ -195,6 +195,7 @@ JS_TEMPLATE = r'''
         const t = r5unix(sig.ts || "");
         if (sig.spread != null && sig.ts) spread.update({ time: shiftTime(t), value: sig.spread });
         if (sig.z != null && sig.ts) z.update({ time: shiftTime(t), value: sig.z });
+        if (sig.position != null && sig.ts) holding.update({ time: shiftTime(t), value: sig.position !== "flat" ? 1 : 0 });
       } catch (e) {}
     }
     refresh();
