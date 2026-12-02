@@ -287,7 +287,12 @@ def load_5min(mean, std):
     spread = spread[spread.index >= cut]
     ma_5min = np.array([ma_by_day.get(t.normalize(), np.nan) for t in both.index])
     z = (spread.values - mean) / std
-    return both, spread.values, z, ma_5min
+    # 正規化走勢（換台幣 + 重定基到 2 週窗起點）：讓 TXF / TWN 尺度可比
+    fx_hist_cut = both.index.normalize().map(fx_map).values
+    twn_twd = both.twn.values * fx_hist_cut
+    txf_n = both.txf.values / both.txf.values[0]
+    twn_n = twn_twd / twn_twd[0]
+    return both, spread.values, z, ma_5min, txf_n, twn_n
 
 
 def load_paper():
@@ -313,7 +318,7 @@ def load_paper():
 
 def main() -> int:
     mean, std = load_baseline()
-    both, spread, z, ma_5min = load_5min(mean, std)
+    both, spread, z, ma_5min, txf_n, twn_n = load_5min(mean, std)
     pos, sig, summ, trades = load_paper()
 
     # 序列轉 lightweight-charts 格式（分鐘級需用 UNIX 時間戳「秒」，不能用字串）
@@ -321,8 +326,8 @@ def main() -> int:
         # 存真實 UTC 時間戳；顯示時由前端 JS 依瀏覽器時區動態偏移
         return int(t.tz_localize("Asia/Taipei").timestamp())
 
-    txf_series = [{"time": ts(t), "value": round(float(both.txf[t]), 1)} for t in both.index]
-    twn_series = [{"time": ts(t), "value": round(float(both.twn[t]), 1)} for t in both.index]
+    txf_series = [{"time": ts(t), "value": round(float(txf_n[i]), 4)} for i, t in enumerate(both.index)]
+    twn_series = [{"time": ts(t), "value": round(float(twn_n[i]), 4)} for i, t in enumerate(both.index)]
     spread_series = [{"time": ts(t), "value": round(float(spread[i]), 5)} for i, t in enumerate(both.index)]
     ma_series = [{"time": ts(t), "value": round(float(ma_5min[i]), 5)}
                  for i, t in enumerate(both.index) if not np.isnan(ma_5min[i])]
@@ -498,6 +503,7 @@ th{{color:#94A3B8;font-weight:600}}
   <span class="item"><span class="k">淨損益</span><span class="v" id="v_net18">{val18['net']}</span></span>
   <span class="item"><span class="k">微型富台指(多×18)</span><span class="v" id="v_mtwn">{val18['mtwn']}</span></span>
 </div>
+<div style="padding:2px 16px;color:#94A3B8;font-size:12px">正規化走勢（換台幣＋重定基=1.0）　<span style="color:#38BDF8">■ 台指期</span>　<span style="color:#F59E0B">■ 富台指</span></div>
 <div id="c1" class="chart"></div>
 <div id="c3" class="chart"></div>
 <div id="c2" class="chart"></div>
