@@ -455,6 +455,10 @@ def main() -> int:
         "value": {"hedge12": val12, "hedge18": val18},
     }
 
+    # 目前指數（原始價，供標題顯示）
+    txf_now = both.txf.iloc[-1]
+    twn_now = both.twn.iloc[-1]
+
     html = f'''<!DOCTYPE html><html><head><meta charset="utf-8"><title>台指期 vs 富台指 即時監控</title>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -503,7 +507,7 @@ th{{color:#94A3B8;font-weight:600}}
   <span class="item"><span class="k">淨損益</span><span class="v" id="v_net18">{val18['net']}</span></span>
   <span class="item"><span class="k">微型富台指(多×18)</span><span class="v" id="v_mtwn">{val18['mtwn']}</span></span>
 </div>
-<div style="padding:2px 16px;color:#94A3B8;font-size:12px">正規化走勢（換台幣＋重定基=1.0）　<span style="color:#38BDF8">■ 台指期</span>　<span style="color:#F59E0B">■ 富台指</span></div>
+<div style="padding:2px 16px;color:#94A3B8;font-size:12px">正規化走勢（換台幣＋重定基=1.0）　<span style="color:#38BDF8">■ 台指期 {txf_now:.0f}</span>　<span style="color:#F59E0B">■ 富台指 {twn_now:.1f}</span></div>
 <div id="c1" class="chart"></div>
 <div id="c3" class="chart"></div>
 <div id="c2" class="chart"></div>
