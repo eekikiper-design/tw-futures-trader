@@ -119,10 +119,35 @@ JS_TEMPLATE = r'''
     return Math.floor(new Date(d + "T" + h + ":" + m5 + ":00+08:00").getTime() / 1000);
   }
 
+  // 兩地市場開盤時間（Asia/Taipei，分鐘制；夜盤跨午夜）
+  function fmtMin(m) {
+    return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  }
+  function sessionOf(now, cfg) {
+    const m = now.getHours() * 60 + now.getMinutes();
+    const day = now.getDay();
+    if (day === 0 || day === 6) return "週末休市";
+    if (m >= cfg.dayStart && m < cfg.dayEnd) return "日盤中（收 " + fmtMin(cfg.dayEnd) + "）";
+    if (m >= cfg.nightStart || m < cfg.nightEnd) return "夜盤中（收 " + fmtMin(cfg.nightEnd) + "）";
+    if (m < cfg.dayStart) return "未開盤（日盤 " + fmtMin(cfg.dayStart) + "）";
+    return "午休（夜盤 " + fmtMin(cfg.nightStart) + "）";
+  }
+  const TXF_SESS = { dayStart: 8 * 60 + 45, dayEnd: 13 * 60 + 45, nightStart: 15 * 60, nightEnd: 5 * 60 };
+  const TWN_SESS = { dayStart: 8 * 60 + 45, dayEnd: 13 * 60 + 45, nightStart: 14 * 60, nightEnd: 5 * 60 + 15 };
+  const Session = {
+    update() {
+      const now = new Date();
+      document.getElementById("txf_sess").textContent = sessionOf(now, TXF_SESS);
+      document.getElementById("twn_sess").textContent = sessionOf(now, TWN_SESS);
+    },
+  };
+
   // Dashboard 控制器：組合各職責
   function boot() {
     StatusBar.render(DATA.init);
     TradeTable.render(DATA.trades);
+    Session.update();
+    setInterval(Session.update, 30000);
 
     const c1 = createPanel("c1", "32vh");
     c1.addLineSeries({ color: THEME.series.txf, lineWidth: 1 }).setData(DATA.txf);
@@ -379,6 +404,10 @@ body{{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;c
 #bar .item{{display:inline-flex;align-items:baseline;gap:6px}}
 #bar .k{{color:#94A3B8;font-size:13px;white-space:nowrap}}
 #bar .v{{font-weight:600;font-size:16px;color:#F8FAFC;line-height:1.2}}
+#session{{padding:6px 16px;border-bottom:1px solid #334155;background:#0E1223;display:flex;flex-wrap:wrap;gap:20px;align-items:center}}
+#session .item{{display:inline-flex;align-items:baseline;gap:6px}}
+#session .k{{color:#94A3B8;font-size:12px}}
+#session .v{{font-weight:600;font-size:13px;color:#F8FAFC}}
 .chart{{width:100%}} #c1{{height:32vh}} #c2{{height:27vh}} #c3{{height:27vh}}
 #trades{{padding:12px 16px;border-top:1px solid #334155}}
 table{{border-collapse:collapse;width:100%;font-size:13px}}
@@ -396,6 +425,10 @@ th{{color:#94A3B8;font-weight:600}}
   <span class="item"><span class="k">距停損</span><span class="v" id="stop">-</span></span>
   <span class="item"><span class="k">累計</span><span class="v" id="cum">-</span></span>
   <span class="item"><span class="k">更新</span><span class="v" id="upd">-</span></span>
+</div>
+<div id="session">
+  <span class="item"><span class="k">台指期</span><span class="v" id="txf_sess">-</span></span>
+  <span class="item"><span class="k">富台指</span><span class="v" id="twn_sess">-</span></span>
 </div>
 <div id="c1" class="chart"></div>
 <div id="c3" class="chart"></div>
