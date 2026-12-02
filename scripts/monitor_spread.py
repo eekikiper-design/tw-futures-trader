@@ -151,6 +151,24 @@ def fetch_twn_price() -> dict:
     return {}
 
 
+def load_day_closes():
+    """載入台指期與富台指「最近日盤收盤價」，供夜盤估算富台指用。
+
+    yfinance 的富台指「只有日盤（到 13:50）」，夜盤會凍結 → 用
+    「富台指日盤收盤 × (台指期現價 / 台指期日盤收盤)」估算富台指夜盤價。
+    """
+    try:
+        txf = pd.read_csv("data/intraday/TXF_1min.csv", parse_dates=["time"]).set_index("time")["close"]
+        twn = pd.read_csv("data/sgx/twn/twn_1min.csv", parse_dates=["ts"]).set_index("ts")["close"]
+    except Exception:
+        return None, None
+    txf_day = txf[(txf.index.hour >= 8) & (txf.index.hour < 14)]
+    twn_day = twn[(twn.index.hour >= 8) & (twn.index.hour < 14)]
+    if len(txf_day) == 0 or len(twn_day) == 0:
+        return None, None
+    return float(txf_day.iloc[-1]), float(twn_day.iloc[-1])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
@@ -159,6 +177,9 @@ def main() -> int:
 
     baseline = load_baseline()
     print(f"baseline: asof={baseline['asof']} mean={baseline['mean']:.4f} std={baseline['std']:.4f}")
+
+    txf_day_close, twn_day_close = load_day_closes()
+    print(f"日盤收盤基準：TXF={txf_day_close} TWN={twn_day_close}（夜盤估算富台指用）")
 
     load_dotenv(".env")
     import shioaji as sj
@@ -195,9 +216,18 @@ def main() -> int:
         # 只在「日收盤」（23:58~23:59）評估訊號，跟回測（日線）一致；其餘時間只收集資料
         is_daily_close = now_dt.hour == 23 and now_dt.minute >= 58
         txf_mid = (bid + ask) / 2
+        # 富台指夜盤估算：yfinance 只有日盤（夜盤凍結在 13:50）→ 假訊號，
+        # 夜盤時用「富台指日盤收盤 × (台指期現價 / 台指期日盤收盤)」估算。
+        is_night = now_dt.hour >= 14 or now_dt.hour < 8
+        twn_est = False
+        if is_night and txf_day_close and twn_day_close:
+            twn_price = twn_day_close * (txf_mid / txf_day_close)
+            twn_est = True
+        else:
+            twn_price = twn["twn_price"]
         # 匯率：加權係數 w=0.25（OpenClaw v3 六年掃描：w=0.25/W10 最優 Sharpe 1.6；
         # w=1 把「SGX 未定價的匯率變動」當背離訊號 → 深尾部 MDD -12%）
-        spread = np.log(txf_mid) - np.log(twn["twn_price"]) - W_COEF * np.log(float(fx_now))
+        spread = np.log(txf_mid) - np.log(twn_price) - W_COEF * np.log(float(fx_now))
         z = (spread - baseline["mean"]) / baseline["std"]
 
         # 倉位管理：只在「日收盤」評估訊號（一筆一筆做），跟回測（日線）一致
@@ -223,10 +253,10 @@ def main() -> int:
             if signal:
                 pos["state"] = state
                 pos["entry"] = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
-                                "txf": round(txf_mid, 1), "twn": twn["twn_price"]}
+                                "txf": round(txf_mid, 1), "twn": round(twn_price, 1)}
                 pos["ts"] = now
                 save_position(pos)
-                msg = (f"{signal}\nTXF={txf_mid:.0f} TWN={twn['twn_price']:.1f} "
+                msg = (f"{signal}\nTXF={txf_mid:.0f} TWN={twn_price:.1f}{'(估)' if twn_est else ''} "
                        f"價差={float(spread):.4f}")
                 send_telegram(msg)  # 通知「你」
 
@@ -234,7 +264,8 @@ def main() -> int:
         res = {
             "ts": now, "heartbeat": now,
             "txf_code": txf.code, "txf_mid": round(txf_mid, 1),
-            "twn_sym": twn.get("twn_sym"), "twn_price": twn.get("twn_price"),
+            "twn_sym": twn.get("twn_sym"), "twn_price": round(twn_price, 1),
+            "twn_est": twn_est,
             "usdtwd": round(float(fx_now), 4), "spread": round(float(spread), 5),
             "z": round(float(z), 3), "position": state, "signal": signal,
         }
@@ -249,7 +280,7 @@ def main() -> int:
             f.write(",".join("" if v is None else str(v) for v in res.values()) + "\n")
 
         tag = {"flat": "觀望", "long": "持多價差", "short": "持空價差"}[state]
-        print(f"[{now}] TXF={txf_mid:.0f} TWN={twn['twn_price']:.1f} Z={z:+.2f} → {tag}")
+        print(f"[{now}] TXF={txf_mid:.0f} TWN={twn_price:.1f}{'(估)' if twn_est else ''} Z={z:+.2f} → {tag}")
 
     if args.once:
         step()
