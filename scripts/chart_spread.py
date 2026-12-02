@@ -127,14 +127,14 @@ zs.createPriceLine({price:2,color:'#ef5350',lineWidth:1,lineStyle:2,axisLabelVis
 zs.createPriceLine({price:-2,color:'#ef5350',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'-2'});
 zs.createPriceLine({price:0.5,color:'#26a69a',lineWidth:1,lineStyle:1,axisLabelVisible:false,title:'+0.5'});
 zs.createPriceLine({price:-0.5,color:'#26a69a',lineWidth:1,lineStyle:1,axisLabelVisible:false,title:'-0.5'});
-// 時間軸同步：3 個面板共用同一個時間軸（縮放/捲動連動）
+// 時間軸同步：3 個面板「按時間(日期)」同步（Z 因滾動暖機少 10 根，用邏輯索引會錯位約 2 週）
 const charts=[c1,c2,c3];
 let syncing=false;
 charts.forEach((ch,i)=>{
-  ch.timeScale().subscribeVisibleLogicalRangeChange((range)=>{
+  ch.timeScale().subscribeVisibleTimeRangeChange((range)=>{
     if(syncing||!range) return;
     syncing=true;
-    charts.forEach((other,j)=>{ if(j!==i) other.timeScale().setVisibleLogicalRange(range); });
+    charts.forEach((other,j)=>{ if(j!==i) other.timeScale().setVisibleRange(range); });
     syncing=false;
   });
 });
