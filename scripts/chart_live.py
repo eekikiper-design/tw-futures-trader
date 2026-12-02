@@ -161,8 +161,13 @@ JS_TEMPLATE = r'''
       const txfPnL = (e.txf - sig.txf_mid) * s.txfMult;
       const twnPnL = (sig.twn_price - e.twn) * s.twnMult * s.twnLots;      // 富台指 1:2（×40）
       const mtwnPnL = (sig.twn_price - e.twn) * s.mtwnMult * s.mtwnLots;   // 微型 1:18（×4）
+      const txfStr = this.fmt(txfPnL, "TWD");
+      this.el("v_txf").textContent = txfStr;
+      this.el("v_txf18").textContent = txfStr;
       this.el("v_net12").textContent = this.fmt(txfPnL + twnPnL * fx, "TWD");
+      this.el("v_twn").textContent = this.fmt(twnPnL, "USD");
       this.el("v_net18").textContent = this.fmt(txfPnL + mtwnPnL * fx, "TWD");
+      this.el("v_mtwn").textContent = this.fmt(mtwnPnL, "USD");
     },
   };
 
@@ -422,6 +427,7 @@ def main() -> int:
                  "txf": f"{txf_pnl:+,.0f} TWD", "mtwn": f"{mtwn_pnl:+,.0f} USD"}
     entry_txf_s = f"{float(entry_txf):.0f}" if entry_txf is not None else "-"
     entry_twn_s = f"{float(entry_twn):.0f}" if entry_twn is not None else "-"
+    dir_label = "空 1口" if direction == "short" else "多 1口" if direction == "long" else "空手"
     trades_js = []
     for tr in trades:
         try:
@@ -479,16 +485,18 @@ th{{color:#94A3B8;font-weight:600}}
   <span class="item"><span class="k">台指期</span><span class="v" id="txf_sess">-</span></span>
   <span class="item"><span class="k">富台指</span><span class="v" id="twn_sess">-</span></span>
   <span class="item"><span class="k">時區</span><span class="v">台灣時間 UTC+8</span></span>
+  <span class="item"><span class="k">台指期進場</span><span class="v" id="e_txf">{entry_txf_s}</span></span>
+  <span class="item"><span class="k">富台指進場</span><span class="v" id="e_twn">{entry_twn_s}</span></span>
 </div>
 <div id="value">
-  <span class="item"><span class="k">台指期(空 1口)</span><span class="v">進場 {entry_txf_s}</span></span>
-  <span class="item"><span class="k">富台指對沖 1:2</span><span class="v" id="v_net12">{val12['net']}</span></span>
-  <span class="item"><span class="k">富台指(多×2)</span><span class="v">進場 {entry_twn_s}</span></span>
+  <span class="item"><span class="k">台指期({dir_label})</span><span class="v" id="v_txf">{val12['txf']}</span></span>
+  <span class="item"><span class="k">淨損益</span><span class="v" id="v_net12">{val12['net']}</span></span>
+  <span class="item"><span class="k">富台指(多×2)</span><span class="v" id="v_twn">{val12['twn']}</span></span>
 </div>
 <div id="value18">
-  <span class="item"><span class="k">台指期(空 1口)</span><span class="v">進場 {entry_txf_s}</span></span>
-  <span class="item"><span class="k">微型富台指對沖 1:18</span><span class="v" id="v_net18">{val18['net']}</span></span>
-  <span class="item"><span class="k">微型(多×18)</span><span class="v">進場 {entry_twn_s}</span></span>
+  <span class="item"><span class="k">台指期({dir_label})</span><span class="v" id="v_txf18">{val18['txf']}</span></span>
+  <span class="item"><span class="k">淨損益</span><span class="v" id="v_net18">{val18['net']}</span></span>
+  <span class="item"><span class="k">微型富台指(多×18)</span><span class="v" id="v_mtwn">{val18['mtwn']}</span></span>
 </div>
 <div id="c1" class="chart"></div>
 <div id="c3" class="chart"></div>
