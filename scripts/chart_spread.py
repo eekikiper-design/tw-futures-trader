@@ -104,10 +104,9 @@ def main() -> int:
     z_series = [{"time": d.strftime("%Y-%m-%d"), "value": round(float(v), 3)} for d, v in z.items() if not np.isnan(v)]
 
     html = '''<!DOCTYPE html><html><head><meta charset="utf-8"><title>台指期 vs 富台指 價差 + 進出場</title>
-<meta http-equiv="refresh" content="60">
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>body{font-family:sans-serif;margin:0;background:#131722;color:#d1d4dc}#hdr{padding:8px 16px;font-size:14px;border-bottom:1px solid #2a2e39}</style></head><body>
-<div id="hdr">台指期 vs 富台指（換台幣）｜上：正規化走勢｜中：log價差+10日均+進出場｜下：Z-score｜每 60 秒自動刷新</div>
+<div id="hdr">台指期 vs 富台指（換台幣）｜上：正規化走勢｜中：log價差+10日均+進出場｜下：Z-score｜每 60 秒更新今日資料（不跳動）</div>
 <div id="c1" style="width:100%;height:42vh"></div>
 <div id="c2" style="width:100%;height:28vh"></div>
 <div id="c3" style="width:100%;height:25vh"></div>
@@ -139,6 +138,23 @@ charts.forEach((ch,i)=>{
   });
 });
 charts.forEach(ch=>ch.timeScale().fitContent());
+
+// 即時更新：每 60 秒抓 signal.json，只更新「今日」的價差 + Z（不整頁重載、不跳動）
+setInterval(async () => {
+  try {
+    const r = await fetch("spread_signal.json", {cache:"no-store"});
+    const sig = await r.json();
+    const t = (sig.ts||"").slice(0,10);
+    if (!t) return;
+    if (sig.spread != null) {
+      const col = (sig.position && sig.position !== "flat")
+        ? "rgba(255,235,59,0.35)"
+        : (sig.spread >= 0 ? "rgba(66,165,245,0.30)" : "rgba(158,158,158,0.30)");
+      s.update({time:t, value:sig.spread, color:col});
+    }
+    if (sig.z != null) zs.update({time:t, value:sig.z});
+  } catch(e) {}
+}, 60000);
 </script></body></html>'''
     html = (html.replace("__TXF__", json.dumps(txf_series))
                 .replace("__TWN__", json.dumps(twn_series))
