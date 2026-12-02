@@ -38,6 +38,13 @@ JS_TEMPLATE = r'''
   };
 
   // 圖表面板：封裝建立邏輯（統一右側價位刻度寬度，讓底部時間軸對齊）
+  // 時間刻度用台灣時間（UTC+8），避免 lightweight-charts 預設 UTC 造成 8 小時時差
+  function tpFormatter(t) {
+    if (typeof t !== "number") return String(t);
+    const d = new Date((t + 8 * 3600) * 1000);
+    const p = (n) => String(n).padStart(2, "0");
+    return p(d.getUTCMonth() + 1) + "/" + p(d.getUTCDate()) + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes());
+  }
   function createPanel(id, height) {
     const el = document.getElementById(id);
     el.style.height = height;
@@ -46,6 +53,7 @@ JS_TEMPLATE = r'''
       grid: { vertLines: { color: THEME.grid }, horzLines: { color: THEME.grid } },
       timeScale: { borderColor: THEME.border, rightOffset: 2, timeVisible: true },
       rightPriceScale: { borderColor: THEME.border, minimumWidth: 86 },
+      localization: { timeFormatter: tpFormatter },
     });
   }
 
