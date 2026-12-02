@@ -398,8 +398,8 @@ th{{color:#94A3B8;font-weight:600}}
   <span class="item"><span class="k">更新</span><span class="v" id="upd">-</span></span>
 </div>
 <div id="c1" class="chart"></div>
-<div id="c2" class="chart"></div>
 <div id="c3" class="chart"></div>
+<div id="c2" class="chart"></div>
 <div id="trades"><h3 style="margin:4px 0">Paper 交易明細</h3><table id="tbl"></table></div>
 <script>window.DASH_DATA = {json.dumps(data, ensure_ascii=False)};</script>
 <script>
