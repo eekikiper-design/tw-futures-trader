@@ -44,7 +44,7 @@ JS_TEMPLATE = r'''
     return LightweightCharts.createChart(el, {
       layout: { background: { color: THEME.bg }, textColor: THEME.fg },
       grid: { vertLines: { color: THEME.grid }, horzLines: { color: THEME.grid } },
-      timeScale: { borderColor: THEME.border, rightOffset: 2 },
+      timeScale: { borderColor: THEME.border, rightOffset: 2, timeVisible: true },
       rightPriceScale: { borderColor: THEME.border, minimumWidth: 86 },
     });
   }
