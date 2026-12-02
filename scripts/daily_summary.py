@@ -143,7 +143,7 @@ def main() -> int:
     else:
         lines.append("🎯 進場：Z 破 +2 做空／破 -2 做多")
     lines.append("")
-    lines.append("📌 進度：✅回測 → 🔶監測 → ⬜Paper → ⬜實盤 → ⬜自動化")
+    lines.append("📌 進度：✅回測 → ✅監測 → 🔶Paper → ⬜實盤 → ⬜自動化")
 
     text = "\n".join(lines)
     ok = send_telegram(text)
