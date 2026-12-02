@@ -457,8 +457,8 @@ def main() -> int:
 body{{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;color:#F8FAFC}}
 #bar{{padding:12px 16px;border-bottom:1px solid #334155;display:flex;flex-wrap:wrap;gap:24px;background:#0E1223;align-items:center}}
 #bar .item{{display:inline-flex;align-items:baseline;gap:6px}}
-#bar .k{{color:#94A3B8;font-size:13px;white-space:nowrap}}
-#bar .v{{font-weight:600;font-size:16px;color:#F8FAFC;line-height:1.2}}
+#bar .k{{color:#94A3B8;font-size:12px;white-space:nowrap}}
+#bar .v{{font-weight:600;font-size:13px;color:#F8FAFC}}
 #session,#value,#value18{{padding:6px 16px;border-bottom:1px solid #334155;background:#0E1223;display:flex;flex-wrap:wrap;gap:20px;align-items:center}}
 #session .item,#value .item,#value18 .item{{display:inline-flex;align-items:baseline;gap:6px}}
 #session .k,#value .k,#value18 .k{{color:#94A3B8;font-size:12px}}
