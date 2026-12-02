@@ -178,11 +178,11 @@ JS_TEMPLATE = r'''
     Session.update();
     setInterval(Session.update, 30000);
 
-    const c1 = createPanel("c1", "32vh");
+    const c1 = createPanel("c1", "26vh");
     c1.addLineSeries({ color: THEME.series.txf, lineWidth: 1 }).setData(shiftSeries(DATA.txf));
     c1.addLineSeries({ color: THEME.series.twn, lineWidth: 1 }).setData(shiftSeries(DATA.twn));
 
-    const c2 = createPanel("c2", "27vh");
+    const c2 = createPanel("c2", "20vh");
     const spread = c2.addLineSeries({ color: THEME.series.spread, lineWidth: 1 });
     spread.setData(shiftSeries(DATA.spread));
     spread.setMarkers(shiftMarkers(DATA.markers));
@@ -198,7 +198,7 @@ JS_TEMPLATE = r'''
     if (DATA.stopSpread != null)
       spread.createPriceLine({ price: DATA.stopSpread, color: THEME.red, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "停損" });
 
-    const c3 = createPanel("c3", "27vh");
+    const c3 = createPanel("c3", "20vh");
     const z = c3.addLineSeries({ color: THEME.series.z, lineWidth: 1 });
     z.setData(shiftSeries(DATA.z));
     z.createPriceLine({ price: 2, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "+2" });
@@ -472,7 +472,7 @@ body{{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;c
 #session .item,#value .item,#value18 .item{{display:inline-flex;align-items:baseline;gap:6px}}
 #session .k,#value .k,#value18 .k{{color:#94A3B8;font-size:12px}}
 #session .v,#value .v,#value18 .v{{font-weight:600;font-size:13px;color:#F8FAFC}}
-.chart{{width:100%}} #c1{{height:32vh}} #c2{{height:27vh}} #c3{{height:27vh}}
+.chart{{width:100%}} #c1{{height:26vh}} #c2{{height:20vh}} #c3{{height:20vh}}
 #trades{{padding:12px 16px;border-top:1px solid #334155}}
 table{{border-collapse:collapse;width:100%;font-size:13px}}
 th,td{{padding:6px 8px;text-align:left;border-bottom:1px solid #1E293B}}
