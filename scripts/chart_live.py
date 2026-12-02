@@ -86,7 +86,7 @@ JS_TEMPLATE = r'''
     },
     update(sig) {
       const p = this.el("pos");
-      p.textContent = sig.position === "short" ? "🔴做空" : sig.position === "long" ? "🟢做多" : "⚪空手";
+      p.textContent = sig.position === "short" ? "🔴 做空" : sig.position === "long" ? "🟢 做多" : "⚪ 空手";
       p.className = "v " + (sig.position === "short" ? "pos-short" : sig.position === "long" ? "pos-long" : "pos-flat");
       this.el("z").textContent = sig.z != null ? (sig.z >= 0 ? "+" : "") + sig.z.toFixed(2) : "-";
       this.el("spread").textContent = sig.spread != null ? sig.spread.toFixed(4) : "-";
@@ -400,7 +400,7 @@ def main() -> int:
     cum_pnl = summ.get("cum_pnl", 0.0)
 
     # 狀態列顯示字串
-    pos_init = "🔴做空" if direction == "short" else "🟢做多" if direction == "long" else "⚪空手"
+    pos_init = "🔴 做空" if direction == "short" else "🟢 做多" if direction == "long" else "⚪ 空手"
     spread_init = f"{cur_spread:.4f}" if cur_spread is not None else "-"
     z_init = f"{cur_z:+.2f}" if cur_z is not None else "-"
     pnl_init = f"{pnl_pct*100:+.2f}%" if pnl_pct is not None else "-"
