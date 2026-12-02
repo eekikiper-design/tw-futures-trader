@@ -23,6 +23,146 @@ WEEKS = 2            # 顯示 2 週
 
 BASE = Path("/Users/shiuclaire/Documents/deepseek-harness/default-workspace/tw-futures-trader")
 
+# 前端 JS 模板（純字串，與資料解耦：資料由 window.DASH_DATA 注入）
+JS_TEMPLATE = r'''
+(function () {
+  "use strict";
+  const DATA = window.DASH_DATA;
+
+  // 設計系統 tokens（集中管理）
+  const THEME = {
+    bg: "#020617", fg: "#F8FAFC", muted: "#94A3B8", border: "#334155", grid: "#1E293B",
+    green: "#22C55E", red: "#EF4444",
+    series: { txf: "#38BDF8", twn: "#F59E0B", spread: "#A78BFA", z: "#22D3EE" },
+    cost: 0.0003, stopPct: 0.03, refreshMs: 60000,
+  };
+
+  // 圖表面板：封裝建立邏輯
+  function createPanel(id, height) {
+    const el = document.getElementById(id);
+    el.style.height = height;
+    return LightweightCharts.createChart(el, {
+      layout: { background: { color: THEME.bg }, textColor: THEME.fg },
+      grid: { vertLines: { color: THEME.grid }, horzLines: { color: THEME.grid } },
+      timeScale: { borderColor: THEME.border, rightOffset: 2 },
+      rightPriceScale: { borderColor: THEME.border },
+    });
+  }
+
+  // 時間軸同步：單一職責
+  class TimeSync {
+    constructor(charts) {
+      this.charts = charts;
+      this.busy = false;
+      charts.forEach((ch, i) =>
+        ch.timeScale().subscribeVisibleTimeRangeChange((r) => this.onChange(r, i)));
+      charts.forEach((ch) => ch.timeScale().fitContent());
+    }
+    onChange(range, from) {
+      if (this.busy || !range) return;
+      this.busy = true;
+      this.charts.forEach((ch, i) => { if (i !== from) ch.timeScale().setVisibleRange(range); });
+      this.busy = false;
+    }
+  }
+
+  // 狀態列：單一職責（初始 render + 即時 update）
+  const StatusBar = {
+    el(id) { return document.getElementById(id); },
+    render(init) {
+      this.el("pos").textContent = init.pos;
+      this.el("entry").textContent = init.entry || "-";
+      this.el("spread").textContent = init.spread;
+      this.el("z").textContent = init.z;
+      this.el("pnl").textContent = init.pnl;
+      this.el("stop").textContent = init.stop;
+      this.el("cum").textContent = init.cum;
+    },
+    update(sig) {
+      const p = this.el("pos");
+      p.textContent = sig.position === "short" ? "🔴做空" : sig.position === "long" ? "🟢做多" : "⚪空手";
+      p.className = "v " + (sig.position === "short" ? "pos-short" : sig.position === "long" ? "pos-long" : "pos-flat");
+      this.el("z").textContent = sig.z != null ? (sig.z >= 0 ? "+" : "") + sig.z.toFixed(2) : "-";
+      this.el("spread").textContent = sig.spread != null ? sig.spread.toFixed(4) : "-";
+      this.el("upd").textContent = sig.ts ? sig.ts.slice(0, 16).replace("T", " ") : "-";
+      if (sig.spread != null && DATA.entry.spread != null) {
+        const raw = DATA.entry.dir === "long" ? sig.spread - DATA.entry.spread : DATA.entry.spread - sig.spread;
+        const pnl = raw - THEME.cost;
+        const pe = this.el("pnl");
+        pe.textContent = (pnl >= 0 ? "+" : "") + (pnl * 100).toFixed(2) + "%";
+        pe.className = "v " + (pnl >= 0 ? "pos-long" : "pos-short");
+        const sp = DATA.entry.dir === "long" ? DATA.entry.spread - THEME.stopPct : DATA.entry.spread + THEME.stopPct;
+        const dist = DATA.entry.dir === "long" ? (sig.spread - sp) / DATA.entry.spread : (sp - sig.spread) / DATA.entry.spread;
+        const se = this.el("stop");
+        se.textContent = (dist * 100).toFixed(1) + "%";
+        se.className = "v " + (dist >= 0.01 ? "pos-long" : "pos-short");
+      }
+    },
+  };
+
+  // 交易明細：單一職責
+  const TradeTable = {
+    render(trades) {
+      const tb = document.getElementById("tbl");
+      tb.innerHTML = "<tr><th>進場</th><th>方向</th><th>進場→出場價差</th><th>淨P&L</th></tr>" +
+        trades.map((x) =>
+          `<tr><td>${x.entry_ts}</td><td class="${x.dir}">${x.dir === "long" ? "做多" : "做空"}</td>` +
+          `<td>${x.entry_spread}→${x.exit_spread}</td><td>${(x.pnl >= 0 ? "+" : "") + x.pnl.toFixed(2)}%</td></tr>`
+        ).join("");
+    },
+  };
+
+  // 即時更新：訊號 ts（本地字串）→ UNIX 秒（對齊 5 分鐘）
+  function r5unix(s) {
+    const d = s.slice(0, 10), h = s.slice(11, 13), m = s.slice(14, 16);
+    const m5 = String(Math.floor(+m / 5) * 5).padStart(2, "0");
+    return Math.floor(new Date(d + "T" + h + ":" + m5 + ":00+08:00").getTime() / 1000);
+  }
+
+  // Dashboard 控制器：組合各職責
+  function boot() {
+    StatusBar.render(DATA.init);
+    TradeTable.render(DATA.trades);
+
+    const c1 = createPanel("c1", "32vh");
+    c1.addLineSeries({ color: THEME.series.txf, lineWidth: 1 }).setData(DATA.txf);
+    c1.addLineSeries({ color: THEME.series.twn, lineWidth: 1 }).setData(DATA.twn);
+
+    const c2 = createPanel("c2", "30vh");
+    const spread = c2.addLineSeries({ color: THEME.series.spread, lineWidth: 1 });
+    spread.setData(DATA.spread);
+    spread.setMarkers(DATA.markers);
+    if (DATA.stopSpread != null)
+      spread.createPriceLine({ price: DATA.stopSpread, color: THEME.red, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "停損" });
+
+    const c3 = createPanel("c3", "24vh");
+    const z = c3.addLineSeries({ color: THEME.series.z, lineWidth: 1 });
+    z.setData(DATA.z);
+    z.createPriceLine({ price: 2, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "+2" });
+    z.createPriceLine({ price: -2, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "-2" });
+    z.createPriceLine({ price: 0.5, color: THEME.green, lineWidth: 1, lineStyle: 1, title: "+0.5" });
+    z.createPriceLine({ price: -0.5, color: THEME.green, lineWidth: 1, lineStyle: 1, title: "-0.5" });
+
+    new TimeSync([c1, c2, c3]);
+
+    async function refresh() {
+      try {
+        const r = await fetch("spread_signal.json", { cache: "no-store" });
+        const sig = await r.json();
+        StatusBar.update(sig);
+        const t = r5unix(sig.ts || "");
+        if (sig.spread != null && sig.ts) spread.update({ time: t, value: sig.spread });
+        if (sig.z != null && sig.ts) z.update({ time: t, value: sig.z });
+      } catch (e) {}
+    }
+    refresh();
+    setInterval(refresh, THEME.refreshMs);
+  }
+
+  boot();
+})();
+'''
+
 
 def load_baseline():
     """六年日級 baseline（w=0.25，排除凌晨盤+換月日）。"""
@@ -105,9 +245,9 @@ def main() -> int:
     both, spread, z = load_5min(mean, std)
     pos, sig, summ, trades = load_paper()
 
-    # 序列轉 lightweight-charts 格式（時間用分鐘級字串）
+    # 序列轉 lightweight-charts 格式（分鐘級需用 UNIX 時間戳「秒」，不能用字串）
     def ts(t):
-        return t.strftime("%Y-%m-%d %H:%M")
+        return int(t.tz_localize("Asia/Taipei").timestamp())
 
     txf_series = [{"time": ts(t), "value": round(float(both.txf[t]), 1)} for t in both.index]
     twn_series = [{"time": ts(t), "value": round(float(both.twn[t]), 1)} for t in both.index]
@@ -118,8 +258,8 @@ def main() -> int:
     markers = []
     for tr in trades:
         try:
-            e = datetime.fromisoformat(tr["entry_ts"]).strftime("%Y-%m-%d %H:%M")
-            x = datetime.fromisoformat(tr["exit_ts"]).strftime("%Y-%m-%d %H:%M")
+            e = int(datetime.fromisoformat(tr["entry_ts"]).timestamp())
+            x = int(datetime.fromisoformat(tr["exit_ts"]).timestamp())
         except Exception:
             continue
         d_ = tr["dir"]
@@ -161,7 +301,25 @@ def main() -> int:
     stop_init = f"{stop_dist*100:.1f}%" if stop_dist is not None else "-"
     cum_init = (f"{n_trades} 筆｜勝率 {win_rate*100:.0f}%｜累計 {cum_pnl*100:+.2f}%"
                 if win_rate is not None else f"{n_trades} 筆")
-    entry_js = json.dumps({"spread": entry_spread, "dir": direction})
+    trades_js = []
+    for tr in trades:
+        try:
+            trades_js.append({
+                "entry_ts": tr["entry_ts"][:16], "dir": tr["dir"],
+                "entry_spread": tr["entry_spread"], "exit_spread": tr["exit_spread"],
+                "pnl": round(float(tr["pnl"]) * 100, 2),
+            })
+        except Exception:
+            continue
+
+    data = {
+        "txf": txf_series, "twn": twn_series, "spread": spread_series, "z": z_series,
+        "markers": markers, "stopSpread": stop_spread,
+        "entry": {"spread": entry_spread, "dir": direction},
+        "trades": trades_js,
+        "init": {"pos": pos_init, "entry": entry_ts or "", "spread": spread_init, "z": z_init,
+                 "pnl": pnl_init, "stop": stop_init, "cum": cum_init},
+    }
 
     html = f'''<!DOCTYPE html><html><head><meta charset="utf-8"><title>台指期 vs 富台指 即時監控</title>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
@@ -179,77 +337,22 @@ th{{color:#94A3B8;font-weight:600}}
 .pos-long{{color:#22C55E}} .pos-short{{color:#EF4444}} .pos-flat{{color:#94A3B8}}
 </style></head><body>
 <div id="bar">
-  <span><span class="k">倉位</span> <span class="v" id="pos">{pos_init}</span></span>
-  <span><span class="k">進場</span> <span class="v" id="entry">{entry_ts or "-"}</span></span>
-  <span><span class="k">價差</span> <span class="v" id="spread">{spread_init}</span></span>
-  <span><span class="k">Z</span> <span class="v" id="z">{z_init}</span></span>
-  <span><span class="k">淨浮盈</span> <span class="v" id="pnl">{pnl_init}</span></span>
-  <span><span class="k">距停損</span> <span class="v" id="stop">{stop_init}</span></span>
-  <span><span class="k">累計</span> <span class="v" id="cum">{cum_init}</span></span>
+  <span><span class="k">倉位</span> <span class="v" id="pos">-</span></span>
+  <span><span class="k">進場</span> <span class="v" id="entry">-</span></span>
+  <span><span class="k">價差</span> <span class="v" id="spread">-</span></span>
+  <span><span class="k">Z</span> <span class="v" id="z">-</span></span>
+  <span><span class="k">淨浮盈</span> <span class="v" id="pnl">-</span></span>
+  <span><span class="k">距停損</span> <span class="v" id="stop">-</span></span>
+  <span><span class="k">累計</span> <span class="v" id="cum">-</span></span>
   <span><span class="k">更新</span> <span class="v" id="upd">-</span></span>
 </div>
 <div id="c1" class="chart"></div>
 <div id="c2" class="chart"></div>
 <div id="c3" class="chart"></div>
 <div id="trades"><h3 style="margin:4px 0">Paper 交易明細</h3><table id="tbl"></table></div>
+<script>window.DASH_DATA = {json.dumps(data, ensure_ascii=False)};</script>
 <script>
-const TXF={json.dumps(txf_series)}, TWN={json.dumps(twn_series)}, SPREAD={json.dumps(spread_series)}, Z={json.dumps(z_series)};
-const MARKERS={json.dumps(markers)}, STOP_SPREAD={json.dumps(stop_spread)}, ENTRY={entry_js};
-const opts={{layout:{{background:{{color:'#020617'}},textColor:'#F8FAFC'}},grid:{{vertLines:{{color:'#1E293B'}},horzLines:{{color:'#1E293B'}}}},timeScale:{{borderColor:'#334155',rightOffset:2}},rightPriceScale:{{borderColor:'#334155'}}}};
-const c1=LightweightCharts.createChart(document.getElementById('c1'),opts);
-c1.addLineSeries({{color:'#38BDF8',lineWidth:1}}).setData(TXF);
-c1.addLineSeries({{color:'#F59E0B',lineWidth:1}}).setData(TWN);
-const c2=LightweightCharts.createChart(document.getElementById('c2'),opts);
-const s=c2.addLineSeries({{color:'#A78BFA',lineWidth:1}}); s.setData(SPREAD);
-s.setMarkers(MARKERS);
-if(STOP_SPREAD!==null){{ s.createPriceLine({{price:STOP_SPREAD,color:'#EF4444',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'停損'}}); }}
-const c3=LightweightCharts.createChart(document.getElementById('c3'),opts);
-const zs=c3.addLineSeries({{color:'#22D3EE',lineWidth:1}}); zs.setData(Z);
-zs.createPriceLine({{price:2,color:'#EF4444',lineWidth:1,lineStyle:2,title:'+2'}});
-zs.createPriceLine({{price:-2,color:'#EF4444',lineWidth:1,lineStyle:2,title:'-2'}});
-zs.createPriceLine({{price:0.5,color:'#22C55E',lineWidth:1,lineStyle:1,title:'+0.5'}});
-zs.createPriceLine({{price:-0.5,color:'#22C55E',lineWidth:1,lineStyle:1,title:'-0.5'}});
-// 同步時間軸（按時間）
-const charts=[c1,c2,c3]; let syncing=false;
-charts.forEach((ch,i)=>{{ ch.timeScale().subscribeVisibleTimeRangeChange((r)=>{{ if(syncing||!r) return; syncing=true; charts.forEach((o,j)=>{{ if(j!==i) o.timeScale().setVisibleRange(r); }}); syncing=false; }}); }});
-charts.forEach(ch=>ch.timeScale().fitContent());
-// 每 1 分鐘抓 signal.json 更新狀態列 + 今日最新一根
-function r5(ts){{ const d=ts.slice(0,10), h=+ts.slice(11,13), m=+ts.slice(14,16); const m5=Math.floor(m/5)*5; return d+" "+String(h).padStart(2,"0")+":"+String(m5).padStart(2,"0"); }}
-async function refresh(){{
-  try {{
-    const r=await fetch("spread_signal.json",{{cache:"no-store"}}); const g=await r.json();
-    const raw=(g.ts||"");
-    const t=r5(raw);
-    const p=document.getElementById("pos");
-    p.textContent = g.position==="short"?"🔴做空":g.position==="long"?"🟢做多":"⚪空手";
-    p.className = "v "+(g.position==="short"?"pos-short":g.position==="long"?"pos-long":"pos-flat");
-    document.getElementById("z").textContent = g.z!=null? (g.z>=0?"+":"")+g.z.toFixed(2) : "-";
-    document.getElementById("spread").textContent = g.spread!=null? g.spread.toFixed(4) : "-";
-    document.getElementById("upd").textContent = raw? raw.slice(0,16).replace("T"," ") : "-";
-    // 淨浮盈 + 距停損（用 ENTRY 進場價差算，扣 0.03% 成本）
-    if(g.spread!=null && ENTRY.spread!=null){{
-      const raw2 = ENTRY.dir==="long" ? (g.spread-ENTRY.spread) : (ENTRY.spread-g.spread);
-      const pnl = raw2 - 0.0003;
-      const pe=document.getElementById("pnl");
-      pe.textContent = (pnl>=0?"+":"")+(pnl*100).toFixed(2)+"%";
-      pe.className = "v "+(pnl>=0?"pos-long":"pos-short");
-      const sp = ENTRY.dir==="long" ? ENTRY.spread-0.03 : ENTRY.spread+0.03;
-      const dist = ENTRY.dir==="long" ? (g.spread-sp)/ENTRY.spread : (sp-g.spread)/ENTRY.spread;
-      const se=document.getElementById("stop");
-      se.textContent = (dist*100).toFixed(1)+"%";
-      se.className = "v "+(dist>=0.01?"pos-long":"pos-short");
-    }}
-    // 今日最新一根（對齊 5 分鐘格）
-    if(g.spread!=null && raw){{ s.update({{time:t,value:g.spread}}); }}
-    if(g.z!=null && raw){{ zs.update({{time:t,value:g.z}}); }}
-  }} catch(e){{}}
-}}
-refresh(); setInterval(refresh,60000);
-// Paper 交易明細
-const TRADES={json.dumps(trades)};
-const tb=document.getElementById("tbl");
-tb.innerHTML="<tr><th>進場</th><th>方向</th><th>進場→出場價差</th><th>淨P&L</th></tr>"+
-  TRADES.map(x=>`<tr><td>${{x.entry_ts.slice(0,16)}}</td><td class="${{x.dir}}">${{x.dir==="long"?"做多":"做空"}}</td><td>${{x.entry_spread}}→${{x.exit_spread}}</td><td>${{(parseFloat(x.pnl)*100).toFixed(2)}}%</td></tr>`).join("");
+{JS_TEMPLATE}
 </script></body></html>'''
 
     out = BASE / "reports/sgx/txf_vs_twn_live.html"
