@@ -56,21 +56,31 @@ def load_fx_daily() -> pd.Series:
     """載入 USD/TWD 日資料：有今日快取就用快取，否則重抓（固定範圍 + 超時）。
 
     網路不穩時 yfinance 的 period="max" 大下載易卡死，改用「快取 + 固定範圍」。
+    重抓失敗（空資料／非 DatetimeIndex）時回退到舊快取，避免監控因網路瞬斷崩潰。
     """
     now = pd.Timestamp.now()
+    cached = None
     if FX_CACHE.exists():
         try:
-            fx = pd.read_csv(FX_CACHE, index_col=0, parse_dates=True).squeeze()
-            if len(fx) and (now.normalize() - fx.index[-1].normalize()).days <= 1:
-                return fx
+            cached = pd.read_csv(FX_CACHE, index_col=0, parse_dates=True).squeeze()
+            if len(cached) and (now.normalize() - cached.index[-1].normalize()).days <= 1:
+                return cached
         except Exception:
-            pass
+            cached = None
     # 重抓：固定範圍（涵蓋 TWN 資料起點 2024），加超時，避免 period="max" 大下載卡死
-    fx = yf.Ticker("TWD=X").history(start="2023-06-01", timeout=15)["Close"]
-    fx.index = fx.index.tz_localize(None).normalize()
-    FX_CACHE.parent.mkdir(parents=True, exist_ok=True)
-    fx.to_csv(FX_CACHE)
-    return fx
+    try:
+        fx = yf.Ticker("TWD=X").history(start="2023-06-01", timeout=15)["Close"]
+        if len(fx) and isinstance(fx.index, pd.DatetimeIndex):
+            fx.index = fx.index.tz_localize(None).normalize()
+            FX_CACHE.parent.mkdir(parents=True, exist_ok=True)
+            fx.to_csv(FX_CACHE)
+            return fx
+    except Exception:
+        pass
+    # 重抓失敗：回退到舊快取（即使過期），避免監控崩潰
+    if cached is not None and len(cached):
+        return cached
+    raise RuntimeError("USD/TWD 匯率無快取且重抓失敗")
 
 
 def load_position() -> dict:
@@ -164,9 +174,15 @@ def load_day_closes():
         return None, None
     txf_day = txf[(txf.index.hour >= 8) & (txf.index.hour < 14)]
     twn_day = twn[(twn.index.hour >= 8) & (twn.index.hour < 14)]
-    if len(txf_day) == 0 or len(twn_day) == 0:
+    # 對齊：TXF（每日更新）與 TWN（SGX tick 隔日才出）日期可能不同，
+    # 取「兩者都有日盤資料」的最近一天，避免基準錯配算出假價差。
+    common = set(txf_day.index.normalize()) & set(twn_day.index.normalize())
+    if not common:
         return None, None
-    return float(txf_day.iloc[-1]), float(twn_day.iloc[-1])
+    last_day = max(common)
+    txf_close = float(txf_day[txf_day.index.normalize() == last_day].iloc[-1])
+    twn_close = float(twn_day[twn_day.index.normalize() == last_day].iloc[-1])
+    return txf_close, twn_close
 
 
 def main() -> int:
@@ -180,6 +196,7 @@ def main() -> int:
 
     txf_day_close, twn_day_close = load_day_closes()
     print(f"日盤收盤基準：TXF={txf_day_close} TWN={twn_day_close}（夜盤估算富台指用）")
+    fx_daily = load_fx_daily()  # 供 step() 的 FX 快取回退
 
     load_dotenv(".env")
     import shioaji as sj
@@ -207,18 +224,25 @@ def main() -> int:
             fx_now = yf.Ticker("TWD=X").fast_info.last_price
         except Exception:
             fx_now = None
+        if fx_now is None:  # yfinance 斷線 → 回退到日級 FX 快取最後一筆
+            try:
+                fx_now = float(fx_daily.iloc[-1])
+            except Exception:
+                fx_now = None
         bid = txf_latest.get("bid")
         ask = txf_latest.get("ask")
         now_dt = datetime.now()
         now = now_dt.isoformat(timespec="seconds")
-        if not twn or not bid or not fx_now:
+        is_night = now_dt.hour >= 14 or now_dt.hour < 8
+        if not bid or not fx_now:
+            return
+        if not is_night and not twn:  # 日盤需 yfinance TWN；夜盤用估算不需
             return
         # 只在「日收盤」（23:58~23:59）評估訊號，跟回測（日線）一致；其餘時間只收集資料
         is_daily_close = now_dt.hour == 23 and now_dt.minute >= 58
         txf_mid = (bid + ask) / 2
         # 富台指夜盤估算：yfinance 只有日盤（夜盤凍結在 13:50）→ 假訊號，
         # 夜盤時用「富台指日盤收盤 × (台指期現價 / 台指期日盤收盤)」估算。
-        is_night = now_dt.hour >= 14 or now_dt.hour < 8
         twn_est = False
         if is_night and txf_day_close and twn_day_close:
             twn_price = twn_day_close * (txf_mid / txf_day_close)
