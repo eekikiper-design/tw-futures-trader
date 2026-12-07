@@ -318,22 +318,23 @@ def main() -> int:
         # 倉位管理：盤中觸發（每分鐘評估；進場 ENTRY_Z=2.5，出場錨定進場 Z±1.5）
         state = pos["state"]
         signal = None
+        reason = None
         entry_z = pos.get("entry", {}).get("z")
         if state == "flat":
             if z < -ENTRY_Z:
-                state = "long"; signal = f"🟢 買入訊號（做多價差）：Z={z:+.2f}"
+                state = "long"; signal = f"🟢 買入訊號（做多價差）：Z={z:+.2f}"; reason = "entry"
             elif z > ENTRY_Z:
-                state = "short"; signal = f"🔴 買入訊號（做空價差）：Z={z:+.2f}"
+                state = "short"; signal = f"🔴 買入訊號（做空價差）：Z={z:+.2f}"; reason = "entry"
         elif state == "long":
             if entry_z is not None and z >= entry_z + EXIT_REVERSION:
-                state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"
+                state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"; reason = "revert"
             elif pos.get("entry") and (spread - pos["entry"].get("spread", spread)) < -STOP_PCT:
-                state = "flat"; signal = f"⛔ 停損訊號（做多價差，-3% 安全網）"
+                state = "flat"; signal = f"⛔ 停損訊號（做多價差，-3% 安全網）"; reason = "stop"
         elif state == "short":
             if entry_z is not None and z <= entry_z - EXIT_REVERSION:
-                state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"
+                state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"; reason = "revert"
             elif pos.get("entry") and (pos["entry"].get("spread", spread) - spread) < -STOP_PCT:
-                state = "flat"; signal = f"⛔ 停損訊號（做空價差，-3% 安全網）"
+                state = "flat"; signal = f"⛔ 停損訊號（做空價差，-3% 安全網）"; reason = "stop"
 
         # 接近門檻通知（一次性，給 AI 開始盯執行）
         pre_alert_flag = False
@@ -347,7 +348,7 @@ def main() -> int:
         if signal:
             pos["state"] = state
             pos["entry"] = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
-                            "txf": round(txf_mid, 1), "twn": round(twn_price, 1)}
+                            "txf": round(txf_mid, 1), "twn": round(twn_price, 1), "reason": reason}
             pos["ts"] = now
             save_position(pos)
             msg = (f"{signal}\nTXF={txf_mid:.0f} TWN={twn_price:.1f}{'(估)' if twn_est else ''} "

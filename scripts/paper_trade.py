@@ -48,7 +48,7 @@ def read_trades() -> list[dict]:
 def write_trades(trades: list[dict]):
     TRADES.parent.mkdir(parents=True, exist_ok=True)
     fields = ["entry_ts", "exit_ts", "dir", "entry_spread", "exit_spread",
-              "entry_z", "exit_z", "pnl", "pnl_twd"]
+              "entry_z", "exit_z", "pnl", "pnl_twd", "reason"]
     with open(TRADES, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
@@ -117,6 +117,7 @@ def main() -> int:
                 "exit_z": f"{entry.get('z')}",
                 "pnl": f"{pnl:.5f}",
                 "pnl_twd": f"{pnl * TXF_NOTIONAL:.0f}",
+                "reason": entry.get("reason", ""),
             })
             open_trade = None
 
