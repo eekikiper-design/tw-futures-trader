@@ -45,10 +45,10 @@ OUT_CSV = Path("data/sgx/spread_monitor.csv")
 OUT_JSON = Path("reports/sgx/spread_signal.json")
 POSITION = Path("data/sgx/position.json")
 
-ENTRY_Z = 3.0      # 盤中進場門檻（5 分鐘級回測：盤中 Z 標準差 1.56，日線 2 → 盤中 3）
-EXIT_HYST = 1.5    # 出場回到 |Z| < ENTRY_Z×0.5（同 5 分鐘級回測）
-PRE_ALERT_Z = 2.4  # 接近門檻通知：|Z| > ENTRY_Z×0.8 → 通知 AI 開始盯執行
-STOP_PCT = 0.03    # live 安全網：-3% 日內硬停損（寬到平常不觸發，只防結構性斷裂）
+ENTRY_Z = 2.5          # 盤中進場門檻（錨定出場：進 2.5 / 回歸 1.5，回測 OOS +3928bp 優於進 3）
+EXIT_REVERSION = 1.5   # 出場 = 進場 Z ± 1.5（固定回歸幅度，錨定進場 Z，非固定水位）
+PRE_ALERT_Z = 2.0      # 接近門檻通知：|Z| > ENTRY_Z×0.8 → 通知 AI 開始盯執行
+STOP_PCT = 0.03        # live 安全網：-3% 日內硬停損（寬到平常不觸發，只防結構性斷裂）
 WINDOW = 10
 W_COEF = 0.25     # 匯率加權係數（s(w) = ln(TXF) − ln(TWN) − w×ln(FX)）
 
@@ -312,21 +312,22 @@ def main() -> int:
         spread = np.log(txf_mid) - np.log(twn_price) - W_COEF * np.log(float(fx_now))
         z = (spread - baseline["mean"]) / baseline["std"]
 
-        # 倉位管理：盤中觸發（每分鐘評估，跟 5 分鐘級回測一致；門檻 ENTRY_Z=3）
+        # 倉位管理：盤中觸發（每分鐘評估；進場 ENTRY_Z=2.5，出場錨定進場 Z±1.5）
         state = pos["state"]
         signal = None
+        entry_z = pos.get("entry", {}).get("z")
         if state == "flat":
             if z < -ENTRY_Z:
                 state = "long"; signal = f"🟢 買入訊號（做多價差）：Z={z:+.2f}"
             elif z > ENTRY_Z:
                 state = "short"; signal = f"🔴 買入訊號（做空價差）：Z={z:+.2f}"
         elif state == "long":
-            if z >= -EXIT_HYST:
+            if entry_z is not None and z >= entry_z + EXIT_REVERSION:
                 state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"
             elif pos.get("entry") and (spread - pos["entry"].get("spread", spread)) < -STOP_PCT:
                 state = "flat"; signal = f"⛔ 停損訊號（做多價差，-3% 安全網）"
         elif state == "short":
-            if z <= EXIT_HYST:
+            if entry_z is not None and z <= entry_z - EXIT_REVERSION:
                 state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"
             elif pos.get("entry") and (pos["entry"].get("spread", spread) - spread) < -STOP_PCT:
                 state = "flat"; signal = f"⛔ 停損訊號（做空價差，-3% 安全網）"
