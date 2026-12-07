@@ -135,13 +135,13 @@ def main() -> int:
         lines.append(f"   價差 {float(sig.get('spread')):.3f}｜均值 {mean:.3f}｜波動 {std*100:.2f}%")
     lines.append("")
     if pos == "short":
-        lines.append("🎯 平倉：價差回到 Z=+0.5")
+        lines.append("🎯 平倉：價差回到 Z = 進場Z − 1.5")
         lines.append("   ⛔ 停損：價差跌逾 3%")
     elif pos == "long":
-        lines.append("🎯 平倉：價差回到 Z=-0.5")
+        lines.append("🎯 平倉：價差回到 Z = 進場Z + 1.5")
         lines.append("   ⛔ 停損：價差跌逾 3%")
     else:
-        lines.append("🎯 進場：Z 破 +2 做空／破 -2 做多")
+        lines.append("🎯 進場：Z 破 +2.5 做空／破 -2.5 做多")
     lines.append("")
     lines.append("📌 進度：✅回測 → ✅監測 → 🔶Paper → ⬜實盤 → ⬜自動化")
 

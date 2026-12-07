@@ -2,12 +2,12 @@
 """執行監督：檢查「訊號 → 建倉 → 平倉」的執行鏈是否達成策略目的。
 
 策略（盤中，5 分鐘級回測驗證）：
-  進場：Z 破 +3 做空（價差過貴）／ Z 破 -3 做多（價差過便宜）
-  出場：Z 回到 ±1.5 平倉，或 -3% 安全網停損
+  進場：Z 破 +2.5 做空（價差過貴）／ Z 破 -2.5 做多（價差過便宜）
+  出場：Z 回到「進場 Z±1.5」（錨定出場），或 -3% 安全網停損
 
 監督點（達標判斷）：
-  1. 建倉方向是否與「Z 符號」一致（Z>+3 必須做空、Z<-3 必須做多）
-  2. 平倉時機是否合理（Z 回到 ±1.5 附近，或停損）
+  1. 建倉方向是否與「Z 符號」一致（Z>+2.5 必須做空、Z<-2.5 必須做多）
+  2. 平倉時機是否合理（回到進場 Z±1.5，或停損）
   3. 進場後有沒有「隔一段時間才建倉」或「漏建倉」的異常
 
 回傳 0=正常、1=有異常（供排程/agent 判斷）。
@@ -25,8 +25,8 @@ BASE = Path(__file__).resolve().parent.parent
 SIGNAL = BASE / "reports/sgx/spread_signal.json"
 POS = BASE / "data/sgx/position.json"
 TRADES = BASE / "reports/paper/paper_trades.csv"
-ENTRY_Z = 3.0
-EXIT_HYST = 1.5
+ENTRY_Z = 2.5
+EXIT_REVERSION = 1.5
 
 
 def _load_json(p: Path) -> dict:

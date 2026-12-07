@@ -32,7 +32,7 @@ JS_TEMPLATE = r'''
   // 設計系統 tokens（集中管理）
   const THEME = {
     bg: "#020617", fg: "#F8FAFC", muted: "#94A3B8", border: "#334155", grid: "#1E293B",
-    green: "#22C55E", red: "#EF4444",
+    green: "#22C55E", red: "#EF4444", yellow: "#FACC15",
     series: { txf: "#38BDF8", twn: "#F59E0B", spread: "#A78BFA", ma: "#94A3B8", z: "#22D3EE" },
     cost: 0.0003, stopPct: 0.03, refreshMs: 60000,
   };
@@ -201,10 +201,10 @@ JS_TEMPLATE = r'''
     const c3 = createPanel("c3", "20vh");
     const z = c3.addLineSeries({ color: THEME.series.z, lineWidth: 1 });
     z.setData(shiftSeries(DATA.z));
-    z.createPriceLine({ price: 2, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "+2" });
-    z.createPriceLine({ price: -2, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "-2" });
-    z.createPriceLine({ price: 0.5, color: THEME.green, lineWidth: 1, lineStyle: 1, title: "+0.5" });
-    z.createPriceLine({ price: -0.5, color: THEME.green, lineWidth: 1, lineStyle: 1, title: "-0.5" });
+    z.createPriceLine({ price: 2.5, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "+2.5" });
+    z.createPriceLine({ price: -2.5, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "-2.5" });
+    z.createPriceLine({ price: 2.0, color: THEME.yellow, lineWidth: 1, lineStyle: 1, title: "+2 接近" });
+    z.createPriceLine({ price: -2.0, color: THEME.yellow, lineWidth: 1, lineStyle: 1, title: "-2 接近" });
 
     new TimeSync([c1, c2, c3]);
 
@@ -509,7 +509,7 @@ th{{color:#94A3B8;font-weight:600}}
 </div>
 <div style="padding:2px 16px;color:#94A3B8;font-size:12px">正規化走勢（換台幣＋重定基=1.0）　<span style="color:#38BDF8">■ 台指期 {txf_now:.0f}</span>　<span style="color:#F59E0B">■ 富台指 {twn_now:.1f}</span></div>
 <div id="c1" class="chart"></div>
-<div style="padding:2px 16px;color:#94A3B8;font-size:12px">Z-score（進場 |Z|&gt;2、出場 |Z|&lt;0.5）</div>
+<div style="padding:2px 16px;color:#94A3B8;font-size:12px">Z-score（進場 |Z|&gt;2.5、出場 進場Z±1.5、接近通知 |Z|&gt;2）</div>
 <div id="c3" class="chart"></div>
 <div style="padding:2px 16px;color:#94A3B8;font-size:12px">價差（log 價差＋10日均線）</div>
 <div id="c2" class="chart"></div>
