@@ -108,6 +108,13 @@ def main() -> int:
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>body{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;color:#F8FAFC}#hdr{padding:10px 16px;font-size:14px;border-bottom:1px solid #334155}</style></head><body>
 <div id="hdr">台指期 vs 富台指（換台幣）｜上：正規化走勢｜中：log價差+10日均+進出場｜下：Z-score｜每 60 秒更新今日資料（不跳動）</div>
+<div style="padding:8px 16px;font-size:12px;color:#FACC15;border-bottom:1px solid #334155;line-height:1.7;background:#0E1223">
+⚠️ 本圖為「6 年日線參考」，實作注意：<br>
+① 實作應為「分鐘級監測及交易」（本圖是日線回測，非實作頻率）<br>
+② 實盤應注意「進出場訊號窗口（平均）時間」：回測中位數持倉 ~20 小時、22% 短於 1 小時<br>
+③ 自動交易程式應配合「實盤建倉所需時間」＋「訊號窗口期」調整（趕不上窗口則提早排隊／限價單預掛）<br>
+④ 實盤可「依買入價 ENTRY_Z 錨定後採固定價差出場」，或「淺／深進場採不同價差出場」，以實盤較優者為策略
+</div>
 <div id="c1" style="width:100%;height:42vh"></div>
 <div id="c2" style="width:100%;height:28vh"></div>
 <div id="c3" style="width:100%;height:25vh"></div>
