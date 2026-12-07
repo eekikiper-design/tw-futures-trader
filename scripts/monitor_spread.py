@@ -6,7 +6,7 @@
   - 富台指 TWN：yfinance 1 分鐘輪詢（近月 TWN-Z26.SI 等）
   - 匯率 USD/TWD：yfinance
 
-訊號（優化後）：Z-score，進場 |Z|>2、出場 |Z|<0.5（滯後）、10 日窗
+訊號（5 分鐘級回測驗證，2026-12 定案）：Z-score，進場 |Z|>2.5、出場 = 進場 Z±1.5（錨定）、-3% 停損、10 日窗
 
 倉位管理（持久化，一筆一筆做，平倉後才能再進）：
   data/sgx/position.json = {"state":"flat|long|short","entry":{...},"ts":...}
@@ -193,20 +193,23 @@ def load_day_closes():
 
 
 def _session_owner(now_dt: datetime) -> date:
-    """夜盤「所屬交易日」：14:00 後屬當日；00:00~08:00 屬前一日。"""
-    if now_dt.hour >= 14:
+    """交易「所屬交易日」：日盤+夜盤 15:00 後屬當日；凌晨 00:00~05:00 屬前一日夜盤。"""
+    if now_dt.hour >= 5:
         return now_dt.date()
     return (now_dt - timedelta(days=1)).date()
 
 
 def in_monitor_window(now_dt: datetime, trading_days: set | None = None) -> bool:
-    """價差監控時段：夜盤 14:00 ~ 次日 08:00（含週五夜盤跨週六凌晨）。
+    """價差監控時段：日盤 08:45~13:45 ＋ 夜盤 15:00~05:00（含週五夜盤跨週六凌晨）。
 
     trading_days 為交易日曆（set[date]）；有提供時同時排除週末與休市假日，
     未提供或空集合時只排除週末。
     """
     hour = now_dt.hour
-    if not (hour >= 14 or hour < 8):
+    minute = now_dt.minute
+    in_day = (hour == 8 and minute >= 45) or (9 <= hour <= 12) or (hour == 13 and minute <= 45)
+    in_night = hour >= 15 or hour < 5
+    if not (in_day or in_night):
         return False
     owner = _session_owner(now_dt)
     if trading_days:  # 有交易日曆（非空）→ 含假日判斷
@@ -275,7 +278,7 @@ def main() -> int:
         ask = txf_latest.get("ask")
         now_dt = datetime.now()
         now = now_dt.isoformat(timespec="seconds")
-        is_night = now_dt.hour >= 14 or now_dt.hour < 8
+        is_night = now_dt.hour >= 15 or now_dt.hour < 5
         # B2: bid/ask 凍結偵測 + 自動重新訂閱（Shioaji 斷線後 callback 不再更新）
         _hb_ts = txf_latest.get("ts")
         if _hb_ts:
