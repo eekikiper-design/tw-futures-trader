@@ -45,9 +45,10 @@ OUT_CSV = Path("data/sgx/spread_monitor.csv")
 OUT_JSON = Path("reports/sgx/spread_signal.json")
 POSITION = Path("data/sgx/position.json")
 
-ENTRY_Z = 2.0
-EXIT_HYST = 0.5
-STOP_PCT = 0.03   # live 安全網：-3% 日內硬停損（寬到平常不觸發，只防結構性斷裂）
+ENTRY_Z = 3.0      # 盤中進場門檻（5 分鐘級回測：盤中 Z 標準差 1.56，日線 2 → 盤中 3）
+EXIT_HYST = 1.5    # 出場回到 |Z| < ENTRY_Z×0.5（同 5 分鐘級回測）
+PRE_ALERT_Z = 2.4  # 接近門檻通知：|Z| > ENTRY_Z×0.8 → 通知 AI 開始盯執行
+STOP_PCT = 0.03    # live 安全網：-3% 日內硬停損（寬到平常不觸發，只防結構性斷裂）
 WINDOW = 10
 W_COEF = 0.25     # 匯率加權係數（s(w) = ln(TXF) − ln(TWN) − w×ln(FX)）
 
@@ -261,6 +262,7 @@ def main() -> int:
     print(f"目前倉位：{pos['state']}")
 
     last_resub = {"ts": None}  # 節流：避免休市時段每分鐘重複 resubscribe
+    pre_alert = {"armed": True}  # 接近門檻通知的一次性開關
 
     def step():
         twn = fetch_twn_price()
@@ -296,8 +298,6 @@ def main() -> int:
         if not is_night and not twn:  # 日盤需 yfinance TWN；夜盤用估算不需
             touch_heartbeat(now)
             return
-        # 只在「日收盤」（23:58~23:59）評估訊號，跟回測（日線）一致；其餘時間只收集資料
-        is_daily_close = now_dt.hour == 23 and now_dt.minute >= 58
         txf_mid = (bid + ask) / 2
         # 富台指夜盤估算：yfinance 只有日盤（夜盤凍結在 13:50）→ 假訊號，
         # 夜盤時用「富台指日盤收盤 × (台指期現價 / 台指期日盤收盤)」估算。
@@ -312,35 +312,43 @@ def main() -> int:
         spread = np.log(txf_mid) - np.log(twn_price) - W_COEF * np.log(float(fx_now))
         z = (spread - baseline["mean"]) / baseline["std"]
 
-        # 倉位管理：只在「日收盤」評估訊號（一筆一筆做），跟回測（日線）一致
+        # 倉位管理：盤中觸發（每分鐘評估，跟 5 分鐘級回測一致；門檻 ENTRY_Z=3）
         state = pos["state"]
         signal = None
-        if is_daily_close:
-            if state == "flat":
-                if z < -ENTRY_Z:
-                    state = "long"; signal = f"🟢 買入訊號（做多價差）：Z={z:+.2f}"
-                elif z > ENTRY_Z:
-                    state = "short"; signal = f"🔴 買入訊號（做空價差）：Z={z:+.2f}"
-            elif state == "long":
-                if z >= -EXIT_HYST:
-                    state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"
-                elif pos.get("entry") and (spread - pos["entry"].get("spread", spread)) < -STOP_PCT:
-                    state = "flat"; signal = f"⛔ 停損訊號（做多價差，-3% 安全網）"
-            elif state == "short":
-                if z <= EXIT_HYST:
-                    state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"
-                elif pos.get("entry") and (pos["entry"].get("spread", spread) - spread) < -STOP_PCT:
-                    state = "flat"; signal = f"⛔ 停損訊號（做空價差，-3% 安全網）"
+        if state == "flat":
+            if z < -ENTRY_Z:
+                state = "long"; signal = f"🟢 買入訊號（做多價差）：Z={z:+.2f}"
+            elif z > ENTRY_Z:
+                state = "short"; signal = f"🔴 買入訊號（做空價差）：Z={z:+.2f}"
+        elif state == "long":
+            if z >= -EXIT_HYST:
+                state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"
+            elif pos.get("entry") and (spread - pos["entry"].get("spread", spread)) < -STOP_PCT:
+                state = "flat"; signal = f"⛔ 停損訊號（做多價差，-3% 安全網）"
+        elif state == "short":
+            if z <= EXIT_HYST:
+                state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"
+            elif pos.get("entry") and (pos["entry"].get("spread", spread) - spread) < -STOP_PCT:
+                state = "flat"; signal = f"⛔ 停損訊號（做空價差，-3% 安全網）"
 
-            if signal:
-                pos["state"] = state
-                pos["entry"] = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
-                                "txf": round(txf_mid, 1), "twn": round(twn_price, 1)}
-                pos["ts"] = now
-                save_position(pos)
-                msg = (f"{signal}\nTXF={txf_mid:.0f} TWN={twn_price:.1f}{'(估)' if twn_est else ''} "
-                       f"價差={float(spread):.4f}")
-                send_telegram(msg)  # 通知「你」
+        # 接近門檻通知（一次性，給 AI 開始盯執行）
+        pre_alert_flag = False
+        if state == "flat" and abs(z) > PRE_ALERT_Z and pre_alert["armed"]:
+            send_telegram(f"⚠️ 接近門檻：Z={z:+.2f}（進場 |Z|>{ENTRY_Z:.0f}，開始盯執行）")
+            pre_alert["armed"] = False
+            pre_alert_flag = True
+        elif abs(z) <= PRE_ALERT_Z:
+            pre_alert["armed"] = True
+
+        if signal:
+            pos["state"] = state
+            pos["entry"] = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
+                            "txf": round(txf_mid, 1), "twn": round(twn_price, 1)}
+            pos["ts"] = now
+            save_position(pos)
+            msg = (f"{signal}\nTXF={txf_mid:.0f} TWN={twn_price:.1f}{'(估)' if twn_est else ''} "
+                   f"價差={float(spread):.4f}")
+            send_telegram(msg)  # 通知「你」
 
         # 寫最新狀態（含心跳，供 agent/watchdog 讀）
         res = {
@@ -350,6 +358,7 @@ def main() -> int:
             "twn_est": twn_est,
             "usdtwd": round(float(fx_now), 4), "spread": round(float(spread), 5),
             "z": round(float(z), 3), "position": state, "signal": signal,
+            "pre_alert": pre_alert_flag,
         }
         OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
         OUT_JSON.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
