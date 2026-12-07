@@ -19,6 +19,7 @@
 用法：
   python scripts/monitor_spread.py --once          # 抓一次
   python scripts/monitor_spread.py --minutes 840   # 夜盤監控（15:00~05:00）
+  python scripts/monitor_spread.py --daemon        # 常駐（自行判斷監控時段，launchd KeepAlive）
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -37,6 +38,7 @@ import yfinance as yf
 from dotenv import load_dotenv
 
 sys.path.insert(0, str(Path("src").resolve()))
+from tw_futures.data.calendar import load_trading_dates  # noqa: E402
 from tw_futures.data.sgx_twn import load_twn_daily  # noqa: E402
 
 OUT_CSV = Path("data/sgx/spread_monitor.csv")
@@ -51,12 +53,19 @@ W_COEF = 0.25     # 匯率加權係數（s(w) = ln(TXF) − ln(TWN) − w×ln(FX
 
 FX_CACHE = Path("data/sgx/usdtwd_daily.csv")
 
+BID_STALE_SEC = 60   # TXF bid/ask 超過此秒數沒更新 → 視為凍結，重新訂閱
+
+
+def _fetch_finmind_fx(days: int = 40) -> pd.Series:
+    """FinMind TaiwanExchangeRate（USD，來源台銀）→ 每日即期中價。"""
+    from tw_futures.data.fx import fetch_usd_twd
+    return fetch_usd_twd(days)
+
 
 def load_fx_daily() -> pd.Series:
-    """載入 USD/TWD 日資料：有今日快取就用快取，否則重抓（固定範圍 + 超時）。
+    """載入 USD/TWD 日資料（FinMind 台銀即期中價），有近期快取就用快取。
 
-    網路不穩時 yfinance 的 period="max" 大下載易卡死，改用「快取 + 固定範圍」。
-    重抓失敗（空資料／非 DatetimeIndex）時回退到舊快取，避免監控因網路瞬斷崩潰。
+    抓取失敗時回退到舊快取（即使過期），避免監控因網路瞬斷崩潰。
     """
     now = pd.Timestamp.now()
     cached = None
@@ -67,20 +76,17 @@ def load_fx_daily() -> pd.Series:
                 return cached
         except Exception:
             cached = None
-    # 重抓：固定範圍（涵蓋 TWN 資料起點 2024），加超時，避免 period="max" 大下載卡死
     try:
-        fx = yf.Ticker("TWD=X").history(start="2023-06-01", timeout=15)["Close"]
-        if len(fx) and isinstance(fx.index, pd.DatetimeIndex):
-            fx.index = fx.index.tz_localize(None).normalize()
+        fx = _fetch_finmind_fx()
+        if len(fx):
             FX_CACHE.parent.mkdir(parents=True, exist_ok=True)
             fx.to_csv(FX_CACHE)
             return fx
-    except Exception:
-        pass
-    # 重抓失敗：回退到舊快取（即使過期），避免監控崩潰
+    except Exception as exc:
+        print(f"[load_fx_daily] FinMind 失敗，回退快取：{type(exc).__name__}: {exc}", file=sys.stderr)
     if cached is not None and len(cached):
         return cached
-    raise RuntimeError("USD/TWD 匯率無快取且重抓失敗")
+    raise RuntimeError("USD/TWD 匯率無快取且 FinMind 抓取失敗")
 
 
 def load_position() -> dict:
@@ -185,11 +191,48 @@ def load_day_closes():
     return txf_close, twn_close
 
 
+def _session_owner(now_dt: datetime) -> date:
+    """夜盤「所屬交易日」：14:00 後屬當日；00:00~08:00 屬前一日。"""
+    if now_dt.hour >= 14:
+        return now_dt.date()
+    return (now_dt - timedelta(days=1)).date()
+
+
+def in_monitor_window(now_dt: datetime, trading_days: set | None = None) -> bool:
+    """價差監控時段：夜盤 14:00 ~ 次日 08:00（含週五夜盤跨週六凌晨）。
+
+    trading_days 為交易日曆（set[date]）；有提供時同時排除週末與休市假日，
+    未提供或空集合時只排除週末。
+    """
+    hour = now_dt.hour
+    if not (hour >= 14 or hour < 8):
+        return False
+    owner = _session_owner(now_dt)
+    if trading_days:  # 有交易日曆（非空）→ 含假日判斷
+        return owner in trading_days
+    return owner.weekday() < 5  # 無日曆 → 只排除週末
+
+
+def touch_heartbeat(now: str) -> None:
+    """只更新 signal.json 的 ts/heartbeat，代表監控進程活著；保留其餘狀態。"""
+    try:
+        res = json.loads(OUT_JSON.read_text(encoding="utf-8")) if OUT_JSON.exists() else {}
+    except Exception:
+        res = {}
+    res["ts"] = now
+    res["heartbeat"] = now
+    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+    OUT_JSON.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--minutes", type=int, default=0)
+    ap.add_argument("--daemon", action="store_true", help="常駐：自行判斷監控時段，休市休眠")
     args = ap.parse_args()
+    load_dotenv(".env")  # 先載入 .env（FINMIND_TOKEN / SJ_*），供下方抓取/登入使用
+    trading_days = load_trading_dates()  # 交易日曆（空 set → 只排除週末）
 
     baseline = load_baseline()
     print(f"baseline: asof={baseline['asof']} mean={baseline['mean']:.4f} std={baseline['std']:.4f}")
@@ -198,7 +241,6 @@ def main() -> int:
     print(f"日盤收盤基準：TXF={txf_day_close} TWN={twn_day_close}（夜盤估算富台指用）")
     fx_daily = load_fx_daily()  # 供 step() 的 FX 快取回退
 
-    load_dotenv(".env")
     import shioaji as sj
     api = sj.Shioaji()
     api.login(api_key=os.environ["SJ_API_KEY"].strip(), secret_key=os.environ["SJ_SEC_KEY"].strip())
@@ -218,25 +260,41 @@ def main() -> int:
     pos = load_position()
     print(f"目前倉位：{pos['state']}")
 
+    last_resub = {"ts": None}  # 節流：避免休市時段每分鐘重複 resubscribe
+
     def step():
         twn = fetch_twn_price()
+        # FX 用 FinMind 日頻（台銀即期中價）最後一筆，不再依賴 yfinance TWD=X
         try:
-            fx_now = yf.Ticker("TWD=X").fast_info.last_price
+            fx_now = float(fx_daily.iloc[-1])
         except Exception:
             fx_now = None
-        if fx_now is None:  # yfinance 斷線 → 回退到日級 FX 快取最後一筆
-            try:
-                fx_now = float(fx_daily.iloc[-1])
-            except Exception:
-                fx_now = None
         bid = txf_latest.get("bid")
         ask = txf_latest.get("ask")
         now_dt = datetime.now()
         now = now_dt.isoformat(timespec="seconds")
         is_night = now_dt.hour >= 14 or now_dt.hour < 8
+        # B2: bid/ask 凍結偵測 + 自動重新訂閱（Shioaji 斷線後 callback 不再更新）
+        _hb_ts = txf_latest.get("ts")
+        if _hb_ts:
+            try:
+                _age = (now_dt - datetime.fromisoformat(_hb_ts)).total_seconds()
+            except Exception:
+                _age = 0.0
+        else:
+            _age = BID_STALE_SEC + 1  # 從沒收到過 bid/ask → 強制重訂
+        if _age > BID_STALE_SEC and (last_resub["ts"] is None or (now_dt - last_resub["ts"]).total_seconds() > BID_STALE_SEC):
+            try:
+                api.subscribe(txf, quote_type=sj.QuoteType.BidAsk)
+                last_resub["ts"] = now_dt
+                print(f"[{now}] bid/ask 停滯 {_age:.0f}s，已重新訂閱", file=sys.stderr)
+            except Exception as _e:
+                print(f"[{now}] resubscribe 失敗：{type(_e).__name__}: {_e}", file=sys.stderr)
         if not bid or not fx_now:
+            touch_heartbeat(now)
             return
         if not is_night and not twn:  # 日盤需 yfinance TWN；夜盤用估算不需
+            touch_heartbeat(now)
             return
         # 只在「日收盤」（23:58~23:59）評估訊號，跟回測（日線）一致；其餘時間只收集資料
         is_daily_close = now_dt.hour == 23 and now_dt.minute >= 58
@@ -296,11 +354,18 @@ def main() -> int:
         OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
         OUT_JSON.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
 
-        first = not OUT_CSV.exists()
         OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
+        header = ",".join(res.keys())
+        existing_header = ""
+        if OUT_CSV.exists():
+            with open(OUT_CSV, encoding="utf-8") as f:
+                existing_header = f.readline().strip()
+        # schema 演進防護：header 不符就重建（避免欄位錯位，歷史教訓 2026-12）
+        if existing_header != header:
+            OUT_CSV.write_text(header + "\n", encoding="utf-8")
+            if existing_header:
+                print(f"[{now}] spread_monitor.csv header 不一致，已重建", file=sys.stderr)
         with open(OUT_CSV, "a", encoding="utf-8") as f:
-            if first:
-                f.write(",".join(res.keys()) + "\n")
             f.write(",".join("" if v is None else str(v) for v in res.values()) + "\n")
 
         tag = {"flat": "觀望", "long": "持多價差", "short": "持空價差"}[state]
@@ -308,6 +373,15 @@ def main() -> int:
 
     if args.once:
         step()
+    elif args.daemon:
+        # 常駐模式：監控時段內每分鐘做事，休市休眠；crash 由 launchd KeepAlive 重啟
+        while True:
+            try:
+                if in_monitor_window(datetime.now(), trading_days):
+                    step()
+            except Exception as e:
+                print(f"[daemon] step error: {type(e).__name__}: {e}", file=sys.stderr)
+            time.sleep(60)
     elif args.minutes > 0:
         for _ in range(args.minutes):
             step()
