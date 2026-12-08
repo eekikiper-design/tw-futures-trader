@@ -84,42 +84,22 @@ def write_summary(trades: list[dict]):
 
 def main() -> int:
     pos = load_json(POS)
-    st = load_json(STATE)
     cur_state = pos.get("state", "flat")
-    prev_state = st.get("state", "flat")
     entry = pos.get("entry", {})
 
+    # 交易已由 monitor_spread.py「事件驅動」寫入 paper_trades.csv，這裡只讀 + 重算統計，
+    # 不再做轉折偵測（避免重複記錄 + 漏掉盤中快速進出）。
     trades = read_trades()
-    open_trade = st.get("open_trade")
 
-    # 轉折偵測
-    if prev_state == "flat" and cur_state != "flat":
-        # 進場
+    # 依「目前倉位」重建 open_trade（供浮盈 + paper_state）
+    open_trade = None
+    if cur_state != "flat" and entry.get("spread") is not None:
         open_trade = {
             "entry_ts": entry.get("ts", ""),
             "entry_spread": entry.get("spread"),
             "entry_z": entry.get("z"),
             "dir": cur_state,
         }
-    elif prev_state != "flat" and cur_state == "flat":
-        # 出場（平倉）
-        if open_trade and open_trade.get("entry_spread") is not None and entry.get("spread") is not None:
-            entry_spread = float(open_trade["entry_spread"])
-            exit_spread = float(entry["spread"])
-            pnl = (exit_spread - entry_spread) if open_trade["dir"] == "long" else (entry_spread - exit_spread)
-            trades.append({
-                "entry_ts": open_trade.get("entry_ts", ""),
-                "exit_ts": entry.get("ts", ""),
-                "dir": open_trade["dir"],
-                "entry_spread": f"{entry_spread:.5f}",
-                "exit_spread": f"{exit_spread:.5f}",
-                "entry_z": f"{open_trade.get('entry_z')}",
-                "exit_z": f"{entry.get('z')}",
-                "pnl": f"{pnl:.5f}",
-                "pnl_twd": f"{pnl * TXF_NOTIONAL:.0f}",
-                "reason": entry.get("reason", ""),
-            })
-            open_trade = None
 
     # 每日快照（append）
     DAILY.parent.mkdir(parents=True, exist_ok=True)
@@ -136,8 +116,7 @@ def main() -> int:
                     entry.get("spread", ""), open_trade.get("entry_spread", "") if open_trade else "",
                     f"{floating:.5f}" if floating is not None else ""])
 
-    # 寫回
-    write_trades(trades)
+    # 寫回（paper_trades.csv 由 monitor 事件驅動寫入，這裡不重寫）
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps({"state": cur_state, "open_trade": open_trade}, ensure_ascii=False, indent=2), encoding="utf-8")
     summary = write_summary(trades)

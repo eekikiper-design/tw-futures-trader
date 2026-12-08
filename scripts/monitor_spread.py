@@ -39,11 +39,14 @@ from dotenv import load_dotenv
 
 sys.path.insert(0, str(Path("src").resolve()))
 from tw_futures.data.calendar import load_trading_dates  # noqa: E402
+from tw_futures.data.session import in_monitor_window  # noqa: E402
 from tw_futures.data.sgx_twn import load_twn_daily  # noqa: E402
 
 OUT_CSV = Path("data/sgx/spread_monitor.csv")
 OUT_JSON = Path("reports/sgx/spread_signal.json")
 POSITION = Path("data/sgx/position.json")
+TRADES = Path("reports/paper/paper_trades.csv")
+TXF_NOTIONAL = 9_000_000  # 台指期 1 口名目（台股 45000 × 200），供台幣 P&L 換算
 
 ENTRY_Z = 2.5          # 盤中進場門檻（錨定出場：進 2.5 / 回歸 1.5，回測 OOS +3928bp 優於進 3）
 EXIT_REVERSION = 1.5   # 出場 = 進場 Z ± 1.5（固定回歸幅度，錨定進場 Z，非固定水位）
@@ -102,6 +105,25 @@ def load_position() -> dict:
 def save_position(pos: dict):
     POSITION.parent.mkdir(parents=True, exist_ok=True)
     POSITION.write_text(json.dumps(pos, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def append_trade(entry_ts: str, exit_ts: str, direction: str, entry_spread: float,
+                 exit_spread: float, entry_z, exit_z, pnl: float, reason: str) -> None:
+    """事件驅動：出場時直接把「完整交易」append 到 paper_trades.csv。
+
+    不靠 paper_trade.py 每天一次的轉折偵測（會漏掉盤中快速進出）。
+    """
+    import csv
+    fields = ["entry_ts", "exit_ts", "dir", "entry_spread", "exit_spread",
+              "entry_z", "exit_z", "pnl", "pnl_twd", "reason"]
+    TRADES.parent.mkdir(parents=True, exist_ok=True)
+    first = not TRADES.exists()
+    with open(TRADES, "a", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        if first:
+            w.writerow(fields)
+        w.writerow([entry_ts, exit_ts, direction, f"{entry_spread:.5f}", f"{exit_spread:.5f}",
+                    f"{entry_z}", f"{exit_z}", f"{pnl:.5f}", f"{pnl * TXF_NOTIONAL:.0f}", reason])
 
 
 def send_telegram(text: str) -> bool:
@@ -192,30 +214,8 @@ def load_day_closes():
     return txf_close, twn_close
 
 
-def _session_owner(now_dt: datetime) -> date:
-    """交易「所屬交易日」：日盤+夜盤 15:00 後屬當日；凌晨 00:00~05:00 屬前一日夜盤。"""
-    if now_dt.hour >= 5:
-        return now_dt.date()
-    return (now_dt - timedelta(days=1)).date()
-
-
-def in_monitor_window(now_dt: datetime, trading_days: set | None = None) -> bool:
-    """價差監控時段：夜盤 15:00~05:00（含週五夜盤跨週六凌晨）。
-
-    日盤「暫停」：日盤富台指 yfinance 凍結 ~15 分鐘才跳一次 → 價差假性震盪 → 假訊號
-    （2026-12-08 曾 4 小時內誤觸發 6 筆）。等凱基國外期貨即時報價接上後再開日盤。
-
-    trading_days 為交易日曆（set[date]）；有提供時同時排除週末與休市假日，
-    未提供或空集合時只排除週末。
-    """
-    hour = now_dt.hour
-    in_night = hour >= 15 or hour < 5
-    if not in_night:
-        return False
-    owner = _session_owner(now_dt)
-    if trading_days:  # 有交易日曆（非空）→ 含假日判斷
-        return owner in trading_days
-    return owner.weekday() < 5  # 無日曆 → 只排除週末
+# 交易時段判斷已抽到 src/tw_futures/data/session.py（in_monitor_window）共用，
+# 與 watchdog_spread.py 引用同一份，避免兩邊漂移。
 
 
 def touch_heartbeat(now: str) -> None:
@@ -347,6 +347,19 @@ def main() -> int:
             pre_alert["armed"] = True
 
         if signal:
+            # 事件驅動 paper 記錄：出場時（state→flat）把「完整交易」直接寫入 paper_trades.csv
+            old_state = pos["state"]
+            old_entry = pos.get("entry", {})
+            if state == "flat" and old_state in ("long", "short") and old_entry.get("spread") is not None:
+                entry_sp = float(old_entry["spread"])
+                exit_sp = float(spread)
+                pnl = (exit_sp - entry_sp) if old_state == "long" else (entry_sp - exit_sp)
+                append_trade(
+                    entry_ts=old_entry.get("ts", ""), exit_ts=now, direction=old_state,
+                    entry_spread=entry_sp, exit_spread=exit_sp,
+                    entry_z=old_entry.get("z"), exit_z=round(float(z), 3),
+                    pnl=pnl, reason=reason,
+                )
             pos["state"] = state
             pos["entry"] = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
                             "txf": round(txf_mid, 1), "twn": round(twn_price, 1), "reason": reason}
