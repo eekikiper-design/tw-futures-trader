@@ -200,16 +200,17 @@ def _session_owner(now_dt: datetime) -> date:
 
 
 def in_monitor_window(now_dt: datetime, trading_days: set | None = None) -> bool:
-    """價差監控時段：日盤 08:45~13:45 ＋ 夜盤 15:00~05:00（含週五夜盤跨週六凌晨）。
+    """價差監控時段：夜盤 15:00~05:00（含週五夜盤跨週六凌晨）。
+
+    日盤「暫停」：日盤富台指 yfinance 凍結 ~15 分鐘才跳一次 → 價差假性震盪 → 假訊號
+    （2026-12-08 曾 4 小時內誤觸發 6 筆）。等凱基國外期貨即時報價接上後再開日盤。
 
     trading_days 為交易日曆（set[date]）；有提供時同時排除週末與休市假日，
     未提供或空集合時只排除週末。
     """
     hour = now_dt.hour
-    minute = now_dt.minute
-    in_day = (hour == 8 and minute >= 45) or (9 <= hour <= 12) or (hour == 13 and minute <= 45)
     in_night = hour >= 15 or hour < 5
-    if not (in_day or in_night):
+    if not in_night:
         return False
     owner = _session_owner(now_dt)
     if trading_days:  # 有交易日曆（非空）→ 含假日判斷
