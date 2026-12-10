@@ -12,7 +12,6 @@ import numpy as np
 import pandas as pd
 
 from research_d1_exit import portfolio
-from trend_ensemble import metrics
 
 EXITS = [5, 10, 15, 20, 30, 40]
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from tw_futures.research.carry import carry_position, load_term
-from tw_futures.research.trend import TrendConfig, ensemble_position, load_market_frame, performance, portfolio_returns
+from tw_futures.research.trend import ensemble_position, load_market_frame, performance, portfolio_returns
 
 MARKETS = ["TX", "TF", "XIF", "GTF"]
 

@@ -8,56 +8,14 @@
     <array>
         <string>/Users/shiuclaire/Documents/deepseek-harness/default-workspace/.venv/bin/python</string>
         <string>/Users/shiuclaire/Documents/deepseek-harness/default-workspace/tw-futures-trader/scripts/monitor_spread.py</string>
-        <string>--minutes</string>
-        <string>840</string>
+        <string>--daemon</string>
     </array>
     <key>WorkingDirectory</key>
     <string>/Users/shiuclaire/Documents/deepseek-harness/default-workspace/tw-futures-trader</string>
-    <key>StartCalendarInterval</key>
-    <array>
-        <dict>
-            <key>Hour</key>
-            <integer>15</integer>
-            <key>Minute</key>
-            <integer>0</integer>
-            <key>Weekday</key>
-            <integer>1</integer>
-        </dict>
-        <dict>
-            <key>Hour</key>
-            <integer>15</integer>
-            <key>Minute</key>
-            <integer>0</integer>
-            <key>Weekday</key>
-            <integer>2</integer>
-        </dict>
-        <dict>
-            <key>Hour</key>
-            <integer>15</integer>
-            <key>Minute</key>
-            <integer>0</integer>
-            <key>Weekday</key>
-            <integer>3</integer>
-        </dict>
-        <dict>
-            <key>Hour</key>
-            <integer>15</integer>
-            <key>Minute</key>
-            <integer>0</integer>
-            <key>Weekday</key>
-            <integer>4</integer>
-        </dict>
-        <dict>
-            <key>Hour</key>
-            <integer>15</integer>
-            <key>Minute</key>
-            <integer>0</integer>
-            <key>Weekday</key>
-            <integer>5</integer>
-        </dict>
-    </array>
     <key>RunAtLoad</key>
-    <false/>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
     <key>StandardOutPath</key>
     <string>/Users/shiuclaire/Documents/deepseek-harness/default-workspace/tw-futures-trader/data/sgx/monitor.log</string>
     <key>StandardErrorPath</key>

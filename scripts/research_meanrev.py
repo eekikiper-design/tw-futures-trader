@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 sys.path.insert(0, "scripts")
 from tw_futures.research.meanrev import meanrev_position

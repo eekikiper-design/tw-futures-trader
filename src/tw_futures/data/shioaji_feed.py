@@ -10,14 +10,14 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Iterator, List, Optional, Tuple
+from typing import Iterator, List, Tuple
 
 import pandas as pd
 
 from ..config import Config
 from ..constants import TAIPEI
 from ..contracts import ContractSpec
-from .base import DataError, DataFeed, filter_session, normalize_bars
+from .base import DataFeed, filter_session, normalize_bars
 
 
 def date_chunks(start: date, end: date, chunk_days: int = 29) -> Iterator[Tuple[date, date]]:

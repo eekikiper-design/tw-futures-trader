@@ -148,7 +148,8 @@ def main() -> int:
     for ez in args.entry:
         r_is = run_backtest(spread[is_mask], z[is_mask], ez, args.exit_frac)
         r_oos = run_backtest(spread[oos_mask], z[oos_mask], ez, args.exit_frac)
-        fmt = lambda r, k: "-" if r[k] is None else f"{r[k]:.2f}"
+        def fmt(r, k):
+            return "-" if r[k] is None else f"{r[k]:.2f}"
         print(f"{ez:>8} {r_is['n']:>6} {fmt(r_is,'win_rate'):>7} {r_is['sum_pnl']*1e4:>11.0f} "
               f"{fmt(r_is,'pf'):>7} {r_is['max_dd']*1e4:>7.0f} | "
               f"{r_oos['n']:>7} {fmt(r_oos,'win_rate'):>8} {r_oos['sum_pnl']*1e4:>11.0f} "

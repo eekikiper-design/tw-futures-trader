@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -43,7 +42,7 @@ def run(sig, atr_mult=4.0, stop_pct=0.05, max_pos=10, rs_quantile=0.5, risk_pct=
         day = dates[d]
         for s in list(open_pos.keys()):
             p = open_pos[s]; i = date_pos[day]
-            hi, lo, cl, at = data[s]["h"][i], data[s]["l"][i], data[s]["c"][i], data[s]["atr"][i]
+            _hi, lo, cl, at = data[s]["h"][i], data[s]["l"][i], data[s]["c"][i], data[s]["atr"][i]
             if not p["be"] and cl >= p["entry"] + p["rps"]: p["be"] = True
             if p["be"] and np.isfinite(at): p["trail"] = max(p["trail"], cl - atr_mult * at)
             stop = p["trail"]; exit_px = None

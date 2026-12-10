@@ -17,7 +17,6 @@ import pandas as pd
 import yfinance as yf
 
 sys.path.insert(0, str(Path("src").resolve()))
-from tw_futures.data.sgx_twn import load_twn_daily  # noqa: E402
 
 
 def main() -> int:

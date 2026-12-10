@@ -25,6 +25,8 @@ def main() -> int:
     run(["scripts/taifex_continuous.py"])
     run(["scripts/futures_liquidity.py"])
     run(["scripts/finmind_market.py", "--end", today.isoformat()])
+    run(["scripts/fetch_fx_rate.py"])
+    run(["scripts/fetch_trading_calendar.py"])
     run(["scripts/taifex_continuous_adjusted.py"])
     run(["scripts/gap_check.py"])
     run(["scripts/data_steward.py", "--asof", today.isoformat()])

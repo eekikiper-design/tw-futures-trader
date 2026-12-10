@@ -7,7 +7,6 @@ import json
 from datetime import date, datetime
 from pathlib import Path
 
-import pandas as pd
 import yaml
 from dotenv import load_dotenv
 from tw_futures.notify import Notifier

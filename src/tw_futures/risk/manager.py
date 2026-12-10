@@ -17,11 +17,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, time as dt_time, timedelta
 from typing import Optional, Tuple
 
-from ..config import CostConfig, RiskConfig
+from ..config import RiskConfig
 from ..constants import TAIPEI
 from ..contracts import ContractSpec
 from ..limits import position_limit_contracts
-from ..models import Bar, Position
+from ..models import AccountSnapshot, Bar, Position
 
 
 @dataclass

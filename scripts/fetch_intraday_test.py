@@ -20,7 +20,7 @@ def main() -> int:
     if not key or not sec:
         print("缺少 SJ_API_KEY / SJ_SEC_KEY")
         return 1
-    accounts = api.login(api_key=key, secret_key=sec)
+    accounts = api.login(api_key=key, secret_key=sec, force_refresh=True)
     print("login ok, accounts:", [(a.account_type, a.account_id) for a in accounts])
     for code in ("TXF", "MTX"):
         c = api.contracts.get(code)

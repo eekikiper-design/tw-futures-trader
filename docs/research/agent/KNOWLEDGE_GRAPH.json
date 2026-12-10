@@ -750,6 +750,116 @@
       "props": {
         "reason": "no edge vs random"
       }
+    },
+    {
+      "id": "dec_g1_basis_no_go",
+      "type": "decision",
+      "label": "G1 期現基差套利 NO-GO + 方法學無效",
+      "props": {
+        "date": "2026-11-19",
+        "reason": "15 分鐘 phantom；現貨成本殺死收斂"
+      }
+    },
+    {
+      "id": "dec_phantom_basis",
+      "type": "decision",
+      "label": "basis 回歸 edge 為日線 phantom",
+      "props": {
+        "date": "2026-11-19",
+        "reason": "同步 1分K basis 太薄，edge 消失"
+      }
+    },
+    {
+      "id": "dec_g2_pairs_no_go",
+      "type": "decision",
+      "label": "G2 個股期貨配對交易 NO-GO",
+      "props": {
+        "date": "2026-11-19",
+        "reason": "協整不穩；滾動 beta 賠錢"
+      }
+    },
+    {
+      "id": "dec_intraday_no_go",
+      "type": "decision",
+      "label": "日內方向性交易 NO-GO（多次前視）",
+      "props": {
+        "date": "2026-11-19",
+        "reason": "t=4.31→0.79、Sharpe 9.06→1.08 皆前視假象"
+      }
+    },
+    {
+      "id": "dec_fvg_no_go",
+      "type": "decision",
+      "label": "FVG 缺口回補 NO-GO（過擬合）",
+      "props": {
+        "date": "2026-11-20",
+        "reason": "2 贏家 6 輸家；跨標的失效"
+      }
+    },
+    {
+      "id": "dec_friction_correct",
+      "type": "decision",
+      "label": "期貨摩擦成本更正",
+      "props": {
+        "date": "2026-11-22",
+        "reason": "個股期貨 0.1%→0.22~0.42%（~30× 台指）",
+        "severity": "conclusion_level"
+      }
+    },
+    {
+      "id": "dec_direction_pivot",
+      "type": "decision",
+      "label": "方向性交易封存 → 轉向價差套利",
+      "props": {
+        "date": "2026-11-20",
+        "reason": "公開技術進場訊號被套利掉；短線 edge < 摩擦成本"
+      }
+    },
+    {
+      "id": "h_spread_arb",
+      "type": "hypothesis",
+      "label": "台指 vs 摩台指價差均值回歸",
+      "props": {
+        "axis": "relative_value",
+        "proxy": [
+          "EWT",
+          "FLTW"
+        ]
+      }
+    },
+    {
+      "id": "exp_spread_arb_20261122",
+      "type": "experiment",
+      "label": "G3 台指-摩台指價差套利（proxy）",
+      "props": {
+        "date": "2026-11-22",
+        "entry": "±2%",
+        "exit": 0,
+        "window": 20,
+        "unreviewed": true,
+        "no_run_json": true
+      }
+    },
+    {
+      "id": "res_spread_arb_needs_more",
+      "type": "result",
+      "label": "G3 探索值：EWT +50.2% / FLTW +44.6%",
+      "props": {
+        "ewt_ann": 0.502,
+        "ewt_sharpe": 3.09,
+        "fltw_ann": 0.446,
+        "fltw_sharpe": 2.78,
+        "unreviewed": true
+      }
+    },
+    {
+      "id": "dec_spread_arb_pending",
+      "type": "decision",
+      "label": "G3 未判定（pending Red Team）",
+      "props": {
+        "date": "2026-11-23",
+        "reason": "ETF proxy 溢折價/匯率 artifact 未排除；無 run.json"
+      }
     }
   ],
   "edges": [
@@ -1152,6 +1262,31 @@
       "source": "res_vcp_screen_no_go",
       "target": "led_to",
       "relation": "dec_vcp_screen_no_go"
+    },
+    {
+      "source": "dec_direction_pivot",
+      "target": "h_spread_arb",
+      "relation": "motivated_by"
+    },
+    {
+      "source": "h_spread_arb",
+      "target": "exp_spread_arb_20261122",
+      "relation": "tested_in"
+    },
+    {
+      "source": "exp_spread_arb_20261122",
+      "target": "res_spread_arb_needs_more",
+      "relation": "produced"
+    },
+    {
+      "source": "res_spread_arb_needs_more",
+      "target": "dec_spread_arb_pending",
+      "relation": "led_to"
+    },
+    {
+      "source": "dec_friction_correct",
+      "target": "res_spread_arb_needs_more",
+      "relation": "affects"
     }
   ],
   "correction": {
@@ -1161,6 +1296,10 @@
       "full_sharpe": 0.776,
       "oos_sharpe": 0.48,
       "mdd": -0.1156
+    },
+    "curation": {
+      "last_synced": "2026-11-23",
+      "note": "補登 2026-11-19~11-22 實驗/決策節點（G1/G2 basis/pairs、日內、FVG、摩擦成本更正、G3 價差套利）；G3 為最新 experiment，未 review。"
     }
   }
 }

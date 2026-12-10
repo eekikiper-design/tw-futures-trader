@@ -19,9 +19,8 @@ from http.cookiejar import CookieJar
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional
 
-from ..constants import TAIPEI
 from ..research import SectorConfig
 
 SECTOR_INDEX_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"

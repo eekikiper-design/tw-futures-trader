@@ -7,7 +7,7 @@ import argparse
 import json
 from datetime import date
 from pathlib import Path
-from typing import Dict, List, Set
+from typing import List, Set
 
 import pandas as pd
 

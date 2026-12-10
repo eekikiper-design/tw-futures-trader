@@ -18,7 +18,7 @@ from typing import Any, Dict, List
 
 from .config import Config
 from .constants import TAIPEI
-from .security import redact_object, redact_secrets
+from .security import redact_object
 
 
 def _mask(value: Any, keep: int = 4) -> str:
@@ -96,6 +96,8 @@ def run_probe(config: Config, simulation: bool | None = None) -> Dict[str, Any]:
     accounts = api.login(
         api_key=config.shioaji.api_key,
         secret_key=config.shioaji.secret_key,
+        # 避開 1.7.6+ 對 signed=False 帳戶的 406 Account Not Acceptable
+        force_refresh=True,
     ) or []
 
     try:

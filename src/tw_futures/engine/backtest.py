@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -22,7 +22,7 @@ from ..contracts import ContractSpec
 from ..data.base import DataError, DataFeed, resample_bars
 from ..logger import get_logger
 from ..metrics import compute_metrics, format_summary
-from ..models import Bar, Position, Side, Signal, TradeRecord
+from ..models import Bar, Position, Signal, TradeRecord
 from ..risk.manager import RiskManager
 from ..storage import TradeJournal
 from ..features import FeatureStore, MarketView

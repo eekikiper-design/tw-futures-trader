@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from datetime import date, time
-from typing import Optional
 
 import numpy as np
 import pandas as pd

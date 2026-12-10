@@ -60,7 +60,7 @@ def fetch_day(
     if not indices or not flows:
         return []
     by_name = {q.name: q for q in indices}
-    all_symbols = sorted({m.symbol for s in registry.all() for m in s.members})
+    sorted({m.symbol for s in registry.all() for m in s.members})
     closes = closes_for_day(close_series, day)
     rows = []
     for sector in registry.all():

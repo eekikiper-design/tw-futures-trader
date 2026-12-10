@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Optional
 
 
 def load_margin_rates(path: str = "data/margin/stock_margining.csv") -> dict[str, float]:

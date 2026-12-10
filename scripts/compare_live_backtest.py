@@ -41,7 +41,7 @@ def main() -> int:
     cum = s.get("cum_pnl", 0.0)
     stops = sum(1 for t in trades if t.get("reason") == "stop")
 
-    print(f"=== live vs 回測比對 ===")
+    print("=== live vs 回測比對 ===")
     print(f"完成交易：{n} 筆｜勝率 {f'{wr*100:.0f}%' if wr is not None else '-'}｜"
           f"累計 {cum*1e4:+.0f}bp｜停損 {stops} 筆")
 

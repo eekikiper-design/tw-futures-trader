@@ -10,7 +10,7 @@ python-dateutil==3.0.0
 python-dotenv==1.2.1
 pytz==2026.5
 PyYAML==6.0.3
-shioaji==1.7.10
+shioaji==1.7.11
 six==1.17.0
 tomli==2.5.0
 # Editable Git install with no remote (tw-futures-trader==0.5.0)

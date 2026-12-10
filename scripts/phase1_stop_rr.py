@@ -118,7 +118,7 @@ def main():
     rr_values = [float(v) for v in args.rr_values.split(",")]
     swing_values = [int(v) for v in args.swing_bars.split(",")]
 
-    config = Config.load("config/config.yaml")
+    Config.load("config/config.yaml")
     rows = []
 
     configs = [("strategy", None, None, None)]

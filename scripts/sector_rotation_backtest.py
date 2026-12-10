@@ -124,7 +124,7 @@ def main() -> int:
 
     close = pd.DataFrame({s: f["close"] for s, f in bars.items()}).sort_index()
     open_px = pd.DataFrame({s: f["open"] for s, f in bars.items() if "open" in f}).sort_index()
-    volume = pd.DataFrame({s: f["volume"] for s, f in bars.items()}).sort_index()
+    pd.DataFrame({s: f["volume"] for s, f in bars.items()}).sort_index()
     dates = close.index[(close.index >= pd.Timestamp(start)) & (close.index <= pd.Timestamp(end))]
     returns = close.pct_change(fill_method=None).replace([np.inf, -np.inf], 0.0).fillna(0.0)
     open_to_close = (

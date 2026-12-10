@@ -51,7 +51,7 @@ def main() -> int:
             rr = (close_ - s) / (s * STOP)                  # 進場=支撐、停損0.5%、目標=收盤
             rows.append({"symbol": sym, "date": d, "trend_up": is_up, "rebound": rebound, "rr": rr})
     R = pd.DataFrame(rows)
-    up = R[R.trend_up == True]; dn = R[R.trend_up == False]
+    up = R[R.trend_up]; dn = R[not R.trend_up]
     print(f"回踩到 20MA 樣本：{len(R)} 天")
     for name, g in [("上升趨勢", up), ("非上升趨勢", dn), ("全部", R)]:
         if len(g):

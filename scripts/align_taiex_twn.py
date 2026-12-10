@@ -40,7 +40,7 @@ def main() -> int:
     # 分鐘級價差（log）
     spread = np.log(both.txf) - np.log(both.twn_twd)
 
-    print(f"=== 台指期 vs 富台指 分鐘級價差 ===")
+    print("=== 台指期 vs 富台指 分鐘級價差 ===")
     print(f"對齊後 {len(both)} 根分鐘，{both.index[0]} ~ {both.index[-1]}")
     print(f"價差 平均 {spread.mean():+.4f}｜std {spread.std():.4f}")
     print(f"價差 範圍 {spread.min():+.4f} ~ {spread.max():+.4f}")
@@ -59,7 +59,7 @@ def main() -> int:
 
     # 保存價差（供後續回測）
     spread.to_csv("data/sgx/taiex_twn_spread_minute.csv", header=["spread"])
-    print(f"\n價差已存 data/sgx/taiex_twn_spread_minute.csv")
+    print("\n價差已存 data/sgx/taiex_twn_spread_minute.csv")
     return 0
 
 

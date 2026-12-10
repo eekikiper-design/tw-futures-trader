@@ -11,7 +11,7 @@ import argparse
 import time
 from datetime import date
 from pathlib import Path
-from typing import Dict, List
+from typing import List
 
 import pandas as pd
 
@@ -143,7 +143,11 @@ def download(
         raise SystemExit("缺少 SJ_API_KEY / SJ_SEC_KEY")
     api = sj.Shioaji(simulation=bool(cfg.shioaji.simulation))
     try:
-        api.login(api_key=cfg.shioaji.api_key, secret_key=cfg.shioaji.secret_key)
+        api.login(
+            api_key=cfg.shioaji.api_key,
+            secret_key=cfg.shioaji.secret_key,
+            force_refresh=True,
+        )
         for symbol in symbols:
             try:
                 download_symbol(api, symbol, bars_dir, start, end, chunk_days, sleep_sec)

@@ -12,7 +12,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence
 import pandas as pd
 
 from ..research import SectorRegistry
-from .twse import InstitutionalFlow, SectorFlow, TwseApiError, TwseRateLimited, aggregate_sector_flow
+from .twse import InstitutionalFlow, TwseApiError, TwseRateLimited, aggregate_sector_flow
 
 
 @dataclass

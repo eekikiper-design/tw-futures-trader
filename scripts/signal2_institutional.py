@@ -5,9 +5,7 @@ from __future__ import annotations
 
 import json
 import os
-import time
 import urllib.request
-from pathlib import Path
 
 import numpy as np
 import pandas as pd

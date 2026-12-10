@@ -62,7 +62,7 @@ def first_hour_breakout(df: pd.DataFrame, minutes: int = 60, slippage_ticks: int
 
 
 def three_bar_ma(df: pd.DataFrame, ma: int = 21, slippage_ticks: int = 0, tick_size: float = 1.0) -> list[dict]:
-    ma_s = df["close"].rolling(ma).mean()
+    df["close"].rolling(ma).mean()
     trades = []
     for day, g in df.groupby(df.index.date):
         g = g.copy(); g["ma"] = g["close"].rolling(ma).mean()
@@ -73,12 +73,12 @@ def three_bar_ma(df: pd.DataFrame, ma: int = 21, slippage_ticks: int = 0, tick_s
             if pd.notna(bar["ma"]):
                 if bar["close"] > bar["ma"] and bar["high"] > prev3_high:
                     entry = apply_slippage(prev3_high, 1, slippage_ticks, tick_size)
-                    stop = g["low"].iloc[i - 1]
+                    g["low"].iloc[i - 1]
                     trades.append({"day": day, "dir": 1, "entry": entry, "exit": g.iloc[-1]["close"]})
                     break
                 elif bar["close"] < bar["ma"] and bar["low"] < prev3_low:
                     entry = apply_slippage(prev3_low, -1, slippage_ticks, tick_size)
-                    stop = g["high"].iloc[i - 1]
+                    g["high"].iloc[i - 1]
                     trades.append({"day": day, "dir": -1, "entry": entry, "exit": g.iloc[-1]["close"]})
                     break
     return trades
@@ -86,7 +86,6 @@ def three_bar_ma(df: pd.DataFrame, ma: int = 21, slippage_ticks: int = 0, tick_s
 
 def run(df, strategy, mult, tick, fee_twd, slip):
     trades = strategy(df, slippage_ticks=slip, tick_size=tick)
-    total_cost = 0.0
     for t in trades:
         pts = (t["exit"] - t["entry"]) * t["dir"]
         gross = pts * mult

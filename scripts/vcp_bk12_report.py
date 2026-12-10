@@ -4,13 +4,12 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 sys.path.insert(0, "scripts")
-from vcp_trade_rr import atr_series, load, strict_setup
+from vcp_trade_rr import atr_series, load
 
 
 def setup_bk12(close, high, low, vol):
@@ -42,7 +41,7 @@ def run_full(atr_mult=4.0, stop_pct=0.05, max_pos=10, rs_quantile=0.5, risk_pct=
         day = dates[d]
         for s in list(open_pos.keys()):
             p = open_pos[s]; i = date_pos[day]
-            hi, lo, cl, at = data[s]["h"][i], data[s]["l"][i], data[s]["c"][i], data[s]["atr"][i]
+            _hi, lo, cl, at = data[s]["h"][i], data[s]["l"][i], data[s]["c"][i], data[s]["atr"][i]
             if not p["be"] and cl >= p["entry"] + p["rps"]: p["be"] = True
             if p["be"] and np.isfinite(at): p["trail"] = max(p["trail"], cl - atr_mult * at)
             stop = p["trail"]; exit_px = None
@@ -100,7 +99,7 @@ def main() -> int:
     if len(tr):
         r = tr.r.values
         print(f"逐筆：勝率 {np.mean(r>0):.1%} 平均R {r.mean():+.2f} PF {r[r>0].sum()/abs(r[r<0].sum()) if (r<0).any() else float('inf'):.2f}")
-    print(f"\n逐年報酬：")
+    print("\n逐年報酬：")
     for y, ret in yearly_ret.items():
         print(f"  {y.year}: {ret:+.2%}")
     print(f"\n逐月統計：{len(monthly_ret)} 個月，勝率(正報酬月) {np.mean(monthly_ret>0):.1%}，平均月報酬 {monthly_ret.mean():+.2%}")

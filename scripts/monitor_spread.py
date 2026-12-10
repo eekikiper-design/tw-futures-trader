@@ -29,7 +29,7 @@ import json
 import os
 import sys
 import time
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +40,6 @@ from dotenv import load_dotenv
 sys.path.insert(0, str(Path("src").resolve()))
 from tw_futures.data.calendar import load_trading_dates  # noqa: E402
 from tw_futures.data.session import in_monitor_window  # noqa: E402
-from tw_futures.data.sgx_twn import load_twn_daily  # noqa: E402
 
 OUT_CSV = Path("data/sgx/spread_monitor.csv")
 OUT_JSON = Path("reports/sgx/spread_signal.json")
@@ -330,12 +329,12 @@ def main() -> int:
             if entry_z is not None and z >= entry_z + EXIT_REVERSION:
                 state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"; reason = "revert"
             elif pos.get("entry") and (spread - pos["entry"].get("spread", spread)) < -STOP_PCT:
-                state = "flat"; signal = f"⛔ 停損訊號（做多價差，-3% 安全網）"; reason = "stop"
+                state = "flat"; signal = "⛔ 停損訊號（做多價差，-3% 安全網）"; reason = "stop"
         elif state == "short":
             if entry_z is not None and z <= entry_z - EXIT_REVERSION:
                 state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"; reason = "revert"
             elif pos.get("entry") and (pos["entry"].get("spread", spread) - spread) < -STOP_PCT:
-                state = "flat"; signal = f"⛔ 停損訊號（做空價差，-3% 安全網）"; reason = "stop"
+                state = "flat"; signal = "⛔ 停損訊號（做空價差，-3% 安全網）"; reason = "stop"
 
         # 接近門檻通知（一次性，給 AI 開始盯執行）
         pre_alert_flag = False

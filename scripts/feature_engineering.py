@@ -57,5 +57,5 @@ if __name__ == "__main__":
     print(out.head(12).to_string())
     print("\n後 5 列：")
     print(out.tail(5).to_string())
-    print(f"\n統計摘要：")
+    print("\n統計摘要：")
     print(out.describe().T[["mean", "std", "min", "max"]].to_string())

@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 from datetime import date
 from pathlib import Path
-from typing import List
 
 import pandas as pd
 

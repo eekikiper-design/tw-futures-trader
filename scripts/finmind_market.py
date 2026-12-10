@@ -11,7 +11,6 @@ import json
 import os
 import urllib.parse
 import urllib.request
-from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List
 

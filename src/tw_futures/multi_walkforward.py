@@ -70,7 +70,7 @@ class MultiWalkForwardResult:
             f"  窗口        : IS {self.is_days} 天 / OOS {self.oos_days} 天，"
             f"步進 {self.step_days} 天（{len(self.runs[0].result.windows)} 窗）",
             f"  目標函數    : {self.objective}",
-            f"  權重        : "
+            "  權重        : "
             + ", ".join(f"{k}={v:.0%}" for k, v in self.weights.items()),
             "-" * 82,
             "  各策略樣本外表現",

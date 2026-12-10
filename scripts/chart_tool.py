@@ -51,7 +51,7 @@ def detect_fvg(high, low):
 def vcp_trades(full: pd.DataFrame):
     """回傳 (訊號日, 進場日, 進場價, 出場日, 出場價, 原因) 清單。"""
     sig = vcp_setup(full.close, full.high, full.low, full.volume)
-    o, h, l, c = full.open.values, full.high.values, full.low.values, full.close.values
+    o, _h, l, c = full.open.values, full.high.values, full.low.values, full.close.values
     idx = full.index
     n = len(full)
     trades = []

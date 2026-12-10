@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -20,7 +19,7 @@ def simulate(stop_pct=0.05, cost_bps=10, max_hold=60):
     dates = list(o.index)
     trades = []
     for s in S:
-        oo = o[s].values; hh = h[s].values; ll = l[s].values; cc = c[s].values; aa = atr_series(h[s], l[s], c[s]).values; ss = setup[s].values
+        oo = o[s].values; h[s].values; ll = l[s].values; cc = c[s].values; aa = atr_series(h[s], l[s], c[s]).values; ss = setup[s].values
         n = len(cc)
         for d in range(n - 1):
             if not ss[d] or np.isnan(oo[d + 1]):

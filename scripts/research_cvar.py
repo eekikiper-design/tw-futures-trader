@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from tw_futures.research.cvar import cvar_scale, historical_cvar, tail_stats
-from tw_futures.research.trend import TrendConfig, ensemble_position, load_market_frame, performance, portfolio_returns
+from tw_futures.research.cvar import cvar_scale, tail_stats
+from tw_futures.research.trend import ensemble_position, load_market_frame, performance
 
 MARKETS = ["TX", "TF", "XIF", "GTF"]
 

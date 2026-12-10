@@ -168,7 +168,7 @@ class ExecutionKernel:
             self.journal.log_fill(fill)
 
         direction = 1 if entry_side is Side.BUY else -1
-        gross = (fill.price - entry_price) * direction * qty * spec.multiplier
+        (fill.price - entry_price) * direction * qty * spec.multiplier
         trade = TradeRecord(
             symbol=spec.underlying,
             side=entry_side,

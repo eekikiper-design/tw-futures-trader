@@ -58,7 +58,7 @@ def main() -> int:
     common = fut.index.intersection(c.index)
     fut = fut.loc[common]; o = o.loc[common]; h = h.loc[common]; l = l.loc[common]; c = c.loc[common]; v = v.loc[common]
     setup = setup.loc[common]; rs = rs.loc[common]
-    ret = fut[S].pct_change().fillna(0.0)
+    fut[S].pct_change().fillna(0.0)
     idx = common
     dates = list(idx)
     data = {s: {"o": o[s].values, "h": h[s].values, "l": l[s].values, "c": c[s].values,

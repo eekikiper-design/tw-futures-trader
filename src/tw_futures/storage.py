@@ -16,7 +16,7 @@ import threading
 import uuid
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, List, Optional
 
 from .constants import TAIPEI
 from .models import Fill, Order, TradeRecord

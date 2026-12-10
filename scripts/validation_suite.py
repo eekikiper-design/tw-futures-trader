@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from tw_futures.project_config import load_project_config, ProjectConfigError
-from tw_futures.research.trend import TrendConfig, ensemble_position, load_market_frame, performance, portfolio_returns
+from tw_futures.research.trend import ensemble_position, load_market_frame, performance, portfolio_returns
 from tw_futures.adjustment import adjustment_dates
 from tw_futures.settlement import check_continuous
 
@@ -95,7 +95,7 @@ def check_baseline() -> dict:
 
 def _stats(r):
     r = r[~np.isnan(r)]
-    eq = (1 + r).cumprod(); years = len(r) / 252; dd = eq / np.maximum.accumulate(eq) - 1
+    eq = (1 + r).cumprod(); len(r) / 252; dd = eq / np.maximum.accumulate(eq) - 1
     return {"sharpe": float(r.mean() / r.std(ddof=1) * np.sqrt(252)) if r.std(ddof=1) > 0 else 0.0, "max_drawdown": float(dd.min())}
 
 

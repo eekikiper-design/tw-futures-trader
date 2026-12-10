@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 
 import pandas as pd
 
@@ -55,7 +54,7 @@ def main() -> int:
     if not key or not sec:
         print("缺少 SJ_API_KEY / SJ_SEC_KEY")
         return 1
-    api.login(api_key=key, secret_key=sec)
+    api.login(api_key=key, secret_key=sec, force_refresh=True)
 
     # 訂閱：現股 + 個股期貨 五檔
     latest_bidask = {}  # symbol -> {'stock_ask1','fut_bid1'}

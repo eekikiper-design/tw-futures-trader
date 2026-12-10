@@ -7,7 +7,6 @@ import json
 from datetime import date, datetime
 from pathlib import Path
 
-import pandas as pd
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]

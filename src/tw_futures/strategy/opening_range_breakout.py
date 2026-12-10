@@ -15,7 +15,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import time
 from typing import Any, Dict, Optional
 
 from ..models import Bar, Position, Signal

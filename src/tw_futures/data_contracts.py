@@ -10,7 +10,9 @@ import json
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping
+
+from .contracts import ContractSpec
 
 SCHEMA_VERSION = "1.0"
 

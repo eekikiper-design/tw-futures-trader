@@ -6,7 +6,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from tw_futures.research.trend import performance
 
 
 def load():

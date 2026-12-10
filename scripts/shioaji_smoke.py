@@ -26,7 +26,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 from tw_futures.broker.shioaji import ShioajiBroker, ShioajiSession
 from tw_futures.config import Config

@@ -41,7 +41,7 @@ def main() -> int:
         a = merged[f"{column}_fm"].astype(float)
         b = merged[f"{column}_tw"].astype(float)
         diff = a - b
-        denom = b.abs().replace(0, np.nan)
+        b.abs().replace(0, np.nan)
         rows.append(
             {
                 "column": column,

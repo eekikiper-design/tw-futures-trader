@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Dict, List
+from typing import Dict
 
-from ..broker.base import Broker
 from ..contracts import ContractSpec
 from .kill_switch import KillSwitch
 from .models import ExecutionReport, OrderIntent

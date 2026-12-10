@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
-from typing import Iterable, List, Optional
+from typing import List, Optional
 
 from .config import Config
 from .quality import QualityReport, check_csv

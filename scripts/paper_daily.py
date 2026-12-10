@@ -19,7 +19,6 @@ from pathlib import Path
 import pandas as pd
 import yaml
 from dotenv import load_dotenv
-from tw_futures.notify import Notifier
 from tw_futures.paper_exit import (
     ExitConfig,
     ExitState,
@@ -30,7 +29,7 @@ from tw_futures.paper_exit import (
 
 load_dotenv(".env")
 
-from trend_ensemble import donchian, load_mtx, ma, tsmom
+from trend_ensemble import donchian, load_mtx, ma, tsmom  # noqa: E402 讀 env 需在 load_dotenv 後
 
 CFG = yaml.safe_load(Path("config/paper_small.yaml").read_text(encoding="utf-8"))
 OUT = Path("reports/paper")

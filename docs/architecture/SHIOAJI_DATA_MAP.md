@@ -1,7 +1,7 @@
 # Shioaji 資料盤點 × 資料流架構
 
 > 日期：2026-11-13 ｜ 版本：0.26.0
-> 對象：永豐 Shioaji Python SDK 1.7.x（本專案 pin `>=1.7.10,<2`）
+> 對象：永豐 Shioaji Python SDK 1.7.x（本專案 pin `>=1.7.11,<2`）
 > 注意：本文以 **Python 物件欄位** 為主；HTTP/SSE 的欄位名不同（例如 Python `snap.ts`、HTTP `datetime`），不可混用。
 
 ## 1. 結論

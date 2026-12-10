@@ -83,7 +83,7 @@ def perf(trades, label):
     mdd = (eq / eq.cummax() - 1).min()
     win = np.mean(r > 0)
     pf = r[r > 0].sum() / abs(r[r < 0].sum()) if (r < 0).any() else np.inf
-    years = len(r) / 250
+    len(r) / 250
     sharpe = r.mean() / r.std(ddof=1) * np.sqrt(250) if r.std(ddof=1) > 0 else 0
     print(f"{label}: n={len(trades)} 勝率={win:.0%} 平均={r.mean():+.2%} PF={pf:.2f} MDD={mdd:.1%} 年化Sharpe={sharpe:.2f}")
 

@@ -1,9 +1,4 @@
 {
-  "state": "short",
-  "open_trade": {
-    "entry_ts": "2026-12-01T23:44:13",
-    "entry_spread": 1.59591,
-    "entry_z": 2.017,
-    "dir": "short"
-  }
+  "state": "flat",
+  "open_trade": null
 }

@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import json
 import urllib.request
-from pathlib import Path
 
 from tw_futures.intel.catalog import (
     DataCatalog,

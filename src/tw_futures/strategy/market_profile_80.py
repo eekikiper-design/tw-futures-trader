@@ -29,9 +29,8 @@ Phase 1 簡化：
 
 from __future__ import annotations
 
-from collections import deque
-from datetime import date, datetime, time
-from typing import Any, Deque, Dict, Optional
+from datetime import time
+from typing import Any, Dict, Optional
 
 from ..models import Bar, Position, Signal
 from .base import Strategy
@@ -203,7 +202,6 @@ class MarketProfile80Strategy(Strategy):
             return None
 
         side = setup["side"]
-        inside = profile.val <= bar.close <= profile.vah
         bucket = self._bucket(bar)
 
         # 1) 等待重新進入 VA

@@ -91,7 +91,7 @@ def main() -> int:
 
     # compare with current registry leaders
     registry = SectorRegistry.load(args.sectors)
-    current = {s.sector_id: [m.symbol for m in s.members if m.symbol in {x.symbol for x in s.members}] for s in registry.all()}
+    {s.sector_id: [m.symbol for m in s.members if m.symbol in {x.symbol for x in s.members}] for s in registry.all()}
     fixed = {s.sector_id: list(dict.fromkeys(s.leaders)) if hasattr(s, "leaders") else [] for s in []}
     # registry doesn't expose leaders directly; read yaml
     raw = yaml.safe_load(Path(args.sectors).read_text(encoding="utf-8"))["sectors"]

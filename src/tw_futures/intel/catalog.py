@@ -7,9 +7,7 @@
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
-import urllib.request
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
@@ -247,7 +245,7 @@ class DataCatalog:
                 )
                 fts = False
             for entry in entries:
-                data = entry.to_dict()
+                entry.to_dict()
                 content = " ".join(
                     [entry.dataset_id, entry.name, entry.summary, " ".join(entry.tags)]
                     + [f["name"] + " " + f["description"] for f in entry.fields]

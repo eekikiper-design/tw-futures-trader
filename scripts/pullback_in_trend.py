@@ -55,7 +55,7 @@ def main() -> int:
             tr = float(t.iloc[0]) if len(t) else np.nan
             rows.append({"symbol": sym, "date": d, "trend_up": tr, "reversal": reversal, "rr": rr})
     R = pd.DataFrame(rows).dropna(subset=["trend_up"])
-    up = R[R.trend_up == True]; dn = R[R.trend_up == False]
+    up = R[R.trend_up]; dn = R[not R.trend_up]
     print(f"回踩樣本（回檔≥0.5%）：{len(R)} 天")
     for name, g in [("上升趨勢", up), ("非上升趨勢", dn), ("全部", R)]:
         if len(g):

@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0"]
+dev = ["pytest>=7.0", "ruff>=0.6", "mypy>=1.11"]
 
 [project.scripts]
 tw-futures = "tw_futures.cli:main"
@@ -32,3 +32,21 @@ tw_futures = ["web/*.html"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F"]   # pycodestyle + pyflakes（未定義/未使用/語法錯誤）
+ignore = [
+    "E501",   # 行太長交給 formatter，不擋
+    "E701",   # 一行多語句（專案回測腳本的緊湊風格）
+    "E702",   # 一行多語句（分號）
+    "E741",   # 單字變數名 l/I/O（回測常用）
+]
+
+[tool.mypy]
+python_version = "3.9"
+ignore_missing_imports = true
+exclude = ["tests/"]

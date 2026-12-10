@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -85,7 +85,7 @@ def generate_daily_report(
                    ORDER BY q.symbol"""
             )
         ]
-        reports = [dict(row) for row in conn.execute("SELECT * FROM reports ORDER BY id DESC LIMIT 10")]
+        [dict(row) for row in conn.execute("SELECT * FROM reports ORDER BY id DESC LIMIT 10")]
     finally:
         conn.close()
 

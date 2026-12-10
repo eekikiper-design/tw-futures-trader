@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from tw_futures.research.trend import TrendConfig, ensemble_position, load_market_frame, performance, portfolio_returns
+from tw_futures.research.trend import ensemble_position, load_market_frame, portfolio_returns
 
 MARKETS = ["TX", "TF", "XIF", "GTF"]
 
@@ -88,7 +88,7 @@ def main() -> int:
     # 4) volatility doubling on a 60-day OOS window (crisis path)
     oos = net.loc["2022-01-01":].copy()
     window = 60
-    idx = oos.index.to_list()
+    oos.index.to_list()
     crisis = oos.copy()
     start = len(crisis) // 2
     seg = crisis.iloc[start:start + window]

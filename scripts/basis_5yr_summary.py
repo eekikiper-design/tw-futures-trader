@@ -57,7 +57,7 @@ def main() -> int:
     print(f"Profit Factor：{pf:.2f}")
     print(f"最大單筆虧損（對名目）：{pnl.min():+.3%}")
     print()
-    print(f"--- 集中組合（K=3 檔、每筆部位 25% 名目、360 萬起）---")
+    print("--- 集中組合（K=3 檔、每筆部位 25% 名目、360 萬起）---")
     print(f"年化報酬 CAGR：{cagr:.1%}")
     print(f"夏普比率 Sharpe：{sharpe:.2f}")
     print(f"最大回撤 MDD：{mdd:.1%}")

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, Optional
 
 from ..constants import TAIPEI
 from ..research import LeaderSignal, SectorHeat
@@ -66,7 +66,7 @@ class DecisionPacketBuilder:
     ) -> Dict[str, Any]:
         heats = list(heats)
         selected = list(selected)
-        by_sector = {heat.sector_id: heat for heat in heats}
+        {heat.sector_id: heat for heat in heats}
         candidates = []
         for leader in selected:
             for heat in heats:

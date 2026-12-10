@@ -563,7 +563,7 @@ def cmd_replay(args) -> int:
     print("-" * 62)
     print(f"重播完成：成交 {len(engine.trades)} 筆，淨損益 {total:,.0f}，"
           f"期末權益 {broker.equity:,.0f}")
-    print(f"（此為流程驗證，買賣價為模擬值，數字不代表策略績效）")
+    print("（此為流程驗證，買賣價為模擬值，數字不代表策略績效）")
     return 0
 
 
@@ -627,7 +627,7 @@ def cmd_download(args) -> int:
         out_dir.mkdir(parents=True, exist_ok=True)
         for symbol_cfg in config.symbols:
             spec = ContractSpec.from_symbol_config(symbol_cfg)
-            resolved = session.resolve(spec)
+            session.resolve(spec)
             contract = session.contract_for(spec)
             frames = []
             for chunk_start, chunk_end in date_chunks(start, end, config.data.shioaji.chunk_days):

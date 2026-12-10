@@ -1,13 +1,15 @@
 {
-  "ts": "2026-12-02T15:12:19",
-  "heartbeat": "2026-12-02T15:12:19",
+  "ts": "2026-12-10T23:03:34",
+  "heartbeat": "2026-12-10T23:03:34",
   "txf_code": "TXFL6",
-  "txf_mid": 41048.5,
+  "txf_mid": 38915.5,
   "twn_sym": "TWN-Z26.SI",
-  "twn_price": 3496.5,
-  "usdtwd": 32.95,
-  "spread": 1.58924,
-  "z": -0.413,
-  "position": "short",
-  "signal": null
+  "twn_price": 3311.7,
+  "twn_est": true,
+  "usdtwd": 32.96,
+  "spread": 1.59011,
+  "z": -0.599,
+  "position": "flat",
+  "signal": null,
+  "pre_alert": false
 }

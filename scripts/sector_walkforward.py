@@ -8,10 +8,8 @@ from __future__ import annotations
 
 import argparse
 import itertools
-import json
 import subprocess
 import sys
-from datetime import date
 from pathlib import Path
 
 import numpy as np

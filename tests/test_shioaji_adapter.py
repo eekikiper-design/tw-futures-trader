@@ -116,3 +116,40 @@ def test_order_event_callback_records_event_id():
     assert session.order_events[-1]["event_id"] == "v1:test:1"
     assert session.order_events[-1]["state"] == "FuturesDeal"
     assert session._last_order_event["trade_id"] == "trade-1"
+
+
+def test_connect_forces_token_refresh(monkeypatch):
+    """1.7.6+ 若 API Key 含 signed=False 帳戶，沿用 token pool 會 406；必須 force_refresh。"""
+    created = {}
+
+    class FakeApi:
+        def __init__(self, simulation=True):
+            self.simulation = simulation
+            self.login_kwargs = None
+            self.futopt_account = SimpleNamespace(account_id="F", person_id="p")
+            created["api"] = self
+
+        def login(self, **kwargs):
+            self.login_kwargs = kwargs
+            return [SimpleNamespace(account_type="Futures", signed=False)]
+
+        def set_on_tick_fop_v1_callback(self, callback):
+            self.tick_callback = callback
+
+        def set_on_bidask_fop_v1_callback(self, callback):
+            self.bidask_callback = callback
+
+        def set_order_callback(self, callback):
+            self.order_callback = callback
+
+        def subscribe_trade(self, account):
+            self.trade_account = account
+
+    monkeypatch.setenv("SJ_API_KEY", "test-key")
+    monkeypatch.setenv("SJ_SEC_KEY", "test-secret")
+    monkeypatch.setattr("shioaji.Shioaji", FakeApi)
+
+    session = ShioajiSession(make_config()).connect()
+
+    assert created["api"].login_kwargs["force_refresh"] is True
+    assert len(session.accounts) == 1

@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import pandas as pd
 
@@ -23,7 +22,6 @@ def simulate(symbol: str, entry_date: str, exit_date: str, multiplier: int = 200
         print("無資料"); return pd.DataFrame()
     s0 = float(df.spot.iloc[0]); f0 = float(df.front_close.iloc[0])
     notional = multiplier * s0
-    spot_capital = notional
     margin_deposit = notional * (margin_rate + buffer)
     maintenance = notional * margin_rate
     rows = []

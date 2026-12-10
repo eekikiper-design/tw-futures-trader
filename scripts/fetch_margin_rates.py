@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import urllib.request
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd

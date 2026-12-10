@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from ..config import Config
-from ..constants import DAY_SESSION_END, DAY_SESSION_START, TAIPEI
+from ..constants import TAIPEI
 from ..contracts import ContractSpec
 from .base import BARS_COLUMNS, DataFeed, empty_bars
 

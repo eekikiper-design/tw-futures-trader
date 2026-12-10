@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date
 from pathlib import Path
 from typing import Dict, List
 
@@ -78,7 +77,7 @@ def simulate(
             continue
         n = len(symbols)
         exposure = float((exposures or {}).get(day.strftime("%Y-%m-%d"), 1.0))
-        period_dates = dates[(dates > day) & (dates <= (dates[dates.get_loc(day) + 1] if False else dates[-1]))]
+        dates[(dates > day) & (dates <= (dates[dates.get_loc(day) + 1] if False else dates[-1]))]
         # find next rebalance date after day
         future = [d for d in dates[dates.get_loc(day) + 1:] if d in rebalance_dates]
         end = future[0] if future else dates[-1]

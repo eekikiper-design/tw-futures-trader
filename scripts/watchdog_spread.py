@@ -2,7 +2,13 @@
 """價差監控 watchdog：檢查 monitor 心跳是否正常，異常時 Telegram 告警。
 
 讀 reports/sgx/spread_signal.json 的 heartbeat（監控每分鐘更新一次）。
-夜盤時段（15:00~05:00）若心跳超過 5 分鐘沒更新 → 監控可能掛了 → 告警。
+交易時段（日盤 08:45~13:45 ＋ 夜盤 15:00~05:00）內若心跳超過 5 分鐘沒更新
+→ 監控可能掛了 → 告警。
+
+時段判斷與 monitor_spread 共用 src/tw_futures/data/session.py 的 in_monitor_window，
+避免兩邊漂移，確保：
+  1) 交易時段內（夜盤 15:00~05:00；日盤由 DAY_SESSION_ENABLED 開關）不會漏檢測；
+  2) 午休／換場空檔（13:45~15:00、05:00~08:45）不會被誤報成「心跳停滯」。
 
 用法：python scripts/watchdog_spread.py
 """
@@ -11,18 +17,19 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, time
+import sys
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
 
+sys.path.insert(0, str(Path("src").resolve()))
+from tw_futures.data.calendar import load_trading_dates  # noqa: E402
+from tw_futures.data.session import in_monitor_window, session_start  # noqa: E402
+
 SIGNAL = Path("reports/sgx/spread_signal.json")
 STALE_MIN = 5  # 心跳超過 5 分鐘視為 stale
-
-
-def is_night(now: datetime) -> bool:
-    t = now.time()
-    return t >= time(15, 0) or t <= time(5, 0)
+SESSION_START_GRACE_MIN = 3  # 開盤後 3 分鐘內，容許 monitor 還沒寫出第一筆心跳
 
 
 def send_telegram(text: str) -> bool:
@@ -41,9 +48,10 @@ def send_telegram(text: str) -> bool:
 
 def main() -> int:
     now = datetime.now()
-    # 休市（非夜盤）時段不告警
-    if not is_night(now):
-        print(f"{now:%H:%M} 非夜盤時段，跳過")
+    trading_days = load_trading_dates()
+    # 非交易日 / 非交易時段（夜盤＋日盤以外）不告警
+    if not in_monitor_window(now, trading_days):
+        print(f"{now:%H:%M} 非交易時段，跳過")
         return 0
 
     if not SIGNAL.exists():
@@ -60,6 +68,14 @@ def main() -> int:
     except Exception:
         print("signal.json 解析失敗")
         return 1
+
+    # 開盤寬限：剛開盤 monitor 可能還沒寫出第一筆心跳，先不告警
+    s_open = session_start(now)
+    if s_open is not None:
+        since_open = (now - s_open).total_seconds() / 60
+        if since_open < SESSION_START_GRACE_MIN:
+            print(f"{now:%H:%M} 開盤 {since_open:.0f} 分鐘內，寬限跳過（心跳 {age:.0f} 分鐘前）")
+            return 0
 
     if age > STALE_MIN:
         msg = (f"⚠️ 價差監控心跳停滯 {age:.0f} 分鐘（> {STALE_MIN}）\n"

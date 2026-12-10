@@ -1,6 +1,7 @@
 # Shioaji 使用稽核（Usage Audit）
 
 > 日期：2026-11-13 ｜ 專案版本：0.24.1 ｜ SDK pin：`shioaji>=1.7.10,<2`
+> 2026-11-19 更新：已升級至 `shioaji==1.7.11`，全套 218 tests 通過；登入統一加上 `force_refresh=True`，避開 1.7.6+ 在 API Key 含 `signed=False` 帳戶時回 `406 Account Not Acceptable` 的問題。以下其餘內容仍為 2026-11-13 的稽核結果。
 > 範圍：目前專案的 Python adapter / data feed / paper/live 路徑
 > 結論先講：**paper 模式可繼續；正式 live 下單尚未 Go。**
 
