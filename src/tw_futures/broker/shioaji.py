@@ -648,7 +648,7 @@ class ShioajiBroker(Broker):
         # ── 最底層硬性風控（不可被 engine 層 bug 繞過）──
         from ..execution.kill_switch import KillSwitch
 
-        if KillSwitch().active():
+        if KillSwitch().active:
             raise OrderRejected("KILL_SWITCH 已啟動，拒絕下單")
         if qty <= 0:
             raise ValueError("qty 必須 > 0")
