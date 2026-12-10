@@ -349,7 +349,10 @@ def main() -> int:
             # 事件驅動 paper 記錄：出場時（state→flat）把「完整交易」直接寫入 paper_trades.csv
             old_state = pos["state"]
             old_entry = pos.get("entry", {})
+            cur_vals = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
+                        "txf": round(txf_mid, 1), "twn": round(twn_price, 1), "reason": reason}
             if state == "flat" and old_state in ("long", "short") and old_entry.get("spread") is not None:
+                # 出場：寫交易 + 記錄 exit，保留 entry（進場值）
                 entry_sp = float(old_entry["spread"])
                 exit_sp = float(spread)
                 pnl = (exit_sp - entry_sp) if old_state == "long" else (entry_sp - exit_sp)
@@ -359,9 +362,12 @@ def main() -> int:
                     entry_z=old_entry.get("z"), exit_z=round(float(z), 3),
                     pnl=pnl, reason=reason,
                 )
+                pos["exit"] = cur_vals   # 出場值
+            else:
+                # 進場：記錄 entry，清空上次 exit
+                pos["entry"] = cur_vals
+                pos["exit"] = None
             pos["state"] = state
-            pos["entry"] = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
-                            "txf": round(txf_mid, 1), "twn": round(twn_price, 1), "reason": reason}
             pos["ts"] = now
             save_position(pos)
             msg = (f"{signal}\nTXF={txf_mid:.0f} TWN={twn_price:.1f}{'(估)' if twn_est else ''} "
