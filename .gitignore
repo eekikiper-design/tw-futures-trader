@@ -8,6 +8,7 @@ __pycache__/
 .env.bak
 logs/
 reports/
+data/
 data/bars/
 data/cache/
 data/journal.sqlite

@@ -1,9 +1,11 @@
 # 台灣股票期貨自動交易系統（tw-futures-trader）
 
-> 目前版本 **v1.28.0**（private repo）
+> 目前版本 **v1.39.0**（public repo）｜[Windows 遷移指南](docs/MIGRATION_WINDOWS.md)
 
 以 **Python + 永豐金證券 Shioaji API** 實作的台灣股票期貨自動交易骨架：
 回測 → 模擬交易 → 小資金實盤，一本專案從頭走到尾。
+
+> 📌 **台指 vs 富台指價差套利**：主要策略為「TXF 台指期 vs TWN 富台指」跨市場價差（進場 |Z|>2.5、錨定出場進場Z±1.5）。富台指即時報價需 Windows 的永豐 MDC 行情 API，詳見 [MIGRATION_WINDOWS.md](docs/MIGRATION_WINDOWS.md)。
 
 > ⚠️ **風險聲明（請先讀）**
 > 本專案是**程式骨架與教學範例**，不是投資建議、不保證獲利。
