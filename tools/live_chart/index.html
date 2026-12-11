@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>即時 K 線 · live_chart</title>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg: #0b1220; --panel: #111a2b; --line: #1e2a44; --text: #e6edf7;
+    --muted: #8aa0bd; --up: #26a69a; --down: #ef5350; --warn: #f5a524;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 13px/1.5 -apple-system, "Segoe UI", "Noto Sans TC", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px;
+           background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  h1 { font-size: 14px; margin: 0; font-weight: 600; letter-spacing: .02em; }
+  .sym { font-size: 18px; font-weight: 700; }
+  .px { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .chg { font-variant-numeric: tabular-nums; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  select, button { background: #16223a; color: var(--text); border: 1px solid var(--line);
+                   border-radius: 6px; padding: 5px 8px; font: inherit; }
+  .badge { padding: 2px 8px; border-radius: 999px; font-size: 11px;
+           border: 1px solid var(--line); color: var(--muted); }
+  .badge.warn { color: #1b1300; background: var(--warn); border-color: var(--warn); }
+  .badge.ok { color: #052e22; background: var(--up); border-color: var(--up); }
+  .spacer { flex: 1; }
+  .meta { color: var(--muted); font-size: 11px; }
+  #chart { position: absolute; inset: 48px 0 0 0; }
+  #err { position: absolute; inset: 48px 0 0 0; display: none; place-items: center;
+         color: var(--muted); text-align: center; padding: 24px; }
+  #err code { color: var(--text); background: #16223a; padding: 2px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>即時 K 線</h1>
+  <select id="symbols"><option value="">— 載入中 —</option></select>
+  <span class="sym" id="sym">—</span>
+  <span class="px" id="px">—</span>
+  <span class="chg" id="chg"></span>
+  <span class="badge" id="src">—</span>
+  <span class="badge" id="stale">—</span>
+  <span class="spacer"></span>
+  <span class="meta" id="meta">—</span>
+</header>
+<div id="chart"></div>
+<div id="err"><div>
+  <p><strong>還沒有資料</strong></p>
+  <p>先開一個終端機跑：</p>
+  <p><code>python tools/live_chart/feed.py --symbol MTWN-Z26.SI</code></p>
+  <p>本頁每 5 秒會自動重試。</p>
+</div></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const UP = '#26a69a', DOWN = '#ef5350';
+let chart, candle, volume, current = null, firstLoad = true;
+
+if (typeof LightweightCharts === 'undefined') {
+  document.body.innerHTML = '<div style="padding:24px;color:#f5a524;font:14px sans-serif">' +
+    '圖表庫載入失敗：無法連到 cdn.jsdelivr.net。<br>請確認網路，或改成離線版 chart 套件。</div>';
+  throw new Error('lightweight-charts not loaded');
+}
+
+function initChart() {
+  chart = LightweightCharts.createChart($('chart'), {
+    layout: { background: { color: '#0b1220' }, textColor: '#e6edf7' },
+    grid: { vertLines: { color: '#16223a' }, horzLines: { color: '#16223a' } },
+    rightPriceScale: { borderColor: '#1e2a44' },
+    timeScale: { borderColor: '#1e2a44', timeVisible: true, secondsVisible: false, rightOffset: 6 },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+  });
+  candle = chart.addCandlestickSeries({
+    upColor: UP, downColor: DOWN, borderVisible: false,
+    wickUpColor: UP, wickDownColor: DOWN,
+  });
+  volume = chart.addHistogramSeries({
+    priceFormat: { type: 'volume' }, priceScaleId: 'vol',
+  });
+  chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+  new ResizeObserver(() => chart.applyOptions({
+    width: $('chart').clientWidth, height: $('chart').clientHeight,
+  })).observe($('chart'));
+  chart.applyOptions({ width: $('chart').clientWidth, height: $('chart').clientHeight });
+}
+
+function fmt(n, d = 2) { return n == null ? '—' : Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }); }
+
+function paint(meta) {
+  const bars = meta.bars || [];
+  if (!bars.length) return;
+  candle.setData(bars);
+  volume.setData(bars.map(b => ({ time: b.time, value: b.volume || 0,
+    color: b.close >= b.open ? 'rgba(38,166,154,.45)' : 'rgba(239,83,80,.45)' })));
+  if (firstLoad) { chart.timeScale().fitContent(); firstLoad = false; }
+
+  const last = bars[bars.length - 1], base = bars[0].open;
+  const diff = last.close - base, pct = base ? (diff / base * 100) : 0;
+  $('sym').textContent = meta.symbol;
+  $('px').textContent = fmt(last.close, 2);
+  $('chg').textContent = `${diff >= 0 ? '+' : ''}${fmt(diff, 2)} (${diff >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
+  $('chg').className = 'chg ' + (diff >= 0 ? 'up' : 'down');
+  $('src').textContent = `來源 ${meta.source || '?'}`;
+  $('src').className = 'badge';
+  if (meta.delay_note) { $('src').textContent += ' · 延遲'; $('src').className = 'badge warn'; }
+  $('meta').textContent = `${bars.length} 根 · 更新 ${meta.updated || '—'}`;
+
+  const age = Math.max(0, Math.floor(Date.now() / 1000) - (meta.updated_epoch || 0));
+  const stale = $('stale');
+  if (age <= 120) { stale.textContent = `即時 ${age}s`; stale.className = 'badge ok'; }
+  else { stale.textContent = `停滯 ${Math.floor(age / 60)}m`; stale.className = 'badge warn'; }
+  $('err').style.display = 'none';
+}
+
+async function load(symbol) {
+  if (!symbol) return;
+  try {
+    const res = await fetch('/api/bars?symbol=' + encodeURIComponent(symbol), { cache: 'no-store' });
+    if (!res.ok) throw new Error('no-data');
+    paint(await res.json());
+    current = symbol;
+  } catch (e) {
+    $('err').style.display = 'grid';
+  }
+}
+
+async function refresh() {
+  if (!current) return;
+  await load(current);
+  // 順便更新下拉選單（新的 symbol 出現時）
+  try {
+    const r = await fetch('/api/symbols', { cache: 'no-store' });
+    const list = (await r.json()).symbols || [];
+    const sel = $('symbols'), keep = sel.value;
+    if (sel.options.length !== list.length + 1 || sel.options[0].value === '') {
+      sel.innerHTML = '<option value="">— 選擇 —</option>' +
+        list.map(s => `<option value="${s.symbol}">${s.symbol} (${s.source})</option>`).join('');
+      if (keep) sel.value = keep;
+    }
+  } catch (e) { /* 忽略 */ }
+}
+
+$('symbols').addEventListener('change', (e) => { firstLoad = true; load(e.target.value); });
+
+initChart();
+fetch('/api/symbols').then(r => r.json()).then(d => {
+  const list = d.symbols || [];
+  const sel = $('symbols');
+  if (!list.length) { $('err').style.display = 'grid'; return; }
+  sel.innerHTML = '<option value="">— 選擇 —</option>' +
+    list.map(s => `<option value="${s.symbol}">${s.symbol} (${s.source})</option>`).join('');
+  sel.value = list[0].symbol;
+  load(list[0].symbol);
+}).catch(() => { $('err').style.display = 'grid'; });
+
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

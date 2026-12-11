@@ -1,8 +1,17 @@
 import json
+import os
 
 import pytest
 
-from tw_futures.runner import RunnerLock, RunnerLockError, read_lock, retry_call
+from tw_futures.runner import RunnerLock, RunnerLockError, _pid_alive, read_lock, retry_call
+
+
+def test_pid_alive_self_has_no_side_effect():
+    """Windows 回歸測試：查自己不能送出 Ctrl+C（舊寫法會殺掉測試行程）。"""
+    assert _pid_alive(os.getpid()) is True
+    assert _pid_alive(99999999) is False
+    assert _pid_alive(0) is False
+    assert _pid_alive(-1) is False
 
 
 def test_runner_lock_blocks_second_instance(tmp_path):

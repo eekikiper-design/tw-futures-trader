@@ -1,0 +1,86 @@
+# 待確認與應辦清單
+
+> 2026-12-11｜用途：**單一入口**。每次動工前先看這張表，做完就把狀態改掉。
+> 相關：[FUNCTIONAL_ARCHITECTURE](../architecture/FUNCTIONAL_ARCHITECTURE.md)、[CODE_MAP](../architecture/CODE_MAP.md)、[WINDOWS_MIGRATION](../architecture/WINDOWS_MIGRATION.md)
+
+---
+
+## A. 需要你確認的決策（不確認就會做錯方向）
+
+| # | 問題 | 選項 | 我的建議 | 卡住什麼 | 狀態 |
+|---|---|---|---|---|---|
+| A1 | 停損掛在哪個空間？ | (i) 只掛 s (ii) 只掛 TWD (iii) 兩者都掛 | (iii) 先到先觸發 | `SpreadSpec` 的 `stop_distance` 語意 | ⬜ 待確認 |
+| A2 | 回測報酬要不要加「TWD 換算層」？ | (i) 保留 s (ii) 全部換 TWD (iii) 兩者並列 | (iii) | paper 對照的比較基準 | ⬜ 待確認 |
+| A3 | 1:18 要不要寫進 `config/`？ | (i) 寫 (ii) 留在程式 | (i) | 避免重複計算、避免文件漂移 | ⬜ 待確認 |
+| A4 | 策略真相來源在哪？ | (i) 本 repo (ii) `taiex-twn-spread` (iii) Mac mini | 先確認再動工 | 會不會重寫已存在的程式 | ⬜ 待確認 |
+| A5 | Windows 是正式主機嗎？ | (i) 是，Mac mini 只做 AI (ii) 反過來 | (i) | 部署與排程 | ⬜ 待確認 |
+| A6 | Mac mini 用哪種通道？ | (i) 反向推送 (ii) SSH (iii) SMB (iv) git | (ii) SSH 最好用 | 我能不能看到另一台的進度 | ⬜ 待確認 |
+| A7 | 18 口是名目 19.4 的取整，還是 beta 調整？ | 兩者 | 記進參數集 | 殘餘 7% 淨暴露是否刻意 | ⬜ 待確認 |
+| A8 | 日盤要不要開？ | (i) 有即時 MTWN 再開 (ii) 先用延時觀察 | (i) | `DAY_SESSION_ENABLED` | ⬜ 待確認 |
+
+## B. 需要你提供的資源
+
+| # | 項目 | 用途 | 目前狀態 |
+|---|---|---|---|
+| B1 | Shioaji API Key / Secret | TXF 即時行情、下單 | ❌ 本機無 `.env` |
+| B2 | 永豐期貨 SPF 行情 host / user / pwd | MTWN 即時報價 | ❌ 待申請 |
+| B3 | Mac mini IP（或主機名） | 讀取另一台進度、AI 層 | ❌ 未知 |
+| B4 | `data/` 歷史資料（約 1 GB）＋ `journal.sqlite` | 回測、對帳 | ❌ 僅 repo 內 168 MB |
+| B5 | 既有回測的輸出/參數集（若在另一個 repo） | 對照 parity | ❌ 未取得 |
+
+## C. 系統應辦（含順序）
+
+| # | 工作 | 產出 | 前置 | 狀態 |
+|---|---|---|---|---|
+| C1 | **即時商品資料源 → K 線圖** | `tools/live_chart/`（feed + server + 頁面） | 無（先用 Yahoo 延遲源） | ✅ 2026-12-11 |
+| C2 | 價差參數集 | `config/spread.yaml`（1:18、s 定義、w、成本、門檻） | A3 | ⬜ |
+| C3 | `QuoteSource` 介面 | `src/tw_futures/data/quotes.py` | C1 驗證後 | ⬜ |
+| C4 | `SpreadSpec` + 三處去重 | 單一 s 公式（monitor/backtest/chart 共用） | C2 | ⬜ |
+| C5 | `SpreadStrategy` 搬移 + parity | `strategy/spread_zscore.py` + 比對腳本 | C4 | ⬜ |
+| C6 | journal 整合（取代 CSV） | 腳本寫 SQLite | C5 | ⬜ |
+| C7 | TWD 換算層（回測↔部位） | 報告多一欄 | A2 | ⬜ |
+| C8 | 兩腿 broker + legging 防護 | `broker/spread_*.py` + 注入測試 | C5、B2 | ⬜ |
+| C9 | 通知單一出口（S0–S3） | `alerts.py` | C6 | ⬜ |
+| C10 | 無人值守：`ai_hold`＋異地心跳 | 讀檔 + Mac mini 監看 | C6、A6 | ⬜ |
+| C11 | Windows 環境（venv、排程） | `.venv`、工作排程器 | 無（可平行） | 🔶 venv ✅／排程 ⬜ |
+| C12 | CI 加 windows-latest | `.github/workflows/ci.yml` | C11 | ⬜ |
+
+## D. 已封鎖（等前面完成才動）
+
+| 項目 | 被誰擋 |
+|---|---|
+| 實盤下單 | B1、B2、C8 |
+| MTWN 即時價差交易 | B2 |
+| 無人值守上線 | C9、C10 |
+| 完整回測重現 | B4、B5 |
+| Mac mini 協作 | B3、A6 |
+
+---
+
+## 本輪（C1）要做什麼
+
+**目標**：把「行情 → 1 分 K → 瀏覽器 K 線圖」這條線打通，且**換資料源不用改圖**。
+
+| 項目 | 這輪做 | 這輪不做 |
+|---|---|---|
+| 資料源 | Yahoo（延遲）可跑；Shioaji / SPF 留 adapter 接口 | 不申請憑證、不接 SPF |
+| K 線 | 1 分 candlestick + 成交量 + 每 5 秒更新 | 不做多商品疊圖、不做指標 |
+| 存放 | `data/live/{symbol}_1m.json` + `.csv` | 不進 git、不進 journal |
+| 位置 | `tools/live_chart/`（暫放，之後併入 `src/tw_futures/data/quotes.py`） | 不改 `src/`、不動引擎 |
+
+**驗收**：
+1. `python tools/live_chart/feed.py --symbol MTWN-Z26.SI` 持續產生 bars，且 `data/live/*.json` 會長大。
+2. `python tools/live_chart/server.py` → 開 `http://127.0.0.1:8790` 看到 K 線，5 秒自動更新。
+3. 換 `--symbol TWN-Z26.SI` 不改任何頁面程式碼。
+
+**本輪結果（2026-12-11）**：
+
+| 驗收項 | 結果 |
+|---|---|
+| Yahoo 取價（MTWN/TWN） | ✅ 211 / 286 根 1 分 K |
+| CSV 回放（TXF，close-only） | ✅ 600 根（O=H=L=C，正常） |
+| `/api/bars`、`/api/symbols`、`/` | ✅ 200，JSON/HTML 正確 |
+| 換 symbol 不改頁面 | ✅ 三個 symbol 共用同一頁 |
+| 頁面 JS 語法 | ✅ `node --check` 通過 |
+
+**下一輪（C2/C3）**：把 1:18 與 s 定義寫進 `config/spread.yaml`；接 Shioaji（需 B1）讓 TXF 變即時。

@@ -10,6 +10,8 @@
 | [c4-dynamic-backtest.md](c4-dynamic-backtest.md) | 回測動態流程 | 開發 |
 | [c4-dynamic-live.md](c4-dynamic-live.md) | paper/live 動態流程 | 開發/維運 |
 | [c4-target-containers.md](c4-target-containers.md) | 目標架構（規劃中） | 架構 |
+| [FUNCTIONAL_ARCHITECTURE.md](FUNCTIONAL_ARCHITECTURE.md) | 功能架構：三層責任（L1 自動化 / L2 AI 監管 / L3 人）、端到端交易流程、交易週期狀態機 | 所有人 |
+| [CODE_MAP.md](CODE_MAP.md) | 程式碼對應（功能→檔案:行號→覆蓋度）、雙管線現況、精簡方案（10 域→5 域） | 開發/架構 |
 
 ## 現況 vs 目標
 

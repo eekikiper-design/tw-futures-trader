@@ -57,6 +57,16 @@ data/reference/
 data/sgx/*.csv
 data/sgx/twn/*.csv
 
+# live_chart ?單? bars嚗?嚗??脩??改?
+data/live/
+
 .env.bak*
 .env.save
 .env.save*
+
+# 建置/測試暫存
+build/
+dist/
+*.egg-info/
+.pip-tmp/
+pytest-of-*/

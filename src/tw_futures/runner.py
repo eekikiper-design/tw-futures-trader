@@ -26,13 +26,54 @@ class RunnerLockError(RuntimeError):
 
 
 def _pid_alive(pid: int) -> bool:
+    """檢查 pid 是否還活著。
+
+    ⚠️ Windows 上**不能**用 `os.kill(pid, 0)`：
+    Python 把 signal 0 當成 `CTRL_C_EVENT`（signal.CTRL_C_EVENT == 0），
+    會對整個 console 群組送出 Ctrl+C——實測會讓呼叫端行程被中斷或卡住。
+    這在「舊鎖還在 → 判斷是否為死鎖」的路徑上會變成：重啟的程式把自己殺掉。
+
+    POSIX 的 `os.kill(pid, 0)` 是單純的存在性檢查，維持原行為，
+    但把 `PermissionError`（存在但沒權限）視為**存活**（fail-closed），
+    避免「沒權限 → 誤判死鎖 → 兩個 runner 同時下單」。
+    """
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        return _pid_alive_windows(pid)
     try:
         os.kill(pid, 0)
         return True
-    except (ProcessLookupError, PermissionError):
+    except ProcessLookupError:
         return False
+    except PermissionError:
+        return True
     except OSError:
         return False
+
+
+def _pid_alive_windows(pid: int) -> bool:
+    """用 Win32 API 查詢（不送訊號）。"""
+    import ctypes
+    from ctypes import wintypes
+
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    STILL_ACTIVE = 259
+    ERROR_ACCESS_DENIED = 5
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        # 存取被拒代表「存在但沒權限」→ 視為存活
+        return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+    try:
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True
+        return code.value == STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 class RunnerLock:
