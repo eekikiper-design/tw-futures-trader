@@ -166,3 +166,28 @@
 | **D-7** | 無人值守機制（ai_hold/異地心跳/自動恢復）現在做還是後做？ | (a) 後做（先搬完+paper）；(b) 現在做 |
 | **D-8** | `.env` 放 Public 資料夾的安全風險 | (a) 改用使用者資料夾 + icacls；(b) 接受現況 |
 | **D-9** | 資料目錄結構：以 repo 的 `data/sgx/` 為準，還是照 Public 資料夾現狀調整？ | (a) 以 repo 為準（建議） |
+
+---
+
+## 6. 實盤安全清單（P0–P2，與外部審查對齊）
+
+> 2026-12-12 採納一份外部審查（「從管線 B 轉實盤」的 P0/P1/P2）。結論：它與本文件 Δ2/Δ4 及 FUNCTIONAL §13 的三層防線**幾乎一一對應**；差異只在它把「安全」放在「結構收斂」之前。以下把它併進既有的架構決策，並標出**已存在於引擎**（不用重做）的部分。
+
+| 項目 | 外部審查要點 | 現況位置 | 新增／已存在 |
+|---|---|---|---|
+| **P0 Reconcile** | 啟動 + 送單前查券商實際庫存/Working Orders；不一致 → 停機 + 告警 | ✅ 引擎已有：`broker/shioaji.py:207,766`、`engine/live.py:536`、`execution/officer.py:30` | 已存在（引擎）→ 腳本缺 |
+| **P0 Legging** | 第二腳 2–3 秒超時 → 撤單補單或回沖第一腳 | ⬜ 無實作；政策見 CODE_MAP §8.2 | 新增 |
+| **P0 RunnerLock** | .lock 寫 PID，啟動前檢查 | ✅ `runner.py`（本回合已修 Windows bug） | 已存在（引擎）→ 腳本缺 |
+| **P0 Order rate/count limit** | 每分鐘最多 X 筆、每日上限 Y，超過急停 | ⬜ 兩邊都沒有 | **新增（本文件補充）** |
+| **P0 KILL_SWITCH** | 每輪檢查；偵測到只准平倉、禁開新倉 | ✅ `execution/kill_switch.py`、`engine/live.py` | 已存在（引擎）→ 腳本缺 |
+| **P1 Daily Loss Limit** | 開盤記 equity，日虧 > 2–3% 熔斷 | ✅ `risk/manager.py`（`max_daily_loss_pct`、`should_halt`） | 已存在（引擎）→ 腳本缺 |
+| **P1 Stale & hours guard** | tick 過期 > 2s 拒單；避開開收盤、bid-ask 過寬暫停 | 🔶 `stream_quality.py`、`risk/manager.py:in_session`；**bid-ask 過寬無 gate** | 部分存在 + 新增 bid-ask gate |
+| **P2 動態停損 + 時間停損** | Hard stop 保留；加 Time Stop（超過半衰期未收斂就離場） | 🔶 動態停損有（`stop_overlay.py`、`paper_exit.py`）；**Time Stop 無** | 部分存在 + 新增 Time Stop |
+| **P2 TradeJournal** | 下單前 Z、雙腳 bid/ask、單號、成交均價、手續費入結構化日誌 | ✅ `storage.py`（SQLite journal） | 已存在（引擎）→ 腳本缺 |
+
+**三個本次新補上的缺口（我原本沒寫清楚）**：
+1. **下單速率/次數上限**（防「瘋狗流」狂送單）→ 補進 FUNCTIONAL §13.3 與風控。
+2. **時間停損**（均值回歸策略超過半衰期未收斂 → 離場）→ 補進出場規則。
+3. **bid-ask 過寬暫停進場** → 補進資料品質 gate。
+
+**落地路線（與 D-1 的關係）**：這份審查其實就是「選項 (b) 的漸進版」。建議**採納它的優先順序**（先 P0/P1 求安全上線），但把「剪貼進 monitor_spread.py」改成「**抽成可 import 的 protection 模組**」——同一份程式今天給腳本用、明天給引擎用，不重做。這樣它與「D-1 選 (a)」不衝突：安全現在補、結構之後收斂。
