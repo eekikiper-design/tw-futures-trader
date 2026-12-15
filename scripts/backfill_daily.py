@@ -18,6 +18,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from twn_clean import clean_fake_ticks
+
 ROOT = Path(__file__).resolve().parents[1]
 DAILY = ROOT / "reports" / "daily"
 W_COEF = 0.25
@@ -40,6 +42,7 @@ def load_series() -> tuple[pd.DataFrame, pd.Series, pd.Series, pd.Series]:
                       ROOT / "data/intraday/TXF_1min.csv"], "time")
     twn = _read_1min([ROOT / "data/sgx/twn/twn_1min_ext.csv",
                       ROOT / "data/sgx/twn/twn_1min.csv"], "ts")
+    twn, _n_fake = clean_fake_ticks(twn, txf)
     fx = pd.read_csv(ROOT / "data/sgx/usdtwd_full.csv", index_col=0, parse_dates=True).iloc[:, 0]
     fx.index = fx.index.tz_localize(None).normalize()
 

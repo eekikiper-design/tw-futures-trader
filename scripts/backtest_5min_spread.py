@@ -16,6 +16,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from twn_clean import clean_fake_ticks
+
 W_COEF = 0.25      # 匯率加權（同 monitor / chart_spread）
 WINDOW = 10        # baseline 滾動窗（日）
 COST_BP = 6        # 來回成本（bp）
@@ -35,6 +37,8 @@ def load_5min() -> tuple[pd.DataFrame, pd.Series, pd.Series, np.ndarray]:
         pd.read_csv("data/sgx/twn/twn_1min.csv", parse_dates=["ts"]).set_index("ts")["close"],
     ])
     twn = twn[~twn.index.duplicated(keep="last")].sort_index()
+    # 清潔假 tick（TWN 1 分跳但 TXF 沒同步 → 近月流動性異常）
+    twn, _n_fake = clean_fake_ticks(twn, txf)
     # 排除凌晨盤（00:00~05:15）
     twn = twn[~((twn.index.hour < 5) | ((twn.index.hour == 5) & (twn.index.minute < 15)))]
 
