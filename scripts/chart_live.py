@@ -21,7 +21,7 @@ STOP_PCT = 0.03      # -3% 安全網
 COST = 0.0003        # 來回 0.03% 成本
 WEEKS = 2            # 顯示 2 週
 
-BASE = Path("/Users/shiuclaire/Documents/deepseek-harness/default-workspace/tw-futures-trader")
+BASE = Path(__file__).resolve().parents[1]  # repo 根目錄（跨平台，取代寫死的 macOS 路徑）
 
 # 前端 JS 模板（純字串，與資料解耦：資料由 window.DASH_DATA 注入）
 JS_TEMPLATE = r'''
