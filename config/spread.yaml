@@ -1,0 +1,49 @@
+# 價差套利（台指期 TXF × 富台指 MTWN）參數集 —— 單一真相來源
+#
+# 2026-12-15 定案（Step 3 修正策略後）。實盤監控的常數在 scripts/monitor_spread.py，
+# 這裡是「治理用」的參數集，兩者必須一致；改這裡要同步改 monitor_spread.py。
+
+# ---- 商品與部位比例 ----------------------------------------------------
+instrument:
+  leg1: TXF                              # 台指期（台灣期交所）
+  leg2: MTWN                             # 微型富台指（SGX）
+  hedge_ratio: "1 : 18"                  # 1 口 TXF : 18 口 MTWN（名目覆蓋 93%，殘 7% 淨暴露）
+  txf_multiplier_twd: 200                # TXF 契約乘數（TWD/點）
+  mtwn_multiplier_usd: 4                 # MTWN 契約乘數（USD/點，由 18 口反推，未官方證實）
+  notional_twd: 9000000                  # 1 口 TXF 名目（台幣，供報酬換算）
+  syn_multiplier: 11.30                  # syn = TXF − 11.30 × MTWN（=18×4×FX/200，FX≈31.4）
+  # 1 點 MTWN → syn −11.30 點 → −NT$2,260（CODE_MAP §8.3）
+
+# ---- 訊號（log 價差）-----------------------------------------------------
+signal:
+  formula: "s = ln(TXF) − ln(MTWN) − 0.25·ln(FX)"   # log 比值，FX 加權 0.25
+  w_coef: 0.25                            # 匯率加權係數（w=1 會把未定價匯率當背離 → 深尾 MDD）
+  baseline_window_days: 10                # W10 日滾動 mean/std（shift 1，排除換月日）
+
+# ---- 進出場 --------------------------------------------------------------
+entry:
+  z_threshold: 2.0                       # 進場 |Z| ≥ 2.0（追求高報酬）
+  exit_reversion: 1.5                     # 出場 = 實際進場 Z ± 1.5（錨定，非固定水位）
+  pre_alert_z: 1.6                        # 接近門檻通知 |Z| ≥ 1.6（=entry×0.8）
+  stop_pct: 0.03                          # 安全網停損 −3%（日內硬停損，只防結構性斷裂）
+  cost_bp: 6                              # 來回成本 6bp
+
+# ---- 報酬換算（回測 ↔ 實盤對照）------------------------------------------
+conversion:
+  bp_to_notional: 0.0001                 # 1 bp ≈ 0.01% 名目報酬
+  tracking_error_pct: "3–4%/年"           # 1:18 MTWN 對沖 vs 回測 Δs 的追蹤誤差（CODE_MAP §8.3）
+
+# ---- 回測基準（2026-12-15，出場錨定±1.5 修正後）---------------------------
+backtest:
+  entry_z: 2.0
+  full_cagr_pct: 10.37                   # 全期年化（名目）
+  full_sharpe: 2.02
+  full_mdd_pct: -3.22                    # 最大回撤（日淨值曲線）
+  oos_start: "2025-01-01"
+  oos_bp: 5256                           # OOS 累計
+  oos_cagr_pct: 24.2
+  oos_sharpe: 3.44
+  oos_pf: 7.02
+  note: >-
+    2026 年勝率 93%、PF 28.19 異常高（市場 regime），實盤勿以其外推。
+    扣追蹤誤差後合理預期 ≈ 年化 6–7%、夏普 ~1.5、MDD ≥ −3%。
