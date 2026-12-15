@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""保證金檢核：依當前指數算所需保證金 + 安全水位，比對帳戶資金，不足時通知。
+
+API 保證金查詢：Shioaji 有 `api.margin(account=api.futopt_account)`，
+回 equity / available_margin / initial_margin / maintenance_margin / margin_call / risk_indicator。
+
+用法：
+  python scripts/margin_check.py            # 估算模式（signal.json 價格 + config 保證金）
+  python scripts/margin_check.py --live     # 真實模式（Shioaji 登入查 api.margin()）
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+# ---------------------------------------------------------------- 載入
+def load_config() -> dict:
+    return yaml.safe_load((ROOT / "config/spread.yaml").read_text(encoding="utf-8"))
+
+
+def load_prices() -> dict:
+    p = ROOT / "reports/sgx/spread_signal.json"
+    if not p.exists():
+        return {}
+    try:
+        sig = json.loads(p.read_text(encoding="utf-8"))
+        return {"txf": sig.get("txf_mid"), "mtwn": sig.get("twn_price"),
+                "fx": sig.get("usdtwd"), "ts": sig.get("ts", "")}
+    except Exception:
+        return {}
+
+
+# ---------------------------------------------------------------- 計算
+def compute(cfg: dict, prices: dict) -> dict | None:
+    inst, mg = cfg["instrument"], cfg["margin"]
+    txf, mtwn, fx = prices.get("txf"), prices.get("mtwn"), prices.get("fx")
+    if None in (txf, mtwn, fx):
+        return None
+    txf_notional = float(txf) * inst["txf_multiplier_twd"]
+    mtwn_notional = float(mtwn) * inst["mtwn_multiplier_usd"] * float(fx) * 18
+    initial_margin = mg["txf_initial_twd"] + mg["mtwn_initial_twd"] * 18
+    maintenance = initial_margin * mg["maintenance_ratio"]
+    mdd_amount = mg["mdd_pct"] * txf_notional
+    buffer = initial_margin * mg["safety_buffer_ratio"]
+    safety_level = initial_margin + mdd_amount + buffer
+    return {
+        "txf": float(txf), "mtwn": float(mtwn), "fx": float(fx),
+        "txf_notional": txf_notional, "mtwn_notional": mtwn_notional,
+        "initial_margin": initial_margin, "maintenance": maintenance,
+        "mdd_amount": mdd_amount, "buffer": buffer, "safety_level": safety_level,
+    }
+
+
+def query_real_margin() -> dict:
+    """Shioaji 登入查真實保證金（需 .env 的 SJ_API_KEY/SEC_KEY）。"""
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / ".env")
+    import shioaji as sj
+    api = sj.Shioaji()
+    try:
+        # force_refresh=True：1.7.x 需此參數避免「406 Account Not Acceptable」
+        api.login(api_key=os.environ["SJ_API_KEY"].strip(),
+                  secret_key=os.environ["SJ_SEC_KEY"].strip(),
+                  force_refresh=True)
+    except Exception as exc:
+        return {"error": f"login 失敗：{exc}"}
+    try:
+        m = api.margin(account=api.futopt_account)
+        return {
+            "equity": float(getattr(m, "equity", 0) or 0),
+            "available": float(getattr(m, "available_margin", 0) or 0),
+            "initial": float(getattr(m, "initial_margin", 0) or 0),
+            "maintenance": float(getattr(m, "maintenance_margin", 0) or 0),
+            "margin_call": float(getattr(m, "margin_call", 0) or 0),
+            "risk_indicator": float(getattr(m, "risk_indicator", 0) or 0),
+        }
+    except Exception as exc:
+        return {"error": f"api.margin 失敗：{exc}"}
+
+
+def send_telegram(text: str) -> bool:
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / ".env")
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat:
+        return False
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    data = urllib.parse.urlencode({"chat_id": chat, "text": text}).encode()
+    try:
+        urllib.request.urlopen(url, data=data, timeout=10)
+        return True
+    except Exception:
+        return False
+
+
+def fmt(x, nd=0):
+    return "-" if x is None else f"{float(x):,.{nd}f}"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--live", action="store_true", help="Shioaji 登入查真實帳戶保證金")
+    args = ap.parse_args()
+
+    cfg = load_config()
+    prices = load_prices()
+    r = compute(cfg, prices)
+    if r is None:
+        print("無法取得目前價格（signal.json 缺 TXF/MTWN/FX），請先跑 monitor_spread")
+        return 2
+
+    lines = [
+        "📐 保證金檢核｜" + prices.get("ts", ""),
+        "",
+        f"台指期 TXF {fmt(r['txf'])}｜富台指 MTWN {fmt(r['mtwn'], 1)}｜FX {fmt(r['fx'], 3)}",
+        f"名目：TXF 腿 NT${fmt(r['txf_notional'])}｜MTWN 腿 NT${fmt(r['mtwn_notional'])}",
+        "",
+        f"原始保證金：NT${fmt(r['initial_margin'])}",
+        f"維持保證金：NT${fmt(r['maintenance'])}（原始×{cfg['margin']['maintenance_ratio']}）",
+        f"最大回撤金額：NT${fmt(r['mdd_amount'])}（MDD {cfg['margin']['mdd_pct']*100:.2f}% × 名目）",
+        f"追繳/跳空緩衝：NT${fmt(r['buffer'])}",
+        f"── 安全水位：NT${fmt(r['safety_level'])} ──",
+    ]
+
+    status = "估算（未查真實帳戶）"
+    if args.live:
+        real = query_real_margin()
+        if "error" in real:
+            lines.append("\n⚠️ 真實帳戶查詢失敗：" + real["error"])
+            status = "查詢失敗"
+        else:
+            eq = real["equity"]
+            gap = r["safety_level"] - eq
+            lines += [
+                "",
+                f"帳戶權益：NT${fmt(eq)}",
+                f"可用保證金：NT${fmt(real['available'])}",
+                f"margin_call：{fmt(real['margin_call'])}",
+            ]
+            if eq >= r["safety_level"]:
+                lines.append(f"✅ 足夠（權益 − 安全水位 = +NT${fmt(eq - r['safety_level'])}）")
+                status = "足夠"
+            elif eq >= r["initial_margin"]:
+                lines.append(f"🟡 偏緊（低於安全水位，缺口 NT${fmt(gap)}；夠開倉但建議補充）")
+                status = "偏緊"
+            else:
+                lines.append(f"🔴 不足（低於原始保證金，缺口 NT${fmt(gap)}，禁止開倉／需補充）")
+                status = "不足"
+
+    text = "\n".join(lines)
+    print(text)
+
+    if args.live and status in ("偏緊", "不足"):
+        ok = send_telegram(text)
+        print("\n已送 Telegram" if ok else "\nTelegram 未送出（無憑證）")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

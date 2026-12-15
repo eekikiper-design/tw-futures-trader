@@ -33,17 +33,30 @@ conversion:
   bp_to_notional: 0.0001                 # 1 bp ≈ 0.01% 名目報酬
   tracking_error_pct: "3–4%/年"           # 1:18 MTWN 對沖 vs 回測 Δs 的追蹤誤差（CODE_MAP §8.3）
 
-# ---- 回測基準（2026-12-15，出場錨定±1.5 修正後）---------------------------
+# ---- 回測基準（2026-12-15，換月排除 + 假 tick 清潔後，entry 2.0）------------
 backtest:
   entry_z: 2.0
-  full_cagr_pct: 10.37                   # 全期年化（名目）
-  full_sharpe: 2.02
-  full_mdd_pct: -3.22                    # 最大回撤（日淨值曲線）
+  full_cagr_pct: 8.37                    # 全期年化（名目，清潔後）
+  full_sharpe: 1.59
+  full_mdd_pct: -3.44                    # 最大回撤（日淨值曲線）
   oos_start: "2025-01-01"
-  oos_bp: 5256                           # OOS 累計
-  oos_cagr_pct: 24.2
-  oos_sharpe: 3.44
-  oos_pf: 7.02
+  oos_bp: 2932                           # OOS 累計
+  oos_cagr_pct: 14.1
+  oos_sharpe: 2.21
+  oos_pf: 3.56
   note: >-
-    2026 年勝率 93%、PF 28.19 異常高（市場 regime），實盤勿以其外推。
-    扣追蹤誤差後合理預期 ≈ 年化 6–7%、夏普 ~1.5、MDD ≥ −3%。
+    換月跳空 + 近月假 tick 已清潔（detect_roll_days.py + twn_clean.py）。
+    2026 PF 4.18、2024 PF 7.02（已回到正常區間）。扣追蹤誤差後合理預期 ≈ 年化 4–5%、夏普 ~1.2。
+
+# ---- 保證金 / 資金（★實盤前需用官方數字替換）----------------------------
+margin:
+  txf_initial_twd: 400000                 # 台指期原始保證金（★查期交所）
+  mtwn_initial_twd: 50000                 # 微型富台指原始保證金（★查券商，約 US$1,500）
+  maintenance_ratio: 0.7                  # 維持保證金 ≈ 原始保證金 × 0.7（追繳門檻）
+  safety_buffer_ratio: 0.3                # 追繳/跳空緩衝 = 原始保證金 × 0.3
+  mdd_pct: 0.0344                         # 歷史最大回撤（回測），用於安全水位
+  # 名目（隨指數變動）：
+  #   TXF 腿 = txf_price × 200（TWD）
+  #   MTWN 腿 = mtwn_price × 4 × FX × 18（TWD）
+  # 原始保證金 = txf_initial_twd + mtwn_initial_twd × 18
+  # 安全水位 = 原始保證金 + MDD×名目 + 原始保證金×safety_buffer_ratio
