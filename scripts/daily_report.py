@@ -286,7 +286,8 @@ def main() -> int:
         f"_即時監控：`reports/sgx/txf_vs_twn_live.html`｜複核：`reports/daily/{args.date}.review.json`_",
     ])
 
-    out_dir = ROOT / "reports/daily"
+    # 結構化存放：reports/daily/YYYY/MM/YYYY-MM-DD.md（逐日逐月逐年）
+    out_dir = ROOT / "reports/daily" / f"{day.year}" / f"{day.month:02d}"
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{args.date}.md"
     out.write_text(md, encoding="utf-8")

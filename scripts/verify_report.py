@@ -278,7 +278,8 @@ def main() -> int:
         "recomputed": {"summary": truth_sum, "z": truth_z, "quality": quality},
     }
 
-    out_dir = ROOT / "reports/daily"
+    # 結構化存放：reports/daily/YYYY/MM/YYYY-MM-DD.review.json
+    out_dir = ROOT / "reports/daily" / args.date[:4] / args.date[5:7]
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{args.date}.review.json"
     out.write_text(json.dumps(review, ensure_ascii=False, indent=2), encoding="utf-8")

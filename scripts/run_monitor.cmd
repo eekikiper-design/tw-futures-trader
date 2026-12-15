@@ -37,7 +37,7 @@ if not exist logs mkdir logs
 rem --- 三個長駐程序（各自視窗 + 各自 log）---
 start "MDC-富台指報價" /min cmd /c "%PY% ..\spf-twn\twn_quote.py --root TWN >logs\mdc.log 2>&1"
 start "價差監控"        /min cmd /c "%PY% scripts\monitor_spread.py --daemon >logs\monitor.log 2>&1"
-start "監控網頁-8791"   /min cmd /c "%PY% -m http.server 8791 -d reports\sgx >logs\web.log 2>&1"
+start "監控網頁-8791"   /min cmd /c "%PY% -m http.server 8791 -d reports >logs\web.log 2>&1"
 
 echo.
 echo  已啟動三個程序（各開一個最小化視窗，log 寫入 logs\）：
