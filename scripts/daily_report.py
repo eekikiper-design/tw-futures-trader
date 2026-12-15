@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""每日報告產生器（第一軌）——依 PAPER_DAILY_REPORT.md §二 產出七段日報。
+
+讀取：
+  - data/sgx/spread_monitor.csv   （每分鐘流水 → §1 市場價差、§2 訊號、§6 告警）
+  - reports/paper/paper_trades.csv / paper_summary.json（→ §2 交易、§3 部位損益）
+  - data/sgx/position.json        （→ §3 部位）
+  - reports/sgx/spread_signal.json（→ §5 資料品質、§0 摘要）
+  - spf-twn/quote.json + monitor.log（→ §5 資料品質，獨立渠道）
+
+輸出：reports/daily/YYYY-MM-DD.md（供人掃一眼 + 供 verify_report.py 複核）
+
+用法：python scripts/daily_report.py [--date YYYY-MM-DD]
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import re
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+SPF = ROOT.parent / "spf-twn"  # MDC 橋接（workspace，非 repo）
+
+
+# ---------------------------------------------------------------- 載入
+def _load_json(p: Path) -> dict:
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def load_monitor() -> pd.DataFrame:
+    p = ROOT / "data/sgx/spread_monitor.csv"
+    if not p.exists():
+        return pd.DataFrame()
+    try:
+        df = pd.read_csv(p, parse_dates=["ts"])
+        return df.dropna(subset=["ts"])
+    except Exception:
+        return pd.DataFrame()
+
+
+def load_trades() -> list[dict]:
+    p = ROOT / "reports/paper/paper_trades.csv"
+    if not p.exists():
+        return []
+    with open(p, encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+# ---------------------------------------------------------------- 工具
+def fmt(x, nd=0) -> str:
+    try:
+        return f"{float(x):,.{nd}f}"
+    except (TypeError, ValueError):
+        return str(x)
+
+
+def sess_rows(df: pd.DataFrame, day: pd.Timestamp) -> dict[str, pd.DataFrame]:
+    """把 monitor 流水按「日盤 / 夜盤」切開（夜盤含跨日 00:00–05:00）。"""
+    d0 = day.normalize()
+    d1 = d0 + pd.Timedelta(days=1)
+    mask = (df["ts"] >= d0) & (df["ts"] < d1)
+    sub = df[mask]
+    hhmm = sub["ts"].dt.hour * 100 + sub["ts"].dt.minute
+    day_mask = (hhmm >= 845) & (hhmm <= 1345)
+    # 夜盤 = 15:00–23:59（當日）＋ 00:00–05:00（隔日，屬前一交易日夜盤）
+    night_mask = (hhmm >= 1500) | (hhmm < 500)
+    return {"day": sub[day_mask], "night": sub[night_mask]}
+
+
+def ohlc(s: pd.Series) -> tuple:
+    """回傳 (開, 高, 低, 收) 原始 float；空則全 None（由呼叫端格式化）。"""
+    if s is None or s.empty or s.isna().all():
+        return (None, None, None, None)
+    return (float(s.iloc[0]), float(s.max()), float(s.min()), float(s.iloc[-1]))
+
+
+def _fmt_row(vals, nd: int) -> str:
+    return " 開{} 高{} 低{} 收{}".format(*[fmt(x, nd) if x is not None else "-" for x in vals])
+
+
+def _sig_count(monitor: pd.DataFrame) -> int:
+    """進場訊號筆數（signal 欄非空）。"""
+    if monitor.empty or "signal" not in monitor.columns:
+        return 0
+    s = monitor["signal"].astype("string").fillna("")
+    return int((s.str.len() > 0).sum())
+
+
+def _pre_count(monitor: pd.DataFrame) -> int:
+    """接近門檻次數（pre_alert 欄，相容 bool/字串）。"""
+    if monitor.empty or "pre_alert" not in monitor.columns:
+        return 0
+    p = monitor["pre_alert"].map(lambda x: str(x).strip().lower() in ("true", "1", "yes"))
+    return int(p.sum())
+
+
+# ---------------------------------------------------------------- 各段
+def section_0(signal: dict, monitor: pd.DataFrame, summary: dict,
+              quality: dict) -> str:
+    z = signal.get("z")
+    pos = signal.get("position", "flat")
+    # 狀態燈
+    age = quality.get("quote_age_sec")
+    errs = quality.get("log_errors", 0)
+    if errs > 0 or (age is not None and age > 3600):
+        light, why = "🔴", "log 有錯誤/報價停滯>60 分"
+    elif (age is not None and age > 120) or signal.get("pre_alert"):
+        light, why = "🟡", "報價停滯>2 分 或 接近門檻"
+    else:
+        light, why = "🟢", "正常"
+    n_sig = _sig_count(monitor)
+    cum = summary.get("cum_pnl")
+    cum_txt = f"{float(cum)*100:+.2f}%" if cum is not None else "-"
+    z_txt = f"{z:+.2f}" if z is not None else "-"
+    pos_txt = {"long": "🟢 做多", "short": "🔴 做空", "flat": "⚪ 空手"}.get(pos, pos)
+    return (f"{light} {why}｜{pos_txt}｜Z={z_txt}｜當日訊號 {n_sig} 筆｜"
+            f"累計 P&L {cum_txt}")
+
+
+def section_1(monitor: pd.DataFrame, day: pd.Timestamp, signal: dict) -> str:
+    if monitor.empty:
+        return "_（今日無監控資料）_"
+    parts = sess_rows(monitor, day)
+    lines = ["| 項目 | 日盤 08:45–13:45 | 夜盤 15:00–05:00(跨日) |", "|---|---|---|"]
+    for label, col, nd in [("台指期 TXF", "txf_mid", 0), ("富台指 TWN", "twn_price", 1),
+                           ("價差 spread", "spread", 4), ("Z-score", "z", 2)]:
+        d = ohlc(parts["day"].get(col)) if col in parts["day"].columns else (None, None, None, None)
+        n = ohlc(parts["night"].get(col)) if col in parts["night"].columns else (None, None, None, None)
+        lines.append(f"| {label} |{_fmt_row(d, nd)} |{_fmt_row(n, nd)} |")
+    fx = signal.get("usdtwd")
+    lines.append(f"| USD/TWD | {fmt(fx, 3) if fx else '-'} | {fmt(fx, 3) if fx else '-'} |")
+    return "\n".join(lines)
+
+
+def section_2(monitor: pd.DataFrame, trades: list[dict]) -> str:
+    lines = []
+    if not monitor.empty:
+        lines.append(f"- 訊號觸發：進場 {_sig_count(monitor)} 次、接近門檻 {_pre_count(monitor)} 次")
+    else:
+        lines.append("- 訊號觸發：無")
+    lines.append("")
+    if not trades:
+        lines.append("_（尚無 paper 交易）_")
+        return "\n".join(lines)
+    lines.append("| # | 進場 | 出場 | 方向 | 進場Z | 出場Z | P&L | 原因 |")
+    lines.append("|---|---|---|---|---|---|---|---|")
+    for i, t in enumerate(trades, 1):
+        lines.append(f"| {i} | {t.get('entry_ts','')} | {t.get('exit_ts','-')} | "
+                     f"{t.get('dir','')} | {t.get('entry_z','')} | {t.get('exit_z','-')} | "
+                     f"{fmt(t.get('pnl'),4)} | {t.get('reason','')} |")
+    return "\n".join(lines)
+
+
+def section_3(position: dict, summary: dict, trades: list[dict]) -> str:
+    pos = position.get("state", "flat")
+    pos_txt = {"long": "🟢 做多價差（買台指期、賣富台指）",
+               "short": "🔴 做空價差（賣台指期、買富台指）",
+               "flat": "⚪ 空手"}.get(pos, pos)
+    lines = [f"- 目前部位：{pos_txt}"]
+    if pos != "flat" and position.get("entry"):
+        e = position["entry"]
+        lines.append(f"  - 進場：價差 {e.get('spread','-')}、Z={e.get('z','-')}、{e.get('ts','-')}")
+    lines.append("")
+    cum = summary.get("cum_pnl")
+    wr = summary.get("win_rate")
+    mdd = summary.get("max_drawdown")
+    lines.append(f"- 累計：{summary.get('trades', len(trades))} 筆｜勝率 "
+                 f"{fmt(float(wr)*100, 1) if wr is not None else '-'}%｜"
+                 f"累計 P&L {fmt(float(cum)*100, 2) if cum is not None else '-'}%｜"
+                 f"MDD {fmt(float(mdd)*100, 2) if mdd is not None else '-'}%")
+    return "\n".join(lines)
+
+
+def section_4(trades: list[dict]) -> str:
+    if not trades:
+        return "_（尚無交易，無執行品質可評）_"
+    pnls = [float(t["pnl"]) for t in trades if t.get("pnl") not in (None, "")]
+    wins = sum(1 for p in pnls if p > 0)
+    stops = sum(1 for t in trades if "停損" in (t.get("reason") or "") or "stop" in (t.get("reason") or "").lower())
+    lines = [
+        f"- 交易 {len(trades)} 筆｜勝 {wins} 負 {len(pnls)-wins}｜停損觸發 {stops} 筆",
+        "- supervise_spread.py 每小時跑（方向/平倉/停損頻率），異常會 exit 1 並告警",
+    ]
+    return "\n".join(lines)
+
+
+def section_5(signal: dict, quality: dict) -> str:
+    src = signal.get("twn_source", "-")
+    src_txt = "MDC 即時" if src == "mdc" else ("yfinance 回退(⚠️)" if src else "-")
+    age = quality.get("quote_age_sec")
+    age_txt = f"{age:.0f}s" if age is not None else "-"
+    lines = [
+        f"- 富台指來源：{src_txt}｜quote.json 年齡 {age_txt}",
+        f"- Shioaji 台指期：{'✅' if signal.get('txf_mid') else '❌'}｜心跳 {signal.get('heartbeat', '-')}",
+        f"- monitor.log 錯誤數：{quality.get('log_errors', 0)}",
+    ]
+    return "\n".join(lines)
+
+
+def section_6(monitor: pd.DataFrame) -> str:
+    if monitor.empty:
+        return "_（無監看事件）_"
+    return f"- 接近門檻 {_pre_count(monitor)} 次｜進場訊號 {_sig_count(monitor)} 次（明細見 §2）"
+
+
+def section_7(quality: dict, signal: dict) -> str:
+    items = []
+    age = quality.get("quote_age_sec")
+    if age is not None and age > 120:
+        items.append("- [ ] 富台指報價停滯 >2 分，確認 MDC 橋接是否在跑（`run_monitor.cmd`）")
+    if signal.get("twn_source") and signal.get("twn_source") != "mdc":
+        items.append("- [ ] 富台指回退 yfinance，檢查 MDC 連線")
+    if quality.get("log_errors", 0) > 0:
+        items.append("- [ ] monitor.log 有錯誤，檢視並修正")
+    if not items:
+        items.append("- 無（一切正常）")
+    return "\n".join(items)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--date", default=datetime.now().strftime("%Y-%m-%d"))
+    args = ap.parse_args()
+    day = pd.Timestamp(args.date)
+
+    monitor = load_monitor()
+    trades = load_trades()
+    summary = _load_json(ROOT / "reports/paper/paper_summary.json")
+    position = _load_json(ROOT / "data/sgx/position.json") or {"state": "flat"}
+    signal = _load_json(ROOT / "reports/sgx/spread_signal.json")
+
+    quote = _load_json(SPF / "quote.json")
+    quote_age = None
+    if quote.get("ts"):
+        try:
+            quote_age = (datetime.now() - datetime.fromisoformat(quote["ts"])).total_seconds()
+        except Exception:
+            pass
+    log_errs = 0
+    log = ROOT / "data/sgx/monitor.log"
+    if log.exists():
+        try:
+            log_errs = len(re.findall(r"(ERROR|Traceback|失敗|錯誤|Exception)", log.read_text(encoding="utf-8", errors="replace")))
+        except Exception:
+            pass
+    quality = {"quote_age_sec": quote_age, "log_errors": log_errs}
+
+    weekday = "一二三四五六日"[day.weekday()]
+    md = "\n".join([
+        f"# 價差 Paper 日報 — {args.date}（{weekday}）",
+        "",
+        "## 0. 一句話摘要",
+        section_0(signal, monitor, summary, quality),
+        "",
+        "## 1. 市場與價差",
+        section_1(monitor, day, signal),
+        "",
+        "## 2. 訊號與交易",
+        section_2(monitor, trades),
+        "",
+        "## 3. 部位與損益",
+        section_3(position, summary, trades),
+        "",
+        "## 4. 風控與執行品質",
+        section_4(trades),
+        "",
+        "## 5. 資料品質",
+        section_5(signal, quality),
+        "",
+        "## 6. AI 監管摘要",
+        section_6(monitor),
+        "",
+        "## 7. 待辦（給人）",
+        section_7(quality, signal),
+        "",
+        "---",
+        f"_即時監控：`reports/sgx/txf_vs_twn_live.html`｜複核：`reports/daily/{args.date}.review.json`_",
+    ])
+
+    out_dir = ROOT / "reports/daily"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"{args.date}.md"
+    out.write_text(md, encoding="utf-8")
+    print(f"已產生 {out}")
+    print(md)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
