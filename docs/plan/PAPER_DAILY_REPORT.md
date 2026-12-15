@@ -104,3 +104,84 @@
 3. **監控網頁**已備（`txf_vs_twn_live.html`）；日報可加連結。
 
 先做哪個？我建議先做 **1（日報產生器）**，它是「子代理有東西可讀」的前提。
+
+---
+
+## 六、複核、強制回饋與手機通知（補：子代理不能只「讀」）
+
+> 問題：子代理若只「讀報告」，報告錯了它也照讀、照報，等於沒有品質把關。
+> 解法：加一道**強制複核 gate**——用「獨立渠道」重新驗算，發現偏差就**預警 + 強制改善**，不能靜默通過。
+
+### 6.1 雙軌複核（子代理不信任報告，自己重算）
+
+複核子代理拿到報告後，**不採信報告的數字**，而是從「原始資料」用另一條路徑重算，逐項對：
+
+| 報告欄位 | 報告來源（第一軌） | 複核用獨立渠道（第二軌） |
+|---|---|---|
+| Z-score／價差 | `spread_monitor.csv` | 重讀 TXF/TWN 1 分 K CSV，重算 ln 價差 + Z |
+| 累計 P&L／勝率 | `paper_summary.json` | 重讀 `paper_trades.csv`，逐筆重算 |
+| 目前部位 | `position.json` | 對照 `signal.json.position` + `paper_trades.csv` 末筆 |
+| 資料品質 | `signal.json` | 直接查 `quote.json` 新鮮度 + `monitor.log` 錯誤數 |
+| 執行品質 | `supervise_spread` 輸出 | 重跑 `supervise_spread.py` 對方向/平倉 |
+
+> 關鍵：**兩軌用不同程式路徑**（一個是報告產生器、一個是複核腳本），才叫「不同渠道」，否則只是自己複製貼上。
+
+### 6.2 複核結果（gate 輸出）
+
+產出 `reports/daily/YYYY-MM-DD.review.json`：
+
+```json
+{
+  "date": "2026-12-16",
+  "status": "pass",
+  "checks": [
+    {"item": "Z-score",   "report": 0.85, "recomputed": 0.85, "delta": 0.0,  "result": "pass"},
+    {"item": "cum_pnl",   "report": 1.20, "recomputed": 1.15, "delta": 0.05, "result": "warn"}
+  ],
+  "issues": ["累計 P&L 偏差 0.05%：paper_summary.json 未含最後一筆"]
+}
+```
+
+### 6.3 強制回饋／預警（gate 不過就擋，不靜默）
+
+| status | 動作 | 通知（手機 Telegram） |
+|---|---|---|
+| 🟢 `pass` | 報告定稿、發布 | S2「複核通過」 |
+| 🟡 `warn` | 偏差在容許帶內，**但自動觸發改善**：定位原因 → 修正 → 重跑複核 | S1「有小偏差，已自動修/待修」 |
+| 🔴 `fail` | **報告不發布**，凍結為「待複核」，列入待辦直到修好 | **S0 立即 push** |
+
+### 6.4 改善迴路（不是「標記完就結束」）
+
+1. 每個 `warn/fail` → 產出一個**修正動作**（修產生器 / 補資料 / 修計算公式）。
+2. 每個修正 → 變成一個 **deterministic check**（寫進 `verify_report.py` 或測試），下次自動擋——對應 `.dsh/skills/hard-constraints` 的「每次糾錯變成一個檢查」。
+3. 修不好 → **升級人（S0）+ 記為已知問題**，不得靜默吞掉。
+
+### 6.5 手機通知（Telegram，通道已存在）
+
+| 級別 | 內容 | 時效 | 手機表現 |
+|---|---|---|---|
+| **S0** | 複核 fail、斷線>60s、margin、執行偏離 | 立即 | 推送（可加鈴聲） |
+| **S1** | 進/出場訊號、WATCH_ON、複核 warn | <1 分 | 推送 |
+| **S2** | 每日摘要、複核 pass、對帳 | 每日 08:00 | 推送（靜默） |
+
+> 通道就是既有的 Telegram（`notify.py` / `daily_summary.py` 已接 `TELEGRAM_BOT_TOKEN`）。
+> 手機裝 Telegram、加入你的 bot 即收到；不需新開發。
+
+### 6.6 落地方式（分兩層，先確定性後 AI）
+
+```
+verify_report.py（確定性腳本）
+  └ 從原始資料重算 → 輸出 review.json（pass/warn/fail）
+複核子代理（LLM）
+  └ 讀 review.json + 報告 → 解釋偏差 → 提改善（PR）或升級人 → 發 Telegram
+```
+
+> 先寫「確定性複核腳本」，再讓 LLM 子代理「解讀 + 改善」。這樣複核本身不靠 AI 自覺，
+> AI 只做「解釋與修復」，符合 FUNCTIONAL_ARCHITECTURE 的 L2 定位（觀察→對帳→診斷→改善）。
+
+### 6.7 待建清單（對應 §五）
+
+1. `scripts/daily_report.py`（報告產生器）
+2. `scripts/verify_report.py`（複核腳本，第二軌重算 + 輸出 review.json）
+3. DSH 子代理排程：讀 review.json → 解讀/改善/通知
+4. Telegram 分級路由（S0/S1/S2，`alerts.py`）
