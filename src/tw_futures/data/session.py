@@ -5,17 +5,16 @@
 
 時段以主機本地時間 Asia/Taipei（UTC+8）為準：
   - 夜盤 15:00~05:00（含週五夜盤跨週六凌晨）
-  - 日盤 08:45~13:45 —— 目前「暫停」：日盤富台指 yfinance 凍結 ~15 分鐘才跳一次，
-    造成價差假性震盪與假訊號（2026-12-08 曾 4 小時內誤觸發 6 筆）。
-    等凱基國外期貨即時報價接上後，把 `DAY_SESSION_ENABLED` 改 True 即可重開日盤。
+  - 日盤 08:45~13:45 —— 已重開（2026-12-15）：富台指改用 MDC 即時報價，
+    不再用 yfinance（日盤會凍結 ~15 分鐘，曾 4 小時誤觸發 6 筆）。
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-# 日盤目前暫停（yfinance 富台指日盤凍結 → 假訊號）；接上即時報價後改 True
-DAY_SESSION_ENABLED = False
+# 日盤已重開：MDC 即時富台指報價已接通（2026-12-15），不再有 yfinance 日盤凍結問題。
+DAY_SESSION_ENABLED = True
 
 
 def session_owner(now: datetime) -> date:
