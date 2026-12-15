@@ -19,6 +19,7 @@ W_COEF = 0.25      # 匯率加權（同 monitor / chart_spread）
 WINDOW = 10        # baseline 滾動窗（日）
 COST_BP = 6        # 來回成本（bp）
 STOP_PCT = 0.03    # 安全網停損（-3%）
+EXIT_REVERSION = 1.5  # 出場：錨定「實際進場 Z ± 1.5」（與 monitor_spread.py 一致）
 
 
 def load_5min() -> tuple[pd.DataFrame, pd.Series, pd.Series, np.ndarray]:
@@ -72,33 +73,38 @@ def load_5min() -> tuple[pd.DataFrame, pd.Series, pd.Series, np.ndarray]:
     return both, spread, z, daily_std
 
 
-def run_backtest(spread: pd.Series, z: np.ndarray, entry_z: float, exit_frac: float,
+def run_backtest(spread: pd.Series, z: np.ndarray, entry_z: float,
+                 exit_reversion: float = EXIT_REVERSION,
                  cost: float = COST_BP / 1e4, stop: float = STOP_PCT) -> dict:
-    """盤中觸發回測：Z 破 ±entry_z 進場，回到 ±entry_z*exit_frac 出場，或 -3% 停損。"""
+    """盤中觸發回測：Z 破 ±entry_z 進場，錨定實際進場 Z ± exit_reversion 出場，或 -3% 停損。
+
+    出場規則與 `monitor_spread.py` 一致（錨定實際進場 Z，非固定水位）。
+    """
     z = np.asarray(z)
     n = len(z)
     trades = []
     state = 0  # 0=flat, 1=long, -1=short
     entry_spread = entry_i = None
+    entry_zi = None
     for i in range(n):
         zi = z[i]
         if not np.isfinite(zi):
             continue
         if state == 0:
             if zi < -entry_z:
-                state = 1; entry_spread = spread.iloc[i]; entry_i = i
+                state = 1; entry_spread = spread.iloc[i]; entry_i = i; entry_zi = zi
             elif zi > entry_z:
-                state = -1; entry_spread = spread.iloc[i]; entry_i = i
+                state = -1; entry_spread = spread.iloc[i]; entry_i = i; entry_zi = zi
         elif state == 1:
             exit_sp = spread.iloc[i]
-            if zi >= -entry_z * exit_frac or (entry_spread - exit_sp) > stop:
+            if zi >= entry_zi + exit_reversion or (entry_spread - exit_sp) > stop:
                 pnl = (exit_sp - entry_spread) - cost
                 trades.append({"dir": "long", "entry_t": spread.index[entry_i],
                                "exit_t": spread.index[i], "pnl": pnl})
                 state = 0
         elif state == -1:
             exit_sp = spread.iloc[i]
-            if zi <= entry_z * exit_frac or (exit_sp - entry_spread) > stop:
+            if zi <= entry_zi - exit_reversion or (exit_sp - entry_spread) > stop:
                 pnl = (entry_spread - exit_sp) - cost
                 trades.append({"dir": "short", "entry_t": spread.index[entry_i],
                                "exit_t": spread.index[i], "pnl": pnl})
@@ -131,7 +137,7 @@ def _metrics(trades: list) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--entry", type=float, nargs="+", default=[2.5, 3, 3.5, 4])
-    ap.add_argument("--exit-frac", type=float, default=0.5)
+    ap.add_argument("--exit-reversion", type=float, default=EXIT_REVERSION)
     ap.add_argument("--oos-start", default="2025-01-01")
     args = ap.parse_args()
 
@@ -141,13 +147,13 @@ def main() -> int:
 
     print(f"資料：{spread.index.min()} ~ {spread.index.max()}，{len(spread)} 根 5 分鐘")
     print(f"IS（<{args.oos_start}）: {is_mask.sum()} 根 | OOS（>={args.oos_start}）: {oos_mask.sum()} 根")
-    print(f"成本 {COST_BP}bp / 停損 {STOP_PCT*100:.0f}% / 出場 Z=entry×{args.exit_frac}\n")
+    print(f"成本 {COST_BP}bp / 停損 {STOP_PCT*100:.0f}% / 出場 錨定進場Z±{args.exit_reversion}\n")
 
     print(f"{'entry_Z':>8} {'IS筆數':>6} {'IS勝率':>7} {'IS累計(bp)':>11} {'IS_PF':>7} {'IS_MDD':>7} | "
           f"{'OOS筆數':>7} {'OOS勝率':>8} {'OOS累計(bp)':>11} {'OOS_PF':>8} {'OOS_MDD':>8}")
     for ez in args.entry:
-        r_is = run_backtest(spread[is_mask], z[is_mask], ez, args.exit_frac)
-        r_oos = run_backtest(spread[oos_mask], z[oos_mask], ez, args.exit_frac)
+        r_is = run_backtest(spread[is_mask], z[is_mask], ez, args.exit_reversion)
+        r_oos = run_backtest(spread[oos_mask], z[oos_mask], ez, args.exit_reversion)
         def fmt(r, k):
             return "-" if r[k] is None else f"{r[k]:.2f}"
         print(f"{ez:>8} {r_is['n']:>6} {fmt(r_is,'win_rate'):>7} {r_is['sum_pnl']*1e4:>11.0f} "
