@@ -115,22 +115,27 @@ def save_position(pos: dict):
 
 
 def append_trade(entry_ts: str, exit_ts: str, direction: str, entry_spread: float,
-                 exit_spread: float, entry_z, exit_z, pnl: float, reason: str) -> None:
+                 exit_spread: float, entry_z, exit_z, entry_txf, entry_twn,
+                 exit_txf, exit_twn, pnl: float, reason: str) -> None:
     """事件驅動：出場時直接把「完整交易」append 到 paper_trades.csv。
 
-    不靠 paper_trade.py 每天一次的轉折偵測（會漏掉盤中快速進出）。
+    口數固定「最小單位」1 TXF : 18 MTWN；記錄雙腿進/出場價，供對帳與報告。
     """
     import csv
-    fields = ["entry_ts", "exit_ts", "dir", "entry_spread", "exit_spread",
-              "entry_z", "exit_z", "pnl", "pnl_twd", "reason"]
+    fields = ["entry_ts", "exit_ts", "dir", "txf_qty", "mtwn_qty",
+              "entry_spread", "exit_spread", "entry_z", "exit_z",
+              "entry_txf", "entry_twn", "exit_txf", "exit_twn",
+              "pnl", "pnl_twd", "reason"]
     TRADES.parent.mkdir(parents=True, exist_ok=True)
     first = not TRADES.exists()
     with open(TRADES, "a", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         if first:
             w.writerow(fields)
-        w.writerow([entry_ts, exit_ts, direction, f"{entry_spread:.5f}", f"{exit_spread:.5f}",
-                    f"{entry_z}", f"{exit_z}", f"{pnl:.5f}", f"{pnl * TXF_NOTIONAL:.0f}", reason])
+        w.writerow([entry_ts, exit_ts, direction, 1, 18,
+                    f"{entry_spread:.5f}", f"{exit_spread:.5f}", f"{entry_z}", f"{exit_z}",
+                    f"{entry_txf:.1f}", f"{entry_twn:.1f}", f"{exit_txf:.1f}", f"{exit_twn:.1f}",
+                    f"{pnl:.5f}", f"{pnl * TXF_NOTIONAL:.0f}", reason])
 
 
 def send_telegram(text: str) -> bool:
@@ -391,6 +396,8 @@ def main() -> int:
                     entry_ts=old_entry.get("ts", ""), exit_ts=now, direction=old_state,
                     entry_spread=entry_sp, exit_spread=exit_sp,
                     entry_z=old_entry.get("z"), exit_z=round(float(z), 3),
+                    entry_txf=old_entry.get("txf"), entry_twn=old_entry.get("twn"),
+                    exit_txf=cur_vals.get("txf"), exit_twn=cur_vals.get("twn"),
                     pnl=pnl, reason=reason,
                 )
                 pos["exit"] = cur_vals   # 出場值

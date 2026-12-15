@@ -27,14 +27,15 @@
 | B3 | Mac mini IP（或主機名） | 讀取另一台進度、AI 層 | ❌ 未知 |
 | B4 | `data/` 歷史資料（約 1 GB）＋ `journal.sqlite` | 回測、對帳 | ❌ 僅 repo 內 168 MB |
 | B5 | 既有回測的輸出/參數集（若在另一個 repo） | 對照 parity | ❌ 未取得 |
+| B6 | **CA 憑證啟動**（`SJ_CA_PATH`/`SJ_CA_PASSWD` 已填，但帳號 `signed=false`） | 上實盤前置 gate：`api.margin()` 查保證金、真實下單都需先 `activate_ca()` | 🔴 未啟動 → margin 查詢回 406 |
 
 ## C. 系統應辦（含順序）
 
 | # | 工作 | 產出 | 前置 | 狀態 |
 |---|---|---|---|---|
 | C1 | **即時商品資料源 → K 線圖** | `tools/live_chart/`（feed + server + 頁面） | 無（先用 Yahoo 延遲源） | ✅ 2026-12-11 |
-| C2 | 價差參數集 | `config/spread.yaml`（1:18、s 定義、w、成本、門檻） | A3 | ⬜ |
-| C3 | `QuoteSource` 介面 | `src/tw_futures/data/quotes.py` | C1 驗證後 | ⬜ |
+| C2 | 價差參數集 | `config/spread.yaml`（1:18、s 定義、w、成本、門檻、保證金） | A3 | ✅ 2026-12-15 |
+| C3 | `QuoteSource` 介面 | `src/tw_futures/data/quotes.py` | C1 驗證後 | 🔶 MDC 已接（`spf-twn`），formal 介面未做 |
 | C4 | `SpreadSpec` + 三處去重 | 單一 s 公式（monitor/backtest/chart 共用） | C2 | ⬜ |
 | C5 | `SpreadStrategy` 搬移 + parity | `strategy/spread_zscore.py` + 比對腳本 | C4 | ⬜ |
 | C6 | journal 整合（取代 CSV） | 腳本寫 SQLite | C5 | ⬜ |
@@ -49,7 +50,7 @@
 
 | 項目 | 被誰擋 |
 |---|---|
-| 實盤下單 | B1、B2、C8 |
+| 實盤下單 | B1、B2、**B6（CA 憑證）**、C8 |
 | MTWN 即時價差交易 | B2 |
 | 無人值守上線 | C9、C10 |
 | 完整回測重現 | B4、B5 |

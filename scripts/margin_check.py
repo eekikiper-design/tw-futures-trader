@@ -25,6 +25,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 # ---------------------------------------------------------------- 載入
+def _sandbox_env() -> None:
+    """DSH 沙箱：把寫檔位置指到 workspace，否則 Shioaji 的 token pool 會被拒（存取被拒）。"""
+    ws = ROOT.parent / ".shioaji_env"
+    for sub in ("home", "tmp", "localappdata", "appdata"):
+        os.makedirs(ws / sub, exist_ok=True)
+    os.environ["HOME"] = str(ws / "home")
+    os.environ["USERPROFILE"] = str(ws / "home")
+    os.environ["TMP"] = str(ws / "tmp")
+    os.environ["TEMP"] = str(ws / "tmp")
+    os.environ["LOCALAPPDATA"] = str(ws / "localappdata")
+    os.environ["APPDATA"] = str(ws / "appdata")
+
+
 def load_config() -> dict:
     return yaml.safe_load((ROOT / "config/spread.yaml").read_text(encoding="utf-8"))
 
@@ -64,6 +77,7 @@ def compute(cfg: dict, prices: dict) -> dict | None:
 
 def query_real_margin() -> dict:
     """Shioaji 登入查真實保證金（需 .env 的 SJ_API_KEY/SEC_KEY）。"""
+    _sandbox_env()
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env")
     import shioaji as sj
