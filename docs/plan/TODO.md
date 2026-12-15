@@ -23,7 +23,7 @@
 | # | 項目 | 用途 | 目前狀態 |
 |---|---|---|---|
 | B1 | Shioaji API Key / Secret | TXF 即時行情、下單 | ❌ 本機無 `.env` |
-| B2 | 永豐期貨 SPF 行情 host / user / pwd | MTWN 即時報價 | 🔶 host ✅（`203.66.91.31:443` 可達，已寫入 `spf-twn/config.json`）／ user+pwd ❌ 待券商／**MTWN 品種代碼 ❌ 對照表沒有，待確認** |
+| B2 | 永豐期貨 SPF 行情 host / user / pwd | MTWN 即時報價 | ✅ 2026-12-15 驗證：登入成功、`MTWN.2612` 即時 bid/ask 已通（`203.66.91.31:443`，帳密有效） |
 | B3 | Mac mini IP（或主機名） | 讀取另一台進度、AI 層 | ❌ 未知 |
 | B4 | `data/` 歷史資料（約 1 GB）＋ `journal.sqlite` | 回測、對帳 | ❌ 僅 repo 內 168 MB |
 | B5 | 既有回測的輸出/參數集（若在另一個 repo） | 對照 parity | ❌ 未取得 |
