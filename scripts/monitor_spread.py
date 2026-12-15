@@ -47,9 +47,9 @@ POSITION = Path("data/sgx/position.json")
 TRADES = Path("reports/paper/paper_trades.csv")
 TXF_NOTIONAL = 9_000_000  # 台指期 1 口名目（台股 45000 × 200），供台幣 P&L 換算
 
-ENTRY_Z = 2.5          # 盤中進場門檻（錨定出場：進 2.5 / 回歸 1.5，回測 OOS +3928bp 優於進 3）
-EXIT_REVERSION = 1.5   # 出場 = 進場 Z ± 1.5（固定回歸幅度，錨定進場 Z，非固定水位）
-PRE_ALERT_Z = 2.0      # 接近門檻通知：|Z| > ENTRY_Z×0.8 → 通知 AI 開始盯執行
+ENTRY_Z = 2.0          # 盤中進場門檻（追求高報酬：全期 CAGR +10.4%/年、夏普 2.02；OOS +5256bp、年化 24.2%、MDD -3.22%）
+EXIT_REVERSION = 1.5   # 出場 = 進場 Z ± 1.5（錨定實際進場 Z，非固定水位）
+PRE_ALERT_Z = 1.6      # 接近門檻通知：|Z| > ENTRY_Z×0.8 → 通知 AI 開始盯執行
 STOP_PCT = 0.03        # live 安全網：-3% 日內硬停損（寬到平常不觸發，只防結構性斷裂）
 WINDOW = 10
 W_COEF = 0.25     # 匯率加權係數（s(w) = ln(TXF) − ln(TWN) − w×ln(FX)）
