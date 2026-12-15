@@ -58,6 +58,14 @@ FX_CACHE = Path("data/sgx/usdtwd_daily.csv")
 
 BID_STALE_SEC = 60   # TXF bid/ask 超過此秒數沒更新 → 視為凍結，重新訂閱
 
+# 富台指即時報價來源：MDC 橋接檔（由 spf-twn/twn_quote.py 寫入）。
+# 預設指向 workspace/spf-twn/quote.json；可用環境變數 MDC_QUOTE_JSON 覆寫。
+MDC_QUOTE_JSON = Path(
+    os.environ.get("MDC_QUOTE_JSON")
+    or str(Path(__file__).resolve().parents[2] / "spf-twn" / "quote.json")
+)
+MDC_STALE_SEC = 60   # quote.json 超過此秒數沒更新 → 視為過期，回退 yfinance
+
 
 def _fetch_finmind_fx(days: int = 40) -> pd.Series:
     """FinMind TaiwanExchangeRate（USD，來源台銀）→ 每日即期中價。"""
@@ -179,6 +187,27 @@ def load_baseline() -> dict:
 
 
 def fetch_twn_price() -> dict:
+    """富台指即時價：優先 MDC 橋接檔，過期/缺檔才回退 yfinance。
+
+    回傳：
+      {"twn_sym":..., "twn_price":..., "mdc": True, "bid":..., "ask":...}  # MDC 即時
+      {"twn_sym":..., "twn_price":...}                                    # yfinance 回退
+      {}                                                                   # 都失敗
+    """
+    if MDC_QUOTE_JSON.exists():
+        try:
+            q = json.loads(MDC_QUOTE_JSON.read_text(encoding="utf-8"))
+            age = (datetime.now() - datetime.fromisoformat(q["ts"])).total_seconds()
+            if 0 <= age < MDC_STALE_SEC and q.get("price"):
+                return {
+                    "twn_sym": q.get("sym"),
+                    "twn_price": float(q["price"]),
+                    "mdc": True,
+                    "bid": q.get("bid"),
+                    "ask": q.get("ask"),
+                }
+        except Exception:
+            pass  # 檔案損壞/欄位缺失 → 走 yfinance 回退
     for sym in ["TWN-Z26.SI", "TWN-X26.SI", "TWN-H27.SI", "TWN-F27.SI"]:
         try:
             h = yf.Ticker(sym).history(period="1d", interval="1m", timeout=15)
@@ -298,14 +327,16 @@ def main() -> int:
         if not bid or not fx_now:
             touch_heartbeat(now)
             return
-        if not is_night and not twn:  # 日盤需 yfinance TWN；夜盤用估算不需
+        if not is_night and not twn:  # 日盤需富台指價（MDC 通常有；yfinance 回退時可能缺）
             touch_heartbeat(now)
             return
         txf_mid = (bid + ask) / 2
-        # 富台指夜盤估算：yfinance 只有日盤（夜盤凍結在 13:50）→ 假訊號，
-        # 夜盤時用「富台指日盤收盤 × (台指期現價 / 台指期日盤收盤)」估算。
+        # 富台指價格：MDC 即時（日/夜盤都真實）；yfinance 回退時，夜盤用估算
+        # （yfinance 只有日盤，夜盤凍結在 13:50 → 用 TXF 比例估算）
         twn_est = False
-        if is_night and txf_day_close and twn_day_close:
+        if twn.get("mdc"):
+            twn_price = twn["twn_price"]
+        elif is_night and txf_day_close and twn_day_close:
             twn_price = twn_day_close * (txf_mid / txf_day_close)
             twn_est = True
         else:
@@ -380,6 +411,7 @@ def main() -> int:
             "txf_code": txf.code, "txf_mid": round(txf_mid, 1),
             "twn_sym": twn.get("twn_sym"), "twn_price": round(twn_price, 1),
             "twn_est": twn_est,
+            "twn_source": "mdc" if twn.get("mdc") else "yfinance",
             "usdtwd": round(float(fx_now), 4), "spread": round(float(spread), 5),
             "z": round(float(z), 3), "position": state, "signal": signal,
             "pre_alert": pre_alert_flag,
