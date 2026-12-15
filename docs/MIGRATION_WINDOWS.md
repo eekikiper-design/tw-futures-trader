@@ -210,3 +210,39 @@ POSIX 分支保留 `os.kill(pid, 0)`，但把 `PermissionError` 視為**存活**
 > 註記：若在「沙箱 / 受控環境」建立 venv 時遇到 `ensurepip` 的 `PermissionError`，
 > 可先 `python -m venv --without-pip .venv`，再把 base Python 的 `pip` 複製進
 > `.venv\Lib\site-packages\`，或改在一般使用者帳號下建立。這是環境限制，不是專案問題。
+
+## 全鏈路驗證（2026-12-15）— 已打通
+
+`monitor_spread.py --once` 在 Windows 跑通整條價差監控：
+
+```
+baseline: asof=2026-12-14 mean=1.5887 std=0.0031
+TXF 近月 = TXFL6                 ← Shioaji 台指期即時
+[20:34:55] TXF=36218 TWN=3074.8 Z=+0.85 → 觀望   ← MDC 富台指即時
+```
+
+`reports/sgx/spread_signal.json`：`twn_source="mdc"`、`twn_est=false`（不再估算）。
+所需資料已由 `tw-futures-spread-data-2021-2026.tar.gz` 還原（2021–2026 共 6 年）。
+
+### R3. Shioaji 登入在沙箱內需重導 env（`存取被拒 os error 5`）
+
+Shioaji 的 Rust core 會把 token pool 寫到 `%LOCALAPPDATA%`／`%TEMP%`／`%USERPROFILE%`，
+這些路徑在 DSH 沙箱（子行程只能寫 workspace）會得到 `存取被拒 (os error 5)`：
+
+```
+shioaji.ServerError: login: request token_pool code: 500,
+  detail: Failed to create token pool: IO error: 存取被拒。 (os error 5)
+```
+
+**解法**：跑 monitor 前把寫檔位置全指到 workspace：
+
+```powershell
+$ws = "$env:USERPROFILE\OneDrive\Documents\deepseek-harness\default-workspace\.shioaji_env"
+foreach ($s in 'home','tmp','localappdata','appdata') { New-Item -ItemType Directory -Force (Join-Path $ws $s) | Out-Null }
+$env:HOME=(Join-Path $ws 'home'); $env:USERPROFILE=(Join-Path $ws 'home')
+$env:TMP=(Join-Path $ws 'tmp');   $env:TEMP=(Join-Path $ws 'tmp')
+$env:LOCALAPPDATA=(Join-Path $ws 'localappdata'); $env:APPDATA=(Join-Path $ws 'appdata')
+```
+
+> 注意：這只影響「DSH 沙箱內」的執行。正式部署（一般使用者帳號、非沙箱）不需要，
+> Shioaji 會正常寫 `%LOCALAPPDATA%`。
