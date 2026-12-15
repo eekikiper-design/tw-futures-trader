@@ -16,7 +16,7 @@ import argparse
 import numpy as np
 import pandas as pd
 
-from backtest_5min_spread import COST_BP, STOP_PCT, W_COEF, WINDOW, load_5min
+from backtest_5min_spread import COST_BP, STOP_PCT, load_5min
 
 NOTIONAL_TWD = 9_000_000   # 1 口 TXF 名目（台幣）
 BP_TO_NOTIONAL = 1e-4      # 1 bp = 0.01% 名目
@@ -120,8 +120,8 @@ def main() -> int:
         print(f"{name:>4}: {r['n']} 筆 | 勝率 {win} | 累計 {r['bp']:+.0f}bp = "
               f"{r['bp']*BP_TO_NOTIONAL*100:+.2f}% 名目 | PF {pf} | MDD {r['mdd']:.0f}bp")
 
-    print(f"\n⚠️ 以上為「名目報酬」。實盤 1:18 MTWN 對沖有 ~3–4%/年追蹤誤差（CODE_MAP §8.3），"
-          f"且不含保證金槓桿與兩腿費用差異。")
+    print("\n⚠️ 以上為「名目報酬」。實盤 1:18 MTWN 對沖有 ~3–4%/年追蹤誤差（CODE_MAP §8.3），"
+          "且不含保證金槓桿與兩腿費用差異。")
     return 0
 
 
