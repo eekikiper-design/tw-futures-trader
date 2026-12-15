@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -47,9 +48,14 @@ def load_5min() -> tuple[pd.DataFrame, pd.Series, pd.Series, np.ndarray]:
     fx = fx.iloc[:, 0] if fx.ndim == 2 else fx
     fx.index = fx.index.tz_localize(None).normalize()
 
-    # 換月日（TWN 接縫 → 極端 Z），日線 + 5 分鐘都排除
-    fm = pd.read_csv("data/sgx/twn/twn_frontmonth.csv", parse_dates=["date"]).set_index("date")["front_month"]
-    roll_days = set(fm.index[fm != fm.shift(1)].normalize())
+    # 換月日／近到期流動性異常日（TWN 接縫 → 極端 Z），日線 + 5 分鐘都排除
+    # 優先讀 twn_roll_days.csv（detect_roll_days.py 產生，含 2024~2026 偵測）；無則退回 frontmonth.csv
+    roll_path = Path("data/sgx/twn/twn_roll_days.csv")
+    if roll_path.exists():
+        roll_days = set(pd.read_csv(roll_path, parse_dates=["date"])["date"].dt.normalize())
+    else:
+        fm = pd.read_csv("data/sgx/twn/twn_frontmonth.csv", parse_dates=["date"]).set_index("date")["front_month"]
+        roll_days = set(fm.index[fm != fm.shift(1)].normalize())
     both = both[~both.index.normalize().isin(roll_days)]
 
     # 日線 baseline（W10 rolling，shift 1）

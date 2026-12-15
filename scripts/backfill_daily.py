@@ -43,8 +43,12 @@ def load_series() -> tuple[pd.DataFrame, pd.Series, pd.Series, pd.Series]:
     fx = pd.read_csv(ROOT / "data/sgx/usdtwd_full.csv", index_col=0, parse_dates=True).iloc[:, 0]
     fx.index = fx.index.tz_localize(None).normalize()
 
-    fm = pd.read_csv(ROOT / "data/sgx/twn/twn_frontmonth.csv", parse_dates=["date"]).set_index("date")["front_month"]
-    roll = set(fm.index[fm != fm.shift(1)].normalize())
+    roll_path = ROOT / "data/sgx/twn/twn_roll_days.csv"
+    if roll_path.exists():
+        roll = set(pd.read_csv(roll_path, parse_dates=["date"])["date"].dt.normalize())
+    else:
+        fm = pd.read_csv(ROOT / "data/sgx/twn/twn_frontmonth.csv", parse_dates=["date"]).set_index("date")["front_month"]
+        roll = set(fm.index[fm != fm.shift(1)].normalize())
 
     txf_d = txf.resample("D").last().dropna()
     twn_d = twn.resample("D").last().dropna()
