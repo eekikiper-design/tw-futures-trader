@@ -141,15 +141,34 @@
 | 商品根清單 | ✅ SMX 含 `TWN`、`MTWN` |
 | 即時報價 | ✅ `MTWN.2612` / `TWN.2612` bid/ask/成交價每秒跳動 |
 | 20 檔深度 | ⬜ 未接（bind 已備好） |
-| 歷史 K 線回補 | ⬜ 待測（`history_request` 已備好） |
+| 歷史 K 線回補 | ✅ 已測：`history_request`（dtype=4 分K、dock_value=1）回傳 1 分 K（OHLCV），見下 |
 | 帳號權限／回補極限 | ✅ 已測：分線 1 年、Tick/Depth 3 天、日線到 1999（見 §3.1） |
+
+### 6.1 歷史回補實測（2026-12-15）
+
+`mdca_history_request`（`DataType=DT_MINUTE=4`、`DockValue=1`、`TimeZone=Local`）成功回傳 1 分 K：
+
+```
+[history_request] rc=0 rid=2 SMX.TWN.2612 dtype=4 20261212~20261212 dock=1
+[history] RespDataType=3 Count=312
+20261212 00:00  O=3169.25 H=3169.25 L=3167.25 C=3168.50 V=9
+20261212 00:01  O=3170.00 H=3172.00 L=3169.00 C=3170.75 V=19
+...（每分鐘一根）
+20261212 05:15  O=3189.50 H=3191.00 L=3188.75 C=3191.00 V=8
+```
+
+**要點**：
+- `RespDataType=3` = Candlestick，欄位 OHLC + 總量 + 未平倉 + 漲跌筆數量。
+- **必須查「當月主力合約」**：查遠月 `TWN.2701` 只回 4 根（流動性極低），查近月 `TWN.2612` 回 312 根。
+- **時段歸屬**：夜盤 `00:00–05:15` 屬「前一交易日」的 T+1 盤；日盤 `08:45–13:50` 另屬當日。抓全日要按時段/交易日切分，別把一個 Date 當成一整個交易日。
+- 分線可回補到 `20251215`（約 1 年，見 §3.1）。
 | 除零 bug | ✅ 已修（`PyMdcQuote.py` reference_price==0） |
 
 ---
 
 ## 7. 待辦（下一步）
 
-1. 實測 `account_info` → 拿到回補極限。
-2. 實測 `history_request`（分 K）→ 驗證能否取代 SGX 下載。
-3. 接 20 檔深度 → 滑價／流動性 gate。
-4. 補 `get_continuous` → 自動換月。
+1. 寫「API 分線回補」腳本：`history_request` → 寫成 `data/sgx/twn/twn_1min.csv` 的 append（補近 1 年、主力月逐月拼接）。
+2. 接 20 檔深度 → 滑價／流動性 gate。
+3. 補 `get_continuous` → 自動換月。
+4. 補 `pricescale_*` → tick 上下檔換算。
