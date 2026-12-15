@@ -40,6 +40,24 @@
 
 ## 注意
 
-- `libMDCApi.dll` 是 32 位元 DLL，Windows Python 需用 **32 位元**版本
-  （若報「不是有效的 Win32 應用程式」，請裝 32 位元 Python）。
+- `libMDCApi.dll` 是 **x64**（PE header 實測 0x8664），不是 32 位元 → 用 **64 位元 Python**。
+  本文件早先寫「32 位元」是錯的，已更正。
 - MDC 帳密若無法登入，需跟永豐期貨申請「行情 API 權限」。
+
+## 已驗證（2026-12-15）
+
+| 項目 | 值 |
+|---|---|
+| 行情主機（正式） | `203.66.91.31:443` |
+| 交易所代碼 | `SMX`（新加坡） |
+| 商品根 | `TWN`（富台指 FTSE Taiwan）、`MTWN`（微型富台指）都在可訂閱清單 |
+| 近月合約 | `TWN.2612` / `MTWN.2612`（下月 `*.2701`） |
+| 帳密 | 由券商核發，不在此 repo |
+
+**接線**：`spf-twn/twn_quote.py` 每筆報價寫 `quote.json`，`scripts/monitor_spread.py`
+的 `fetch_twn_price()` 優先讀該檔（過期才回退 yfinance）。
+
+**已知 bug 修復**：`PyMdcQuote.py` 原 `diff_rate = diff / reference_price`，
+遇到 `reference_price == 0`（如近月 TWN.2612 無昨結價）會 `ZeroDivisionError`
+導致整條報價鏈崩潰。已改為 `if reference_price else 0.0`。從本 repo 的
+`spf_python_api.zip` 解壓後需套同樣修正。
