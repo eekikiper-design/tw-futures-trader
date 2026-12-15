@@ -73,12 +73,11 @@ header h1{font-size:18px;margin:0;font-weight:600}
 main{padding:12px 20px;max-width:1000px;margin:0 auto}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
 .dow{color:var(--muted);font-size:12px;text-align:center;padding:4px 0}
-.cell{background:var(--cell);border:1px solid var(--border);border-radius:8px;min-height:74px;padding:6px;cursor:default;display:flex;flex-direction:column;gap:2px}
+.cell{background:var(--cell);border:1px solid var(--border);border-radius:8px;min-height:44px;padding:6px;cursor:default;display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center}
 .cell.blank{background:transparent;border:none;cursor:default}
 .cell.has{cursor:pointer}.cell.has:hover{background:var(--hover)}
-.cell .d{font-size:13px;color:var(--muted)}
-.cell .z{font-size:12px;color:#22d3ee}
-.cell .s{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cell .d{font-size:12px;color:var(--muted)}
+.cell .st{font-size:16px}
 #detail{margin-top:16px;background:var(--cell);border:1px solid var(--border);border-radius:8px;padding:14px;display:none}
 #detail .h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 #detail .sum{font-size:15px;line-height:1.6}
@@ -115,9 +114,8 @@ function render(){
     const key = y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
     const it = INDEX[key];
     if(it){
-      const z = (it.summary.match(/Z=([+-]?[0-9.]+)/)||[])[1];
-      html+='<div class="cell has" data-date="'+key+'"><span class="d">'+d+'</span>'+
-        '<span class="z">'+(z?'Z='+z:'')+'</span><span class="s">'+(it.summary||'')+'</span></div>';
+      const emoji = {pass:"🟢",warn:"🟡",fail:"🔴",skip:"⚪"}[it.status]||"⚪";
+      html+='<div class="cell has" data-date="'+key+'" title="'+key+'"><span class="d">'+d+'</span><span class="st">'+emoji+'</span></div>';
     } else {
       html+='<div class="cell"><span class="d">'+d+'</span></div>';
     }
