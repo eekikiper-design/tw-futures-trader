@@ -82,6 +82,19 @@ def fmt(x, nd=0):
     return "-" if x is None else f"{float(x):,.{nd}f}"
 
 
+def _sess(o, h, l, c, nd, kind):
+    """把某時段 OHLC 格式化成有意義字串：開/收/漲跌、高低、最大|Z|。"""
+    if o is None or c is None:
+        return "-"
+    if kind == "price":
+        chg = (c - o) / o * 100 if o else 0.0
+        arrow = "漲" if chg > 0.005 else ("跌" if chg < -0.005 else "平")
+        return f"開{fmt(o, nd)} 收{fmt(c, nd)}（{arrow}{abs(chg):.2f}%）"
+    if kind == "spread":
+        return f"開{fmt(o, nd)} 收{fmt(c, nd)}（高{fmt(h, nd)}/低{fmt(l, nd)}）"
+    return f"開{fmt(o, nd)} 收{fmt(c, nd)}（最大|Z|{max(abs(h), abs(l)):.2f}）"
+
+
 def gen_report(day: pd.Timestamp, both: pd.DataFrame, spread: pd.Series,
                z: pd.Series, fx: pd.Series) -> str:
     """產出某一天的「市場回顧」日報 Markdown。"""
@@ -115,25 +128,31 @@ def gen_report(day: pd.Timestamp, both: pd.DataFrame, spread: pd.Series,
         "| 項目 | 日盤 08:45–13:45 | 夜盤 15:00–05:00(跨日) |",
         "|---|---|---|",
     ]
-    for label, dd, nn, nd in [
-        ("台指期 TXF", _ohlc(txf_d), _ohlc(txf_n), 0),
-        ("富台指 TWN", _ohlc(twn_d), _ohlc(twn_n), 1),
-        ("價差 spread", _ohlc(sp_d), _ohlc(sp_n), 4),
-        ("Z-score", _ohlc(z_d), _ohlc(z_n), 2),
+    for label, dd, nn, nd, kind in [
+        ("台指期 TXF", _ohlc(txf_d), _ohlc(txf_n), 0, "price"),
+        ("富台指 TWN", _ohlc(twn_d), _ohlc(twn_n), 1, "price"),
+        ("價差 spread", _ohlc(sp_d), _ohlc(sp_n), 4, "spread"),
+        ("Z-score", _ohlc(z_d), _ohlc(z_n), 2, "z"),
     ]:
-        d_str = " 開{} 高{} 低{} 收{}".format(*[fmt(x, nd) for x in dd])
-        n_str = " 開{} 高{} 低{} 收{}".format(*[fmt(x, nd) for x in nn])
-        rows.append(f"| {label} |{d_str} |{n_str} |")
+        rows.append(f"| {label} |{_sess(*dd, nd, kind)} |{_sess(*nn, nd, kind)} |")
     fxv = fx.reindex([d0], method="ffill")
     fx_txt = fmt(fxv.iloc[0], 3) if len(fxv) else "-"
+    rows.append(f"| USD/TWD | {fx_txt} | {fx_txt} |")
+    # 兩地市場收盤（夜盤優先，無夜盤取日盤）
+    txf_c = _ohlc(txf_n)[3] if not txf_n.empty else _ohlc(txf_d)[3]
+    twn_c = _ohlc(twn_n)[3] if not twn_n.empty else _ohlc(twn_d)[3]
+    sess_name = "夜盤" if not txf_n.empty else "日盤"
+    rows.append("")
+    rows.append(f"**兩地收盤（{sess_name}）**：TXF {fmt(txf_c, 0)}｜TWN {fmt(twn_c, 1)}")
     rows += [
-        f"| USD/TWD | {fx_txt} | {fx_txt} |",
         "",
         "## 2. 訊號與交易",
         "_（歷史補記，無即時監控，無訊號／交易紀錄）_",
         "",
         "## 3. 部位與損益",
-        "⚪ 空手（歷史補記）",
+        "- 測試持倉（paper）：⚪ 空手",
+        "- 真實持倉（live）：未啟用（歷史補記，無即時監控）",
+        "- 累計損益：無交易紀錄",
         "",
         "## 4. 風控與執行品質",
         "_（無交易）_",

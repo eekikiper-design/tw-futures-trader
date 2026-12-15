@@ -83,8 +83,18 @@ def ohlc(s: pd.Series) -> tuple:
     return (float(s.iloc[0]), float(s.max()), float(s.min()), float(s.iloc[-1]))
 
 
-def _fmt_row(vals, nd: int) -> str:
-    return " 開{} 高{} 低{} 收{}".format(*[fmt(x, nd) if x is not None else "-" for x in vals])
+def _sess(vals, nd: int, kind: str) -> str:
+    """把某時段 (開,高,低,收) 格式化成有意義字串：開/收/漲跌、高低、最大|Z|。"""
+    o, h, l, c = vals
+    if o is None or c is None:
+        return "-"
+    if kind == "price":
+        chg = (c - o) / o * 100 if o else 0.0
+        arrow = "漲" if chg > 0.005 else ("跌" if chg < -0.005 else "平")
+        return f"開{fmt(o, nd)} 收{fmt(c, nd)}（{arrow}{abs(chg):.2f}%）"
+    if kind == "spread":
+        return f"開{fmt(o, nd)} 收{fmt(c, nd)}（高{fmt(h, nd)}/低{fmt(l, nd)}）"
+    return f"開{fmt(o, nd)} 收{fmt(c, nd)}（最大|Z|{max(abs(h), abs(l)):.2f}）"
 
 
 def _sig_count(monitor: pd.DataFrame) -> int:
@@ -131,13 +141,23 @@ def section_1(monitor: pd.DataFrame, day: pd.Timestamp, signal: dict) -> str:
         return "_（今日無監控資料）_"
     parts = sess_rows(monitor, day)
     lines = ["| 項目 | 日盤 08:45–13:45 | 夜盤 15:00–05:00(跨日) |", "|---|---|---|"]
-    for label, col, nd in [("台指期 TXF", "txf_mid", 0), ("富台指 TWN", "twn_price", 1),
-                           ("價差 spread", "spread", 4), ("Z-score", "z", 2)]:
+    for label, col, nd, kind in [("台指期 TXF", "txf_mid", 0, "price"),
+                                 ("富台指 TWN", "twn_price", 1, "price"),
+                                 ("價差 spread", "spread", 4, "spread"),
+                                 ("Z-score", "z", 2, "z")]:
         d = ohlc(parts["day"].get(col)) if col in parts["day"].columns else (None, None, None, None)
         n = ohlc(parts["night"].get(col)) if col in parts["night"].columns else (None, None, None, None)
-        lines.append(f"| {label} |{_fmt_row(d, nd)} |{_fmt_row(n, nd)} |")
+        lines.append(f"| {label} |{_sess(d, nd, kind)} |{_sess(n, nd, kind)} |")
     fx = signal.get("usdtwd")
     lines.append(f"| USD/TWD | {fmt(fx, 3) if fx else '-'} | {fmt(fx, 3) if fx else '-'} |")
+    # 兩地市場收盤（夜盤優先，無夜盤取日盤）
+    txf_c = parts["night"]["txf_mid"].iloc[-1] if "txf_mid" in parts["night"].columns and len(parts["night"]) else \
+            (parts["day"]["txf_mid"].iloc[-1] if "txf_mid" in parts["day"].columns and len(parts["day"]) else None)
+    twn_c = parts["night"]["twn_price"].iloc[-1] if "twn_price" in parts["night"].columns and len(parts["night"]) else \
+            (parts["day"]["twn_price"].iloc[-1] if "twn_price" in parts["day"].columns and len(parts["day"]) else None)
+    sess_name = "夜盤" if "txf_mid" in parts["night"].columns and len(parts["night"]) else "日盤"
+    lines.append("")
+    lines.append(f"**兩地收盤（{sess_name}）**：TXF {fmt(txf_c, 0)}｜TWN {fmt(twn_c, 1)}")
     return "\n".join(lines)
 
 
@@ -165,10 +185,11 @@ def section_3(position: dict, summary: dict, trades: list[dict]) -> str:
     pos_txt = {"long": "🟢 做多價差（買台指期、賣富台指）",
                "short": "🔴 做空價差（賣台指期、買富台指）",
                "flat": "⚪ 空手"}.get(pos, pos)
-    lines = [f"- 目前部位：{pos_txt}"]
+    lines = [f"- 測試持倉（paper）：{pos_txt}"]
     if pos != "flat" and position.get("entry"):
         e = position["entry"]
         lines.append(f"  - 進場：價差 {e.get('spread','-')}、Z={e.get('z','-')}、{e.get('ts','-')}")
+    lines.append("- 真實持倉（live）：未啟用（ENABLE_LIVE_TRADING=false）")
     lines.append("")
     cum = summary.get("cum_pnl")
     wr = summary.get("win_rate")
