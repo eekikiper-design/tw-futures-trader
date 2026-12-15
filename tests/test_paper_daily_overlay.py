@@ -1,6 +1,17 @@
 """paper_daily 出場覆蓋層整合測試（只驗結構，不寫檔）。"""
 
-from scripts.paper_daily import apply_exit_overlay, build_record
+from pathlib import Path
+
+import pytest
+
+# TMF paper 屬「已封存」策略軌，其資料 data/taifex/ 不在價差遷移包內。
+# 缺檔時整檔 skip，讓「乾淨 clone」也能 pytest 全綠。
+pytestmark = pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[1] / "data/taifex/index/TMF_rolladj.csv").exists(),
+    reason="缺 data/taifex/index/TMF_rolladj.csv（TMF paper 資料，非價差主線）",
+)
+
+from scripts.paper_daily import apply_exit_overlay, build_record  # noqa: E402
 
 
 def test_overlay_disabled_is_passthrough():
