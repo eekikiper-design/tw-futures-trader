@@ -2,6 +2,17 @@
 
 > 換主機或重建 DSH profile 時，依此重建。所有排程 target 為 `new_once`，cwd 為 workspace。
 
+## 價差主線（TXF×TWN，現行）
+
+| Agent | 頻率 | 時間 | 工作 |
+|---|---|---|---|
+| 複核子代理 | 每天 | 08:05 | 產日報 → `verify_report.py` 複核 → 依 pass/warn/fail 通知（見 `docs/plan/PAPER_DAILY_REPORT.md §六`） |
+
+排程 prompt 要點：只讀、只寫 `reports/`/`docs/`，不改 config/src、不下單；
+Telegram 未設定時在結論註明「未通知」，不得編造。
+
+## 研究軌（封存策略，重啟時再建）
+
 | Agent | 頻率 | 時間 | 工作 |
 |---|---|---|---|
 | Research Agent | 每週一 | 18:00 | Research OS loop |
