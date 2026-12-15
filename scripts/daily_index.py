@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +69,7 @@ header h1{font-size:18px;margin:0;font-weight:600}
 #nav button{background:var(--cell);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:16px}
 #nav button:hover{background:var(--hover)}
 #title{min-width:120px;text-align:center;font-weight:600}
+#updated{color:var(--muted);font-size:12px}
 main{padding:12px 20px;max-width:1000px;margin:0 auto}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
 .dow{color:var(--muted);font-size:12px;text-align:center;padding:4px 0}
@@ -84,6 +86,7 @@ main{padding:12px 20px;max-width:1000px;margin:0 auto}
 .legend{display:flex;gap:14px;margin:10px 0;color:var(--muted);font-size:12px}
 </style></head><body>
 <header><h1>📊 價差 Paper 日報</h1>
+<span id="updated">更新於 __GENERATED__</span>
 <div id="nav"><button onclick="shift(-1)">◀</button><span id="title"></span><button onclick="shift(1)">▶</button></div></header>
 <main>
 <div class="legend"><span>🟢 pass</span><span>🟡 warn</span><span>🔴 fail</span><span>⚪ 無複核</span><span style="color:#64748b">— 無日報</span></div>
@@ -113,7 +116,7 @@ function render(){
     const it = INDEX[key];
     if(it){
       const z = (it.summary.match(/Z=([+-]?[0-9.]+)/)||[])[1];
-      html+='<div class="cell has" onclick="show(\''+key+'\')"><span class="d">'+d+'</span>'+
+      html+='<div class="cell has" data-date="'+key+'"><span class="d">'+d+'</span>'+
         '<span class="z">'+(z?'Z='+z:'')+'</span><span class="s">'+(it.summary||'')+'</span></div>';
     } else {
       html+='<div class="cell"><span class="d">'+d+'</span></div>';
@@ -132,6 +135,10 @@ function show(key){
     '<div class="sum">'+(it.summary||'（無摘要）')+'</div>';
   el.style.display="block";
 }
+document.getElementById("grid").addEventListener("click", function(e){
+  const c = e.target.closest(".cell.has");
+  if(c) show(c.getAttribute("data-date"));
+});
 render();
 </script>
 </body></html>
@@ -146,8 +153,9 @@ def main() -> int:
     (DAILY / "index.json").write_text(
         json.dumps(index, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
 
-    # 日曆介面（內嵌資料）
+    # 日曆介面（內嵌資料 + 產生時間）
     html = HTML_TEMPLATE.replace("__INDEX__", json.dumps(index, ensure_ascii=False))
+    html = html.replace("__GENERATED__", datetime.now().strftime("%Y-%m-%d %H:%M"))
     (DAILY / "index.html").write_text(html, encoding="utf-8")
 
     print(f"已產生索引：{len(index)} 天 → reports/daily/index.json + index.html")
