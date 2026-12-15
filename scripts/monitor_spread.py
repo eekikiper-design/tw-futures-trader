@@ -6,7 +6,7 @@
   - 富台指 TWN：yfinance 1 分鐘輪詢（近月 TWN-Z26.SI 等）
   - 匯率 USD/TWD：yfinance
 
-訊號（5 分鐘級回測驗證，2026-12 定案）：Z-score，進場 |Z|>2.5、出場 = 進場 Z±1.5（錨定）、-3% 停損、10 日窗
+訊號（5 分鐘級回測驗證，2026-12 定案）：Z-score，進場 |Z|>2.0、出場 = 進場 Z±1.5（錨定）、-3% 停損、10 日窗
 
 倉位管理（持久化，一筆一筆做，平倉後才能再進）：
   data/sgx/position.json = {"state":"flat|long|short","entry":{...},"ts":...}
@@ -346,7 +346,7 @@ def main() -> int:
         spread = np.log(txf_mid) - np.log(twn_price) - W_COEF * np.log(float(fx_now))
         z = (spread - baseline["mean"]) / baseline["std"]
 
-        # 倉位管理：盤中觸發（每分鐘評估；進場 ENTRY_Z=2.5，出場錨定進場 Z±1.5）
+        # 倉位管理：盤中觸發（每分鐘評估；進場 ENTRY_Z=2.0，出場錨定進場 Z±1.5）
         state = pos["state"]
         signal = None
         reason = None

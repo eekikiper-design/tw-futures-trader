@@ -141,7 +141,7 @@ def main() -> int:
         lines.append("🎯 平倉：價差回到 Z = 進場Z + 1.5")
         lines.append("   ⛔ 停損：價差跌逾 3%")
     else:
-        lines.append("🎯 進場：Z 破 +2.5 做空／破 -2.5 做多")
+        lines.append("🎯 進場：Z 破 +2.0 做空／破 -2.0 做多")
     lines.append("")
     lines.append("📌 進度：✅回測 → ✅監測 → 🔶Paper → ⬜實盤 → ⬜自動化")
 
