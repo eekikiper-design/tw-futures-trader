@@ -141,7 +141,7 @@ JS_TEMPLATE = r'''
     return "午休（夜盤 " + fmtMin(cfg.nightStart) + "）";
   }
   const TXF_SESS = { dayStart: 8 * 60 + 45, dayEnd: 13 * 60 + 45, nightStart: 15 * 60, nightEnd: 5 * 60 };
-  const TWN_SESS = { dayStart: 8 * 60 + 45, dayEnd: 13 * 60 + 45, nightStart: 14 * 60, nightEnd: 5 * 60 + 15 };
+  const TWN_SESS = { dayStart: 8 * 60 + 45, dayEnd: 13 * 60 + 50, nightStart: 14 * 60, nightEnd: 5 * 60 + 15 };
   const Session = {
     update() {
       const now = new Date();
