@@ -47,6 +47,7 @@ POSITION = Path("data/sgx/position.json")
 TRADES = Path("reports/paper/paper_trades.csv")
 SUMMARY = Path("reports/paper/paper_summary.json")
 TXF_NOTIONAL = 9_000_000  # 台指期 1 口名目（台股 45000 × 200），供台幣 P&L 換算
+MARGIN_TWD = 1_300_000    # 1 組價差原始保證金（TXF 40 萬 + 18×MTWN 5 萬，見 config/spread.yaml margin）
 
 ENTRY_Z = 2.0          # 盤中進場門檻（追求高報酬：全期 CAGR +10.4%/年、夏普 2.02；OOS +5256bp、年化 24.2%、MDD -3.22%）
 EXIT_REVERSION = 1.5   # 出場 = 進場 Z ± 1.5（錨定實際進場 Z，非固定水位）
@@ -440,8 +441,26 @@ def main() -> int:
             pos["state"] = state
             pos["ts"] = now
             save_position(pos)
-            msg = (f"{signal}\nTXF={txf_mid:.0f} TWN={twn_price:.1f}{'(估)' if twn_est else ''} "
-                   f"價差={float(spread):.4f}")
+            # 通知內容（交易者角度：持倉成本 / 平倉損益 / 投入回報）
+            if reason == "entry":
+                notional = txf_mid * 200
+                msg = (f"{signal}\n"
+                       f"雙腿：TXF {txf_mid:,.0f}（1口）｜MTWN {twn_price:,.1f}（18口）\n"
+                       f"價差 {float(spread):.5f}｜名目 ≈ NT${notional/1e4:,.0f}萬｜保證金 ≈ NT${MARGIN_TWD/1e4:,.0f}萬")
+            else:  # revert / stop：平倉損益 + 累計
+                pnl_twd = pnl * TXF_NOTIONAL
+                ret = pnl_twd / MARGIN_TWD * 100
+                cum = {}
+                try:
+                    cum = json.loads(SUMMARY.read_text(encoding="utf-8"))
+                except Exception:
+                    pass
+                wr = cum.get("win_rate")
+                msg = (f"{signal}\n"
+                       f"雙腿：TXF {txf_mid:,.0f}｜MTWN {twn_price:,.1f}\n"
+                       f"價差 {float(spread):.5f}\n"
+                       f"💰 平倉損益：{pnl*1e4:+.1f}bp = NT${pnl_twd:+,.0f}（報酬率 {ret:+.2f}% 保證金）\n"
+                       f"📊 累計：{cum.get('trades', 0)} 筆｜勝率 {f'{wr*100:.0f}%' if wr is not None else '-'}｜NT${cum.get('cum_pnl_twd', 0):+,.0f}")
             send_telegram(msg)  # 通知「你」
 
         # 寫最新狀態（含心跳，供 agent/watchdog 讀）
