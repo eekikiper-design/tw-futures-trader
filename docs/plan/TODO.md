@@ -27,7 +27,7 @@
 | B3 | Mac mini IP（或主機名） | 讀取另一台進度、AI 層 | ❌ 未知 |
 | B4 | `data/` 歷史資料（約 1 GB）＋ `journal.sqlite` | 回測、對帳 | ❌ 僅 repo 內 168 MB |
 | B5 | 既有回測的輸出/參數集（若在另一個 repo） | 對照 parity | ❌ 未取得 |
-| B6 | **CA 憑證啟動**（`SJ_CA_PATH`/`SJ_CA_PASSWD` 已填，但帳號 `signed=false`） | 上實盤前置 gate：`api.margin()` 查保證金、真實下單都需先 `activate_ca()` | 🔴 未啟動 → margin 查詢回 406 |
+| B6 | **CA 憑證啟動** | 上實盤前置 gate：`api.margin()` 查保證金、真實下單都需 `signed=true` | 🔶 憑證已接（pfx `C:\ekey\...\Sinopac.pfx` + 密碼正確、`activate_ca`=True），但 `signed` 仍 false、margin 仍 406 → **待確認：API Key 是否開「帳務/交易」權限、帳號是否完成電子交易簽署** |
 
 ## C. 系統應辦（含順序）
 
