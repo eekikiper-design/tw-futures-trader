@@ -7,7 +7,7 @@ rem    1. MDC 富台指報價橋接  (spf-twn\twn_quote.py --root TWN)
 rem    2. 價差監控 daemon      (monitor_spread.py --daemon → 寫 spread_signal.json)
 rem    3. 監控網頁 8791       (http.server → txf_vs_twn_live.html)
 rem
-rem  網頁：http://127.0.0.1:8791/txf_vs_twn_live.html
+rem  網頁：http://127.0.0.1:8791/sgx/txf_vs_twn_live.html
 rem  停止：關閉三個視窗，或 taskkill /F /IM python.exe
 rem  ---------------------------------------------------------------------------
 rem  注意：
@@ -45,7 +45,7 @@ echo     MDC 富台指報價      -^> logs\mdc.log
 echo     價差監控 daemon     -^> logs\monitor.log
 echo     監控網頁 8791       -^> logs\web.log
 echo.
-echo   網頁： http://127.0.0.1:8791/txf_vs_twn_live.html
+echo   網頁： http://127.0.0.1:8791/sgx/txf_vs_twn_live.html
 echo   停止： taskkill /F /IM python.exe
 echo.
 pause
