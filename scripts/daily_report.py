@@ -19,6 +19,7 @@ import argparse
 import csv
 import json
 import re
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -64,16 +65,17 @@ def fmt(x, nd=0) -> str:
 
 
 def sess_rows(df: pd.DataFrame, day: pd.Timestamp) -> dict[str, pd.DataFrame]:
-    """把 monitor 流水按「日盤 / 夜盤」切開（夜盤含跨日 00:00–05:00）。"""
+    """把 monitor 流水按「日盤 / 夜盤」切開（夜盤跨日 d0 15:00 → d1 05:00）。"""
     d0 = day.normalize()
     d1 = d0 + pd.Timedelta(days=1)
-    mask = (df["ts"] >= d0) & (df["ts"] < d1)
-    sub = df[mask]
-    hhmm = sub["ts"].dt.hour * 100 + sub["ts"].dt.minute
-    day_mask = (hhmm >= 845) & (hhmm <= 1345)
-    # 夜盤 = 15:00–23:59（當日）＋ 00:00–05:00（隔日，屬前一交易日夜盤）
-    night_mask = (hhmm >= 1500) | (hhmm < 500)
-    return {"day": sub[day_mask], "night": sub[night_mask]}
+    # 日盤：d0 08:45–13:45
+    day_mask = (df["ts"] >= d0) & (df["ts"] < d1) & \
+               (df["ts"].dt.hour * 100 + df["ts"].dt.minute >= 845) & \
+               (df["ts"].dt.hour * 100 + df["ts"].dt.minute <= 1345)
+    # 夜盤：d0 15:00 → d1 05:00（跨午夜，含隔日 00:00–05:00）
+    night_mask = (df["ts"] >= d0 + pd.Timedelta(hours=15)) & \
+                 (df["ts"] < d1 + pd.Timedelta(hours=5))
+    return {"day": df[day_mask], "night": df[night_mask]}
 
 
 def ohlc(s: pd.Series) -> tuple:
@@ -118,12 +120,16 @@ def section_0(signal: dict, monitor: pd.DataFrame, summary: dict,
               quality: dict) -> str:
     z = signal.get("z")
     pos = signal.get("position", "flat")
-    # 狀態燈
+    # 狀態燈（log 錯誤 與 報價停滯 分開；報價停滯只在交易時段才亮燈，盤前/盤後休市屬正常）
     age = quality.get("quote_age_sec")
     errs = quality.get("log_errors", 0)
-    if errs > 0 or (age is not None and age > 3600):
-        light, why = "🔴", "log 有錯誤/報價停滯>60 分"
-    elif (age is not None and age > 120) or signal.get("pre_alert"):
+    hm = datetime.now().hour * 100 + datetime.now().minute
+    in_session = (845 <= hm <= 1345) or (hm >= 1500) or (hm < 500)
+    if errs > 0:
+        light, why = "🔴", "monitor.log 有錯誤"
+    elif in_session and age is not None and age > 3600:
+        light, why = "🔴", "報價停滯>60 分"
+    elif (in_session and age is not None and age > 120) or signal.get("pre_alert"):
         light, why = "🟡", "報價停滯>2 分 或 接近門檻"
     else:
         light, why = "🟢", "正常"
@@ -236,7 +242,9 @@ def section_6(monitor: pd.DataFrame) -> str:
 def section_7(quality: dict, signal: dict) -> str:
     items = []
     age = quality.get("quote_age_sec")
-    if age is not None and age > 120:
+    hm = datetime.now().hour * 100 + datetime.now().minute
+    in_session = (845 <= hm <= 1345) or (hm >= 1500) or (hm < 500)
+    if in_session and age is not None and age > 120:
         items.append("- [ ] 富台指報價停滯 >2 分，確認 MDC 橋接是否在跑（`run_monitor.cmd`）")
     if signal.get("twn_source") and signal.get("twn_source") != "mdc":
         items.append("- [ ] 富台指回退 yfinance，檢查 MDC 連線")
@@ -248,6 +256,10 @@ def section_7(quality: dict, signal: dict) -> str:
 
 
 def main() -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", default=datetime.now().strftime("%Y-%m-%d"))
     args = ap.parse_args()
@@ -281,6 +293,7 @@ def main() -> int:
         "",
         "## 0. 一句話摘要",
         section_0(signal, monitor, summary, quality),
+        "> 註：§0 的 Z 為 signal.json 即時值；§1 的 Z 為該時段 OHLC（時間窗不同）。",
         "",
         "## 1. 市場與價差",
         section_1(monitor, day, signal),

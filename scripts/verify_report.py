@@ -193,7 +193,17 @@ def _grade(name: str, reported, truth, warn_band, fail_band, higher_better=True)
             "delta": round(delta, 6), "result": result}
 
 
+def _in_session(now: datetime) -> bool:
+    """是否在交易時段（日盤 08:45–13:45 / 夜盤 15:00–05:00）。"""
+    hm = now.hour * 100 + now.minute
+    return (845 <= hm <= 1345) or (hm >= 1500) or (hm < 500)
+
+
 def main() -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", default=datetime.now().strftime("%Y-%m-%d"))
     args = ap.parse_args()
@@ -247,10 +257,16 @@ def main() -> int:
             checks.append(_grade("spread", signal.get("spread"), truth_z["spread"],
                                  0.001, 0.003))
 
-    # 4) 資料品質（quote.json 新鮮度；>120s warn、>3600s fail）
+    # 4) 資料品質（quote.json 新鮮度）
+    #    盤中：>120s warn、>3600s fail；盤前/盤後休市報價本就靜止 → skip（避免 08:00 系統性誤報）
     age = quality.get("quote_age_sec")
     if age is not None:
-        checks.append(_grade("quote_age_sec", age, 0, TOL["quote_age"][0], TOL["quote_age"][1]))
+        if _in_session(datetime.now()):
+            checks.append(_grade("quote_age_sec", age, 0, TOL["quote_age"][0], TOL["quote_age"][1]))
+        else:
+            checks.append({"item": "quote_age_sec", "report": round(age, 1), "recomputed": 0,
+                           "delta": None, "result": "skip",
+                           "note": "盤前/盤後休市，報價靜止屬正常"})
     checks.append({"item": "log_errors", "report": None,
                    "recomputed": quality["log_errors"],
                    "delta": None,
