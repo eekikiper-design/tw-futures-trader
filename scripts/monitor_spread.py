@@ -45,6 +45,7 @@ OUT_CSV = Path("data/sgx/spread_monitor.csv")
 OUT_JSON = Path("reports/sgx/spread_signal.json")
 POSITION = Path("data/sgx/position.json")
 TRADES = Path("reports/paper/paper_trades.csv")
+SUMMARY = Path("reports/paper/paper_summary.json")
 TXF_NOTIONAL = 9_000_000  # 台指期 1 口名目（台股 45000 × 200），供台幣 P&L 換算
 
 ENTRY_Z = 2.0          # 盤中進場門檻（追求高報酬：全期 CAGR +10.4%/年、夏普 2.02；OOS +5256bp、年化 24.2%、MDD -3.22%）
@@ -136,6 +137,36 @@ def append_trade(entry_ts: str, exit_ts: str, direction: str, entry_spread: floa
                     f"{entry_spread:.5f}", f"{exit_spread:.5f}", f"{entry_z}", f"{exit_z}",
                     f"{entry_txf:.1f}", f"{entry_twn:.1f}", f"{exit_txf:.1f}", f"{exit_twn:.1f}",
                     f"{pnl:.5f}", f"{pnl * TXF_NOTIONAL:.0f}", reason])
+
+
+def update_paper_summary() -> None:
+    """出場後重算 paper_summary.json（筆數/勝率/累計 P&L/MDD，供日報與複核讀）。"""
+    import csv
+    if not TRADES.exists():
+        return
+    with open(TRADES, encoding="utf-8") as f:
+        trades = list(csv.DictReader(f))
+    if not trades:
+        return
+    pnls = [float(t["pnl"]) for t in trades if t.get("pnl") not in (None, "")]
+    pnls_twd = [float(t["pnl_twd"]) for t in trades if t.get("pnl_twd") not in (None, "")]
+    wins = [p for p in pnls if p > 0]
+    losses = [p for p in pnls if p <= 0]
+    cum = np.cumsum(pnls) if pnls else []
+    peak = np.maximum.accumulate(cum) if len(cum) else []
+    dd = cum - peak if len(cum) else []
+    summary = {
+        "asof": datetime.now().isoformat(timespec="seconds"),
+        "trades": len(trades),
+        "win_rate": (len(wins) / len(pnls)) if pnls else None,
+        "avg_win": (sum(wins) / len(wins)) if wins else 0.0,
+        "avg_loss": (sum(losses) / len(losses)) if losses else 0.0,
+        "cum_pnl": round(sum(pnls), 5) if pnls else 0.0,
+        "cum_pnl_twd": round(sum(pnls_twd), 0) if pnls_twd else 0.0,
+        "max_drawdown": round(float(dd.min()), 5) if len(dd) else 0.0,
+    }
+    SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    SUMMARY.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def send_telegram(text: str) -> bool:
@@ -400,6 +431,7 @@ def main() -> int:
                     exit_txf=cur_vals.get("txf"), exit_twn=cur_vals.get("twn"),
                     pnl=pnl, reason=reason,
                 )
+                update_paper_summary()   # 出場後即時更新累計摘要
                 pos["exit"] = cur_vals   # 出場值
             else:
                 # 進場：記錄 entry，清空上次 exit
