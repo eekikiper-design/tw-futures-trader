@@ -37,9 +37,10 @@ JS_TEMPLATE = r'''
     cost: 0.0003, stopPct: 0.03, refreshMs: 60000,
   };
 
-  // 時區：依瀏覽器時區動態算偏移（秒），把「真實 UTC」→「當地牆鐘」給 lightweight-charts（不硬編碼）
-  const TZ_SHIFT = -new Date().getTimezoneOffset() * 60;
-  const shiftTime = (t) => t + TZ_SHIFT;
+  // 時區：lightweight-charts 會自行依瀏覽器時區顯示，直接給「真實 UTC epoch」即可。
+  // 資料在 Python 端已用 tz_localize("Asia/Taipei").timestamp() 存成 UTC epoch，
+  // 這裡不再預先偏移（舊的 +TZ_SHIFT 會跟 lightweight-charts 的本地時區顯示疊加，造成 +8h 時間差）。
+  const shiftTime = (t) => t;
   const shiftSeries = (s) => s.map((x) => ({ time: shiftTime(x.time), value: x.value }));
   const shiftMarkers = (ms) => ms.map((x) => ({ ...x, time: shiftTime(x.time) }));
 
