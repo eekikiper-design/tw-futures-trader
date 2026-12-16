@@ -178,8 +178,10 @@ JS_TEMPLATE = r'''
     setInterval(Session.update, 30000);
 
     const c1 = createPanel("c1", "26vh");
-    c1.addLineSeries({ color: THEME.series.txf, lineWidth: 1 }).setData(shiftSeries(DATA.txf));
-    c1.addLineSeries({ color: THEME.series.twn, lineWidth: 1 }).setData(shiftSeries(DATA.twn));
+    const txfSeries = c1.addLineSeries({ color: THEME.series.txf, lineWidth: 1 });
+    txfSeries.setData(shiftSeries(DATA.txf));
+    const twnSeries = c1.addLineSeries({ color: THEME.series.twn, lineWidth: 1 });
+    twnSeries.setData(shiftSeries(DATA.twn));
 
     const c2 = createPanel("c2", "20vh");
     const spread = c2.addLineSeries({ color: THEME.series.spread, lineWidth: 1 });
@@ -217,6 +219,11 @@ JS_TEMPLATE = r'''
         if (sig.spread != null && sig.ts) spread.update({ time: shiftTime(t), value: sig.spread });
         if (sig.z != null && sig.ts) z.update({ time: shiftTime(t), value: sig.z });
         if (sig.position != null && sig.ts) holding.update({ time: shiftTime(t), value: sig.position !== "flat" ? 1 : 0 });
+        // 正規化走勢（面板一）也即時更新：TXF/TWN 用同一基準重定基
+        if (sig.txf_mid != null && sig.ts && DATA.init.txf_base)
+          txfSeries.update({ time: shiftTime(t), value: sig.txf_mid / DATA.init.txf_base });
+        if (sig.twn_price != null && sig.ts && DATA.init.twn_twd_base)
+          twnSeries.update({ time: shiftTime(t), value: sig.twn_price * (sig.usdtwd || 0) / DATA.init.twn_twd_base });
       } catch (e) {}
     }
     refresh();
@@ -299,7 +306,7 @@ def load_5min(mean, std):
     twn_twd = both.twn.values * fx_hist_cut
     txf_n = both.txf.values / both.txf.values[0]
     twn_n = twn_twd / twn_twd[0]
-    return both, spread.values, z, ma_5min, txf_n, twn_n
+    return both, spread.values, z, ma_5min, txf_n, twn_n, float(both.txf.values[0]), float(twn_twd[0])
 
 
 def load_paper():
@@ -325,7 +332,7 @@ def load_paper():
 
 def main() -> int:
     mean, std = load_baseline()
-    both, spread, z, ma_5min, txf_n, twn_n = load_5min(mean, std)
+    both, spread, z, ma_5min, txf_n, twn_n, txf_base, twn_twd_base = load_5min(mean, std)
     pos, sig, summ, trades = load_paper()
 
     # 序列轉 lightweight-charts 格式（分鐘級需用 UNIX 時間戳「秒」，不能用字串）
@@ -461,7 +468,8 @@ def main() -> int:
         "spec": {"txfMult": 200, "twnMult": 40, "twnLots": 2, "mtwnMult": 4, "mtwnLots": 18},
         "trades": trades_js,
         "init": {"pos": pos_init, "entry": entry_ts or "", "spread": spread_init, "z": z_init,
-                 "pnl": pnl_init, "stop": stop_init, "cum": cum_init},
+                 "pnl": pnl_init, "stop": stop_init, "cum": cum_init,
+                 "txf_base": txf_base, "twn_twd_base": twn_twd_base},
         "value": {"hedge12": val12, "hedge18": val18},
     }
 
