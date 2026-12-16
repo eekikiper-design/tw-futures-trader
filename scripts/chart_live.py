@@ -119,13 +119,12 @@ JS_TEMPLATE = r'''
     },
   };
 
-  // 即時更新：訊號 ts（本地字串）→ UNIX 秒（對齊 5 分鐘）
+  // 即時更新：訊號 ts（台北時間字串）→ 牆鐘 epoch（對齊 5 分鐘）
   function r5unix(s) {
     const d = s.slice(0, 10), h = s.slice(11, 13), m = s.slice(14, 16);
     const m5 = String(Math.floor(+m / 5) * 5).padStart(2, "0");
-    // 用「當地時區」解析 signal 的台北時間字串 → 真實 UTC（之後 shiftTime 再轉回牆鐘）
-    const dt = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), +h, +m5, 0);
-    return Math.floor(dt.getTime() / 1000);
+    // 固定交易所時間：把台北時間字串「當成 UTC」→ 牆鐘 epoch（與 Python ts() 一致）
+    return Math.floor(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), +h, +m5, 0) / 1000);
   }
 
   // 兩地市場開盤時間（Asia/Taipei，分鐘制；夜盤跨午夜）
@@ -323,9 +322,10 @@ def main() -> int:
     pos, sig, summ, trades = load_paper()
 
     # 序列轉 lightweight-charts 格式（分鐘級需用 UNIX 時間戳「秒」，不能用字串）
+    # 固定顯示「交易所時間（Asia/Taipei）」：把台灣牆鐘「當成 UTC」存 epoch，
+    # lightweight-charts 以 UTC 顯示 → 即台灣牆鐘，不受瀏覽器時區影響。
     def ts(t):
-        # 存真實 UTC 時間戳；顯示時由前端 JS 依瀏覽器時區動態偏移
-        return int(t.tz_localize("Asia/Taipei").timestamp())
+        return int(t.timestamp())
 
     txf_series = [{"time": ts(t), "value": round(float(txf_n[i]), 4)} for i, t in enumerate(both.index)]
     twn_series = [{"time": ts(t), "value": round(float(twn_n[i]), 4)} for i, t in enumerate(both.index)]
