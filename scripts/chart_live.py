@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import csv
 import json
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -343,11 +342,13 @@ def main() -> int:
     z_series = [{"time": ts(t), "value": round(float(z[i]), 3)} for i, t in enumerate(both.index)]
 
     # 進出場箭頭（from paper_trades.csv，時間對齊到 5 分鐘）
+    # 注意：marker 時間戳要跟 series 一樣用「牆鐘當 UTC」（pd.Timestamp 對 naive 用 UTC），
+    # 不能用 datetime.fromisoformat().timestamp()（那會用「本機時區」，差 8 小時）
     markers = []
     for tr in trades:
         try:
-            e = int(datetime.fromisoformat(tr["entry_ts"]).timestamp())
-            x = int(datetime.fromisoformat(tr["exit_ts"]).timestamp())
+            e = int(pd.Timestamp(tr["entry_ts"]).timestamp())
+            x = int(pd.Timestamp(tr["exit_ts"]).timestamp())
         except Exception:
             continue
         d_ = tr["dir"]
@@ -361,7 +362,7 @@ def main() -> int:
     open_dir = pos.get("state", "flat")
     if open_dir != "flat" and pos.get("entry", {}).get("ts"):
         try:
-            e_ts = int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp())
+            e_ts = int(pd.Timestamp(pos["entry"]["ts"]).timestamp())
             markers.append({
                 "time": e_ts,
                 "position": "belowBar" if open_dir == "long" else "aboveBar",
@@ -376,13 +377,13 @@ def main() -> int:
     holding_periods = []
     for tr in trades:
         try:
-            holding_periods.append((int(datetime.fromisoformat(tr["entry_ts"]).timestamp()),
-                                    int(datetime.fromisoformat(tr["exit_ts"]).timestamp())))
+            holding_periods.append((int(pd.Timestamp(tr["entry_ts"]).timestamp()),
+                                    int(pd.Timestamp(tr["exit_ts"]).timestamp())))
         except Exception:
             pass
     if open_dir != "flat" and pos.get("entry", {}).get("ts"):
         try:
-            holding_periods.append((int(datetime.fromisoformat(pos["entry"]["ts"]).timestamp()),
+            holding_periods.append((int(pd.Timestamp(pos["entry"]["ts"]).timestamp()),
                                     ts(both.index[-1])))
         except Exception:
             pass
