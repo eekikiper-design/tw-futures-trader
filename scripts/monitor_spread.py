@@ -314,7 +314,21 @@ def main() -> int:
     import shioaji as sj
     api = sj.Shioaji()
     api.login(api_key=os.environ["SJ_API_KEY"].strip(), secret_key=os.environ["SJ_SEC_KEY"].strip())
-    txf = api.contracts.futures("TXF")[0]
+    # 近月契約選擇：跳過「已到期/當日已交割」的契約（換月日夜盤要自動換次月）
+    _cands = api.contracts.futures("TXF")
+    _now = pd.Timestamp.now()
+    txf = None
+    for _c in _cands:
+        _ltd = pd.Timestamp(getattr(_c, "last_trading_date", pd.NaT))
+        if pd.isna(_ltd):
+            txf = _c
+            break
+        # 最後交易日「當天」14:00 後（夜盤）已換次月 → 條件不成立，往下找
+        if _ltd > _now.normalize() or (_ltd == _now.normalize() and _now.hour < 14):
+            txf = _c
+            break
+    if txf is None:
+        txf = _cands[0]
     print(f"TXF 近月 = {txf.code}")
 
     txf_latest = {}

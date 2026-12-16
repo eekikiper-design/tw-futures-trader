@@ -273,6 +273,14 @@ def load_5min(mean, std):
     twn5 = twn.resample("5min").last().dropna()
     both = pd.concat([txf5, twn5], axis=1, join="inner").dropna()
     both.columns = ["txf", "twn"]
+    # 合併即時監控的近期 5 分棒（spread_monitor.csv）：補上「1 分 K 還沒回補」的今天
+    mon_path = d / "data/sgx/spread_monitor.csv"
+    if mon_path.exists():
+        mon = pd.read_csv(mon_path, parse_dates=["ts"]).set_index("ts")
+        mon = mon[["txf_mid", "twn_price"]].dropna()
+        mon = mon.resample("5min").last().dropna()
+        mon.columns = ["txf", "twn"]
+        both = pd.concat([both, mon[~mon.index.isin(both.index)]]).sort_index()
     fx = yf.Ticker("TWD=X").history(start="2023-06-01", timeout=15)["Close"]
     fx.index = fx.index.tz_localize(None).normalize()
     fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
