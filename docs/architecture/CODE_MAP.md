@@ -27,12 +27,12 @@
 | 功能 | 程式（檔案:行） | 覆蓋 | 說明 |
 |---|---|:---:|---|
 | TXF 行情（Shioaji） | `src/tw_futures/data/shioaji_feed.py`、`broker/shioaji.py` | ✅ | 訂閱、kbars、tick callback 都有 |
-| TWN 行情（富台指） | `scripts/monitor_spread.py:37`（`import yfinance`）、`data/sgx_twn.py:39` | 🔶 | **只有 yfinance**；日盤凍結 → `data/session.py:18` 把日盤關掉 |
+| TWN 行情（富台指） | `monitor/shioaji_quote.py`（`_fetch_twn`：MDC 優先、yfinance 回退）、`data/sgx_twn.py`（歷史） | ✅ | **MDC 即時（永豐海期 API → `spf-twn/quote.json`）優先**，過期 >60s 才 yfinance 回退；日盤已重開 |
 | 匯率 | `data/fx.py:36`（FinMind）、`monitor_spread.py` | ✅ | |
 | tick → K 棒 | `data/aggregator.py` | ✅ | 引擎路徑用；腳本路徑直接輪詢 1 分 K |
 | 資料品質（串流） | `stream_quality.py` | 🔶 | 只掛在 LiveEngine；腳本沒用 |
 | 資料品質（CSV） | `quality_gate.py`、`data/requirements.py` | ✅ | |
-| 價差 / Z 指標 | `scripts/monitor_spread.py:50-55`（常數）、`:318` | 🔶 | **寫在腳本裡，不是 `strategy/`**；無法被回測與 live 共用 |
+| 價差 / Z 指標 | `monitor/signal.py`（`compute_spread`/`decide_signal`） | 🔶 | **已抽成純函數**（2026-12-17，有單元測試），但未進 `strategy/`；回測/live 共用尚未接上 |
 | 策略介面 | `strategy/base.py` + 7 家族（`ma_cross`、`mean_reversion`、`pbd`、`market_profile_80`、`opening_range_breakout`、`range_reversal`、`rsi_kd_macd`） | 🔶 | 7 個都在，但**價差策略不在其中** |
 | 特徵/指標庫 | `features/*`（atr、bollinger、kd、macd、rsi、opening_range、prior_day、weekly_vp） | ✅ | 同上：引擎路徑用 |
 | 風控（口數/保證金/時段/日虧） | `risk/manager.py:102-195` | 🔶 | 完整，但**價差腳本完全沒呼叫** |
