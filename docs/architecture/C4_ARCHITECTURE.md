@@ -2,6 +2,12 @@
 
 > 使用 `c4-architecture` skill；Mermaid C4 語法。  
 > 現況與目標分開，避免把尚未實作的 DataHub/FeatureStore 畫成已完成。
+>
+> **本目錄是現況架構的唯一入口**。頂層的 [../ARCHITECTURE.md](../ARCHITECTURE.md) 已封存（個股期貨引擎，2026-11-29 停用）。
+> 三份總覽分工（各司其職，互補不重複）：
+> - [PROJECT_MAP.md](PROJECT_MAP.md) — 端到端分層（L0-L7）
+> - [FUNCTIONAL_ARCHITECTURE.md](FUNCTIONAL_ARCHITECTURE.md) — 功能責任＋三層（L1 交易核心 / L2 AI 監管 / L3 人）
+> - [CODE_MAP.md](CODE_MAP.md) — 程式碼對應＋覆蓋度＋精簡方案
 
 | 文件 | 內容 | 對象 |
 |---|---|---|

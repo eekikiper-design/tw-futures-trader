@@ -24,6 +24,8 @@
 
 ### 1.1 L1 交易核心
 
+> ⚠️ **判讀提醒（2026-12-17）**：下表「✅/🔶」反映「有沒有這個能力」，但注意**管線 A（個股期貨引擎）已於 2026-11-29 封存**，實際每天在跑的是**管線 B（價差腳本，見 §2）**。凡標「引擎路徑／引擎有」的能力，屬封存的管線 A，價差腳本未必用到。
+
 | 功能 | 程式（檔案:行） | 覆蓋 | 說明 |
 |---|---|:---:|---|
 | TXF 行情（Shioaji） | `src/tw_futures/data/shioaji_feed.py`、`broker/shioaji.py` | ✅ | 訂閱、kbars、tick callback 都有 |
@@ -534,6 +536,12 @@ syn = TXF − (18 × 4 × FX / 200) × MTWN
 | **M6** | 排程切換：`monitor_spread` 退役，改由 `python -m tw_futures live` 跑價差 | `config/spread.yaml` | paper 一週，訊號與舊腳本一致 |
 | **M7** | AI 監看改讀 journal + status（不再讀 `signal.json`） | `alerts.py`、`agent` | AI 監看得開率 100%、無重複通知 |
 
+> **M1–M7 進度（2026-12-17）**：
+> - ✅ **M3 完成**：`QuoteSource` 抽象（`monitor/quote_source.py` + `ShioajiMdcQuoteSource`）。
+> - 🔶 **M5 部分**：`SpreadBroker`（兩腿＋legging）已寫（`broker/spread_broker.py`，有單元測試），未接 live、無 `SpreadSpec`。
+> - 🔶 **M2 部分**：價差 Z 邏輯已抽到 `monitor/signal.py`（純函數），未進 `strategy/`。
+> - ⬜ **M1/M4/M6/M7 未做**：`SpreadSpec`、`PaperSpreadBroker`、排程切換、AI 改讀 journal。
+
 ### 8.6 需要的測試（先寫，再實作）
 
 | 測試 | 內容 | 為什麼 |
@@ -561,6 +569,8 @@ syn = TXF − (18 × 4 × FX / 200) × MTWN
 ---
 
 ## 9. 部署視圖：兩台機器（已在你的網域內）
+
+> **現況（2026-12-17）**：目前是**單機 Windows** 跑監控，富台指已改接本機 **MDC 即時報價**（`spf-twn/quote.json`），不再是「MTWN API 待辦」。下面「兩台機器」是**未來無人值守的目標部署**，尚未實作。
 
 你說網域內另有一台 **Mac mini 裝了 DSH**，MTWN 即時 API 待辦中。那正好把「無人值守」缺的兩個角色補上：
 

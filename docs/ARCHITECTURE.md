@@ -1,5 +1,8 @@
 # 架構與設計決策
 
+> ⚠️ **已封存（2026-12-17）**：本文件描述 v0.1.0「個股期貨引擎」架構，該引擎已於 2026-11-29 封存（見 [ARCHIVE_2026-11-29.md](ARCHIVE_2026-11-29.md)）。
+> 現況架構（TXF×TWN 價差）請看 [docs/architecture/](architecture/)：入口是 [C4_ARCHITECTURE.md](architecture/C4_ARCHITECTURE.md)、功能責任見 [FUNCTIONAL_ARCHITECTURE.md](architecture/FUNCTIONAL_ARCHITECTURE.md)、程式碼對應見 [CODE_MAP.md](architecture/CODE_MAP.md)。
+
 本文件說明 `tw-futures-trader` v0.1.0 的設計、假設、與先前研究藍圖的關係。
 
 ---
