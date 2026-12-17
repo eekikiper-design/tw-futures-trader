@@ -102,6 +102,11 @@ def query_real_margin() -> dict:
         }
     except Exception as exc:
         return {"error": f"api.margin 失敗：{exc}"}
+    finally:
+        try:
+            api.logout()
+        except Exception:
+            pass
 
 
 def send_telegram(text: str) -> bool:
