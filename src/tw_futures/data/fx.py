@@ -10,10 +10,12 @@ import os
 import urllib.parse
 import urllib.request
 from datetime import date, timedelta
+from pathlib import Path
 
 import pandas as pd
 
 BASE = "https://api.finmindtrade.com/api/v4/data"
+FX_CACHE = Path("data/sgx/usdtwd_daily.csv")
 
 
 def fetch_usd_twd(days: int = 40, token: str = "") -> pd.Series:
@@ -47,3 +49,30 @@ def fetch_usd_twd(days: int = 40, token: str = "") -> pd.Series:
     df["mid"] = (df["spot_buy"] + df["spot_sell"]) / 2
     df["date"] = pd.to_datetime(df["date"])
     return df.set_index("date")["mid"].sort_index()
+
+
+def load_fx_daily(days: int = 40, cache: Path = FX_CACHE) -> pd.Series:
+    """USD/TWD 日資料（FinMind 台銀即期中價），有近期快取就用；失敗回退舊快取。
+
+    抓取失敗時回退到舊快取（即使過期），避免監控因網路瞬斷崩潰。
+    """
+    now = pd.Timestamp.now()
+    cached = None
+    if cache.exists():
+        try:
+            cached = pd.read_csv(cache, index_col=0, parse_dates=True).squeeze()
+            if len(cached) and (now.normalize() - cached.index[-1].normalize()).days <= 1:
+                return cached
+        except Exception:
+            cached = None
+    try:
+        fx = fetch_usd_twd(days)
+        if len(fx):
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            fx.to_csv(cache)
+            return fx
+    except Exception:
+        pass
+    if cached is not None and len(cached):
+        return cached
+    raise RuntimeError("USD/TWD 匯率無快取且 FinMind 抓取失敗")

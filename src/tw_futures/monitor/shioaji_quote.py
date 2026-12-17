@@ -14,17 +14,19 @@ from pathlib import Path
 
 import pandas as pd
 
+from tw_futures.data.fx import load_fx_daily
+
 from .quote_source import Quote, QuoteSource
 
 # 與 monitor_spread.py 一致的常數
 BID_STALE_SEC = 60          # TXF bid/ask 停滯秒數 → 重新訂閱
 MDC_STALE_SEC = 60          # quote.json 過期秒數 → yfinance 回退
-FX_CACHE = Path("data/sgx/usdtwd_daily.csv")
 
 # MDC 橋接檔（spf-twn/twn_quote.py 寫入）；預設 workspace/spf-twn/quote.json
+# 注意：本檔在 src/tw_futures/monitor/，要往上 4 層才到 workspace（default-workspace）。
 MDC_QUOTE_JSON = Path(
     os.environ.get("MDC_QUOTE_JSON")
-    or str(Path(__file__).resolve().parents[3] / "spf-twn" / "quote.json")
+    or str(Path(__file__).resolve().parents[4] / "spf-twn" / "quote.json")
 )
 
 # yfinance 富台指近月符號（MDC 缺檔/過期時回退）
@@ -76,7 +78,7 @@ class ShioajiMdcQuoteSource(QuoteSource):
         api.subscribe(self._txf, quote_type=sj.QuoteType.BidAsk)
         time.sleep(3)
 
-        self._fx_daily = self._load_fx()
+        self._fx_daily = load_fx_daily()
 
     # ------------------------------------------------------------------ 抓價
     def fetch(self) -> Quote:
@@ -137,31 +139,6 @@ class ShioajiMdcQuoteSource(QuoteSource):
             return float(self._fx_daily.iloc[-1])
         except Exception:
             return None
-
-    def _load_fx(self):
-        """USD/TWD 日資料（FinMind 台銀即期中價），有近期快取就用；失敗回退舊快取。"""
-        now = pd.Timestamp.now()
-        cached = None
-        if FX_CACHE.exists():
-            try:
-                cached = pd.read_csv(FX_CACHE, index_col=0, parse_dates=True).squeeze()
-                if len(cached) and (now.normalize() - cached.index[-1].normalize()).days <= 1:
-                    return cached
-            except Exception:
-                cached = None
-        try:
-            from tw_futures.data.fx import fetch_usd_twd
-
-            fx = fetch_usd_twd(40)
-            if len(fx):
-                FX_CACHE.parent.mkdir(parents=True, exist_ok=True)
-                fx.to_csv(FX_CACHE)
-                return fx
-        except Exception as exc:
-            print(f"[fx] FinMind 失敗，回退快取：{type(exc).__name__}: {exc}", file=sys.stderr)
-        if cached is not None and len(cached):
-            return cached
-        raise RuntimeError("USD/TWD 匯率無快取且 FinMind 抓取失敗")
 
     def _fetch_twn(self) -> dict:
         """富台指即時價：優先 MDC 橋接，過期/缺檔才回退 yfinance。"""

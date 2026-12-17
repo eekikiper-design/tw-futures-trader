@@ -34,12 +34,13 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import yfinance as yf
 from dotenv import load_dotenv
 
 sys.path.insert(0, str(Path("src").resolve()))
 from tw_futures.data.calendar import load_trading_dates  # noqa: E402
+from tw_futures.data.fx import load_fx_daily  # noqa: E402
 from tw_futures.data.session import in_monitor_window  # noqa: E402
+from tw_futures.monitor import compute_spread, decide_signal, make_quote_source  # noqa: E402
 
 OUT_CSV = Path("data/sgx/spread_monitor.csv")
 OUT_JSON = Path("reports/sgx/spread_signal.json")
@@ -55,51 +56,6 @@ PRE_ALERT_Z = 1.6      # 接近門檻通知：|Z| > ENTRY_Z×0.8 → 通知 AI �
 STOP_PCT = 0.03        # live 安全網：-3% 日內硬停損（寬到平常不觸發，只防結構性斷裂）
 WINDOW = 10
 W_COEF = 0.25     # 匯率加權係數（s(w) = ln(TXF) − ln(TWN) − w×ln(FX)）
-
-FX_CACHE = Path("data/sgx/usdtwd_daily.csv")
-
-BID_STALE_SEC = 60   # TXF bid/ask 超過此秒數沒更新 → 視為凍結，重新訂閱
-
-# 富台指即時報價來源：MDC 橋接檔（由 spf-twn/twn_quote.py 寫入）。
-# 預設指向 workspace/spf-twn/quote.json；可用環境變數 MDC_QUOTE_JSON 覆寫。
-MDC_QUOTE_JSON = Path(
-    os.environ.get("MDC_QUOTE_JSON")
-    or str(Path(__file__).resolve().parents[2] / "spf-twn" / "quote.json")
-)
-MDC_STALE_SEC = 60   # quote.json 超過此秒數沒更新 → 視為過期，回退 yfinance
-
-
-def _fetch_finmind_fx(days: int = 40) -> pd.Series:
-    """FinMind TaiwanExchangeRate（USD，來源台銀）→ 每日即期中價。"""
-    from tw_futures.data.fx import fetch_usd_twd
-    return fetch_usd_twd(days)
-
-
-def load_fx_daily() -> pd.Series:
-    """載入 USD/TWD 日資料（FinMind 台銀即期中價），有近期快取就用快取。
-
-    抓取失敗時回退到舊快取（即使過期），避免監控因網路瞬斷崩潰。
-    """
-    now = pd.Timestamp.now()
-    cached = None
-    if FX_CACHE.exists():
-        try:
-            cached = pd.read_csv(FX_CACHE, index_col=0, parse_dates=True).squeeze()
-            if len(cached) and (now.normalize() - cached.index[-1].normalize()).days <= 1:
-                return cached
-        except Exception:
-            cached = None
-    try:
-        fx = _fetch_finmind_fx()
-        if len(fx):
-            FX_CACHE.parent.mkdir(parents=True, exist_ok=True)
-            fx.to_csv(FX_CACHE)
-            return fx
-    except Exception as exc:
-        print(f"[load_fx_daily] FinMind 失敗，回退快取：{type(exc).__name__}: {exc}", file=sys.stderr)
-    if cached is not None and len(cached):
-        return cached
-    raise RuntimeError("USD/TWD 匯率無快取且 FinMind 抓取失敗")
 
 
 def load_position() -> dict:
@@ -223,38 +179,6 @@ def load_baseline() -> dict:
     }
 
 
-def fetch_twn_price() -> dict:
-    """富台指即時價：優先 MDC 橋接檔，過期/缺檔才回退 yfinance。
-
-    回傳：
-      {"twn_sym":..., "twn_price":..., "mdc": True, "bid":..., "ask":...}  # MDC 即時
-      {"twn_sym":..., "twn_price":...}                                    # yfinance 回退
-      {}                                                                   # 都失敗
-    """
-    if MDC_QUOTE_JSON.exists():
-        try:
-            q = json.loads(MDC_QUOTE_JSON.read_text(encoding="utf-8"))
-            age = (datetime.now() - datetime.fromisoformat(q["ts"])).total_seconds()
-            if 0 <= age < MDC_STALE_SEC and q.get("price"):
-                return {
-                    "twn_sym": q.get("sym"),
-                    "twn_price": float(q["price"]),
-                    "mdc": True,
-                    "bid": q.get("bid"),
-                    "ask": q.get("ask"),
-                }
-        except Exception:
-            pass  # 檔案損壞/欄位缺失 → 走 yfinance 回退
-    for sym in ["TWN-Z26.SI", "TWN-X26.SI", "TWN-H27.SI", "TWN-F27.SI"]:
-        try:
-            h = yf.Ticker(sym).history(period="1d", interval="1m", timeout=15)
-            if len(h):
-                return {"twn_sym": sym, "twn_price": float(h.Close.iloc[-1])}
-        except Exception:
-            continue
-    return {}
-
-
 def load_day_closes():
     """載入台指期與富台指「最近日盤收盤價」，供夜盤估算富台指用。
 
@@ -309,114 +233,54 @@ def main() -> int:
 
     txf_day_close, twn_day_close = load_day_closes()
     print(f"日盤收盤基準：TXF={txf_day_close} TWN={twn_day_close}（夜盤估算富台指用）")
-    fx_daily = load_fx_daily()  # 供 step() 的 FX 快取回退
 
-    import shioaji as sj
-    api = sj.Shioaji()
-    api.login(api_key=os.environ["SJ_API_KEY"].strip(), secret_key=os.environ["SJ_SEC_KEY"].strip())
-    # 近月契約選擇：跳過「已到期/當日已交割」的契約（換月日夜盤要自動換次月）
-    _cands = api.contracts.futures("TXF")
-    _now = pd.Timestamp.now()
-    txf = None
-    for _c in _cands:
-        _ltd = pd.Timestamp(getattr(_c, "last_trading_date", pd.NaT))
-        if pd.isna(_ltd):
-            txf = _c
-            break
-        # 最後交易日「當天」14:00 後（夜盤）已換次月 → 條件不成立，往下找
-        if _ltd > _now.normalize() or (_ltd == _now.normalize() and _now.hour < 14):
-            txf = _c
-            break
-    if txf is None:
-        txf = _cands[0]
-    print(f"TXF 近月 = {txf.code}")
-
-    txf_latest = {}
-    @api.on_bidask_fop_v1()
-    def on_fop(bidask):
-        if bidask.code == txf.code and len(bidask.bid_price) and bidask.bid_price[0]:
-            txf_latest["bid"] = float(bidask.bid_price[0])
-            txf_latest["ask"] = float(bidask.ask_price[0])
-            txf_latest["ts"] = datetime.now().isoformat(timespec="seconds")
-    api.subscribe(txf, quote_type=sj.QuoteType.BidAsk)
-    time.sleep(3)
+    quote_source = make_quote_source("shioaji")
+    quote_source.start()
+    print("TXF 報價源已啟動（永豐 Shioaji + MDC + FinMind FX）")
 
     pos = load_position()
     print(f"目前倉位：{pos['state']}")
 
-    last_resub = {"ts": None}  # 節流：避免休市時段每分鐘重複 resubscribe
     pre_alert = {"armed": True}  # 接近門檻通知的一次性開關
 
     def step():
-        twn = fetch_twn_price()
-        # FX 用 FinMind 日頻（台銀即期中價）最後一筆，不再依賴 yfinance TWD=X
-        try:
-            fx_now = float(fx_daily.iloc[-1])
-        except Exception:
-            fx_now = None
-        bid = txf_latest.get("bid")
-        ask = txf_latest.get("ask")
+        quote = quote_source.fetch()
+        fx_now = quote.fx_usdtwd
+        bid = quote.txf_bid
+        ask = quote.txf_ask
         now_dt = datetime.now()
         now = now_dt.isoformat(timespec="seconds")
         is_night = now_dt.hour >= 15 or now_dt.hour < 5
-        # B2: bid/ask 凍結偵測 + 自動重新訂閱（Shioaji 斷線後 callback 不再更新）
-        _hb_ts = txf_latest.get("ts")
-        if _hb_ts:
-            try:
-                _age = (now_dt - datetime.fromisoformat(_hb_ts)).total_seconds()
-            except Exception:
-                _age = 0.0
-        else:
-            _age = BID_STALE_SEC + 1  # 從沒收到過 bid/ask → 強制重訂
-        if _age > BID_STALE_SEC and (last_resub["ts"] is None or (now_dt - last_resub["ts"]).total_seconds() > BID_STALE_SEC):
-            try:
-                api.subscribe(txf, quote_type=sj.QuoteType.BidAsk)
-                last_resub["ts"] = now_dt
-                print(f"[{now}] bid/ask 停滯 {_age:.0f}s，已重新訂閱", file=sys.stderr)
-            except Exception as _e:
-                print(f"[{now}] resubscribe 失敗：{type(_e).__name__}: {_e}", file=sys.stderr)
         if not bid or not fx_now:
             touch_heartbeat(now)
             return
-        if not is_night and not twn:  # 日盤需富台指價（MDC 通常有；yfinance 回退時可能缺）
+        if not is_night and not quote.twn_price:  # 日盤需富台指價（MDC 通常有；yfinance 回退時可能缺）
             touch_heartbeat(now)
             return
         txf_mid = (bid + ask) / 2
         # 富台指價格：MDC 即時（日/夜盤都真實）；yfinance 回退時，夜盤用估算
         # （yfinance 只有日盤，夜盤凍結在 13:50 → 用 TXF 比例估算）
         twn_est = False
-        if twn.get("mdc"):
-            twn_price = twn["twn_price"]
+        if quote.twn_mdc:
+            twn_price = quote.twn_price
         elif is_night and txf_day_close and twn_day_close:
             twn_price = twn_day_close * (txf_mid / txf_day_close)
             twn_est = True
         else:
-            twn_price = twn["twn_price"]
-        # 匯率：加權係數 w=0.25（OpenClaw v3 六年掃描：w=0.25/W10 最優 Sharpe 1.6；
-        # w=1 把「SGX 未定價的匯率變動」當背離訊號 → 深尾部 MDD -12%）
-        spread = np.log(txf_mid) - np.log(twn_price) - W_COEF * np.log(float(fx_now))
-        z = (spread - baseline["mean"]) / baseline["std"]
+            twn_price = quote.twn_price
+        spread, z = compute_spread(txf_mid, twn_price, fx_now, baseline["mean"], baseline["std"])
 
         # 倉位管理：盤中觸發（每分鐘評估；進場 ENTRY_Z=2.0，出場錨定進場 Z±1.5）
-        state = pos["state"]
-        signal = None
-        reason = None
-        entry_z = pos.get("entry", {}).get("z")
-        if state == "flat":
-            if z < -ENTRY_Z:
-                state = "long"; signal = f"🟢 買入訊號（做多價差）：Z={z:+.2f}"; reason = "entry"
-            elif z > ENTRY_Z:
-                state = "short"; signal = f"🔴 買入訊號（做空價差）：Z={z:+.2f}"; reason = "entry"
-        elif state == "long":
-            if entry_z is not None and z >= entry_z + EXIT_REVERSION:
-                state = "flat"; signal = f"⚪ 平倉訊號（做多價差了結）：Z={z:+.2f}"; reason = "revert"
-            elif pos.get("entry") and (spread - pos["entry"].get("spread", spread)) < -STOP_PCT:
-                state = "flat"; signal = "⛔ 停損訊號（做多價差，-3% 安全網）"; reason = "stop"
-        elif state == "short":
-            if entry_z is not None and z <= entry_z - EXIT_REVERSION:
-                state = "flat"; signal = f"⚪ 平倉訊號（做空價差了結）：Z={z:+.2f}"; reason = "revert"
-            elif pos.get("entry") and (pos["entry"].get("spread", spread) - spread) < -STOP_PCT:
-                state = "flat"; signal = "⛔ 停損訊號（做空價差，-3% 安全網）"; reason = "stop"
+        entry = pos.get("entry") or {}
+        decision = decide_signal(
+            pos["state"], z, spread,
+            entry_z=entry.get("z"),
+            entry_spread=entry.get("spread"),
+            entry_z_thresh=ENTRY_Z, exit_reversion=EXIT_REVERSION, stop_pct=STOP_PCT,
+        )
+        state = decision.state
+        signal = decision.signal
+        reason = decision.reason
 
         # 接近門檻通知（一次性，給 AI 開始盯執行）
         pre_alert_flag = False
@@ -480,10 +344,10 @@ def main() -> int:
         # 寫最新狀態（含心跳，供 agent/watchdog 讀）
         res = {
             "ts": now, "heartbeat": now,
-            "txf_code": txf.code, "txf_mid": round(txf_mid, 1),
-            "twn_sym": twn.get("twn_sym"), "twn_price": round(twn_price, 1),
+            "txf_code": quote.txf_code, "txf_mid": round(txf_mid, 1),
+            "twn_sym": quote.twn_sym, "twn_price": round(twn_price, 1),
             "twn_est": twn_est,
-            "twn_source": "mdc" if twn.get("mdc") else "yfinance",
+            "twn_source": "mdc" if quote.twn_mdc else "yfinance",
             "usdtwd": round(float(fx_now), 4), "spread": round(float(spread), 5),
             "z": round(float(z), 3), "position": state, "signal": signal,
             "pre_alert": pre_alert_flag,
@@ -523,7 +387,7 @@ def main() -> int:
         for _ in range(args.minutes):
             step()
             time.sleep(60)
-    api.logout()
+    quote_source.close()
     return 0
 
 
