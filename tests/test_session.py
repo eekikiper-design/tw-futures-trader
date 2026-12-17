@@ -12,8 +12,6 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-import pytest
-
 from tw_futures.data import session
 
 
