@@ -23,6 +23,19 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+MARGIN_STATUS = ROOT / "reports" / "paper" / "margin_status.txt"
+
+
+def _load_last_status() -> str:
+    try:
+        return MARGIN_STATUS.read_text(encoding="utf-8").strip()
+    except Exception:
+        return ""
+
+
+def _save_last_status(status: str) -> None:
+    MARGIN_STATUS.parent.mkdir(parents=True, exist_ok=True)
+    MARGIN_STATUS.write_text(status, encoding="utf-8")
 
 
 # ---------------------------------------------------------------- 載入
@@ -192,9 +205,18 @@ def main() -> int:
     text = "\n".join(lines)
     print(text)
 
+    # 去重：狀態沒變就不重複發 Telegram（避免每 30 分發一次相同的「🔴 不足」）
     if args.live and status in ("偏緊", "不足"):
-        ok = send_telegram(text)
-        print("\n已送 Telegram" if ok else "\nTelegram 未送出（無憑證）")
+        last = _load_last_status()
+        if last == status:
+            print(f"\n（狀態與上次同為 {status}，略過 Telegram 避免重複）")
+        else:
+            ok = send_telegram(text)
+            print("\n已送 Telegram" if ok else "\nTelegram 未送出（無憑證）")
+            if ok:
+                _save_last_status(status)
+    elif args.live and status == "足夠":
+        _save_last_status("足夠")  # 恢復足夠後重置，未來再不足會重新通知
     return 0
 
 
