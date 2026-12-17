@@ -65,14 +65,15 @@ margin:
   # 原始保證金 = txf_initial_twd + mtwn_initial_twd × 18
   # 安全水位 = 原始保證金 + MDD×名目 + 原始保證金×safety_buffer_ratio
 
-# ---- SGX 富台指下單（SOR API，永豐海期）--------------------------------
-sor_api:
-  # 帳密與行情 MDC 共用（同 user/pwd），只有 host 不同（port 6003 vs 行情 443）
-  test_host: "218.32.76.112:6003"         # 測試環境
-  prod_host_banqiao: "210.59.255.56:6003" # 正式（板橋）
-  prod_host_renai: "203.66.91.56:6003"    # 正式（仁愛）
+# ---- 海期 API 主機（永豐，行情 MDC + 下單 SOR）-------------------------
+sea_api:
+  # 行情 MDC（富台指報價）
+  mdc_host: "203.66.91.31:443"           # 行情正式主機
+  # 下單 SOR（富台指下單；帳密與 MDC 共用，只有 port 不同：6003 vs 443）
+  sor_test_host: "218.32.76.112:6003"         # 測試環境
+  sor_prod_host_banqiao: "210.59.255.56:6003" # 正式（板橋）
+  sor_prod_host_renai: "203.66.91.56:6003"    # 正式（仁愛）
   note: >-
-    需先開立「海期帳戶」+ 申請海期下單 API 權限（2026-12-17 實測回 0 個海期帳戶、
-    測試主機顯示「帳戶暫停使用或未開立完成」）。
-    下單用 spf-twn/PySorClient.py 的 send_order("FrfNew", fields)，
-    CA 簽章用 SinoPacSorApiCA.dll。
+    帳密在 spf-twn/config.json（user/pwd，MDC 與 SOR 共用）。
+    下單需先開立「海期帳戶」（2026-12-17 實測回 0 個海期帳戶、測試主機「未開立完成」）。
+    下單用 spf-twn/PySorClient.py 的 send_order("FrfNew", fields)，CA 簽章用 SinoPacSorApiCA.dll。
