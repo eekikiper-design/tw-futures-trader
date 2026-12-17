@@ -147,8 +147,8 @@ flowchart TB
 
 | 功能域 | 子功能 | 現況（本 repo 已有） | 主要缺口 |
 |---|---|---|---|
-| **F1 市場資訊** | 行情接入、正規化、品質、商品主檔 | `data/shioaji_feed.py`、`data/sgx_twn.py`、`data/aggregator.py`、`stream_quality.py`、`data/requirements.py`、`contracts.py` | TWN 真實報價（現為 yfinance，日盤凍結）；`QuoteSource` 抽象 |
-| **F2 策略與指標** | 指標、訊號、參數集 | `features/*`、`strategy/*`（7 家族）、`strategy/indicators.py`、`monitor_spread.py`（價差 Z） | 價差策略未進 `strategy/` 介面；參數集未版本化 |
+| **F1 市場資訊** | 行情接入、正規化、品質、商品主檔 | `data/shioaji_feed.py`、`data/sgx_twn.py`、`data/aggregator.py`、`stream_quality.py`、`data/requirements.py`、`contracts.py`、`monitor/quote_source.py`（`QuoteSource`） | TWN 真實報價已接 MDC（日盤已重開）；`QuoteSource` 抽象已實作（`ShioajiMdcQuoteSource`）；`KgiQuoteSource` 待接 |
+| **F2 策略與指標** | 指標、訊號、參數集 | `features/*`、`strategy/*`（7 家族）、`strategy/indicators.py`、`monitor/signal.py`（`compute_spread`/`decide_signal`） | 價差 Z 邏輯已抽到 `monitor/signal.py`（純函數 + 單元測試），未進 `strategy/` 介面；參數集未版本化 |
 | **F3 執行** | 風控、下單、成交確認、帳務 | `risk/manager.py`、`broker/shioaji.py`、`broker/paper.py`、`broker/ledger.py`、`execution/*`、`engine/live.py`（含 `_reconcile_account`） | **兩套 position**（引擎 SQLite vs `data/sgx/position.json`）；部分成交/改單處理薄 |
 | **F4 保護** | Kill switch、日虧上限、急停處置 | `execution/kill_switch.py`、`risk/manager.py`、`engine/live.py` | 停機訊號在 Windows 不會觸發平倉（見 WINDOWS_MIGRATION §3.2） |
 | **F5 觀測** | journal、心跳、健康檢查 | `storage.py`、`monitoring/snapshot.py`、`ops/read_model.py`、`watchdog*.py`、`data_steward.py` | 沒有「交易週期」概念（cycle_id）；健康檢查各自為政 |
@@ -585,7 +585,7 @@ flowchart LR
 |---|---|---|---|---|
 | G1 | 交易週期沒有 `cycle_id`，狀態機藏在 `position.json` | 無法回答「這筆單屬於哪個訊號」，對帳靠人眼 | 建 `core/cycle.py`（狀態機）+ journal `cycle_id` 欄 | **P0** |
 | G2 | 兩套 position（引擎 SQLite vs `data/sgx/position.json`） | 重啟/多進程時可能不一致 | 單一 writer：引擎寫 journal，腳本只讀；或統一 `core/position.py` | **P0** |
-| G3 | TWN 報價是 yfinance（日盤凍結） | 日盤關閉、夜盤用估算，價差可能失真 | 接 SPF MDC（見 WINDOWS_MIGRATION §5.3），抽 `QuoteSource` | **P0** |
+| G3 | ~~TWN 報價是 yfinance（日盤凍結）~~ | ~~日盤關閉、夜盤用估算，價差可能失真~~ | ✅ **已完成（2026-12-17）**：MDC 即時報價接上（`monitor/shioaji_quote.py`）、`QuoteSource` 抽象實作、日盤已重開 | ✅ |
 | G4 | 訊息沒有分級/SLA | 人會漏看或疲勞 | `ops/alerts.py`：S0–S3 路由 + 去重 | P1 |
 | G5 | AI 監看靠排程輪詢，不是事件驅動 | 反應慢（分鐘級），也可能空轉 | `WATCH_ON/OFF` 寫檔 + AI agent 讀；或本機 HTTP 事件 | P1 |
 | G6 | dashboard 非常駐、無多帳戶/歷史 | 「24 小時所有帳戶商品」做不到 | 面板抽成服務（Windows 服務/排程器）+ 唯讀 API | P1 |
@@ -777,6 +777,9 @@ AI 唯一能直接影響交易的手段是一個**只能收緊**的檔案：
 | 風控閘門 | `RiskManager.screen_entry()` |
 | 三道鎖 | `production` + `ENABLE_LIVE_TRADING` + `--confirm-live` |
 | 升級階梯 | `watchdog*.py` + `supervise_spread.py` + Telegram |
+| 看盤抽象（換券商） | `monitor/quote_source.py`（`QuoteSource` + `make_quote_source("shioaji"\|"kgi")`） |
+| 價差訊號（純函數） | `monitor/signal.py`（`compute_spread` / `decide_signal`） |
+| 下單抽象（換券商） | `broker/factory.py`（`make_broker(name="shioaji"\|"kgi")`）＋ `config.yaml` 的 `broker:` 欄位 |
 
 ## 附錄 B：與 Windows 遷移的關係
 
