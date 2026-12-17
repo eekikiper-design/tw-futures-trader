@@ -106,8 +106,8 @@ flowchart LR
 
     subgraph PB["管線 B：腳本（TXF×TWN 價差，目前主力）"]
         B1["monitor_spread.py --daemon"]
-        B2["yfinance TWN + Shioaji TXF"]
-        B3["腳本內常數<br/>ENTRY_Z / STOP_PCT"]
+        B2["QuoteSource<br/>Shioaji(TXF)+MDC(TWN)+FinMind(FX)"]
+        B3["monitor/signal.py<br/>compute_spread / decide_signal"]
         B4["reports/sgx/spread_signal.json"]
         B5["data/sgx/position.json"]
         B6["reports/paper/paper_trades.csv"]
@@ -225,6 +225,12 @@ flowchart TB
 | S8 | **研究腳本歸檔** | 164 支 → 12 個入口 + `archive/` | 認知負擔；clone 後的搜尋噪音 | 低（搬檔案） | 5 |
 | S9 | **讀取模型單一化** | `snapshot.py` 與 `read_model.py` | 2 套查詢邏輯 | 低 | 5 |
 | S10 | **排程收斂** | 4 plist + 6 DSH agent → 2 常駐 + 4 定時 + 1 AI | 維護點減半 | 低 | 6 |
+
+> **進度更新（2026-12-17）**：
+> - **S7 已完成**：行情抽 `QuoteSource`（`monitor/quote_source.py` 的 `make_quote_source()` + `ShioajiMdcQuoteSource`）。
+> - **S6 部分完成**：Z 邏輯已抽到 `monitor/signal.py` 的 `compute_spread()`／`decide_signal()`（純函數 + 單元測試），但**尚未進 `strategy/`**，回測/live 的 parity 對齊未驗證。
+> - **另新增（能力不存在才新寫）**：`broker/factory.py` 的 `make_broker()`（交易層永豐/凱基二選一）+ `config/config.yaml` 的 `broker:` 欄位。
+> - `monitor_spread.py` 已改用「`make_quote_source` + `compute_spread`/`decide_signal`」三層脫鉤，換券商=寫 `KgiQuoteSource`/`KgiBroker` + config 改兩行。
 
 ### 3.3 不要做的事（避免過度重構）
 
@@ -653,6 +659,10 @@ flowchart TB
 | 8 | 日報與圖表 | `scripts/daily_summary.py`、`chart_spread.py`、`chart_live.py` | |
 | 9 | Windows MDC 探路 | `tools/windows_mdc/`（x64 DLL 已驗） | 主線未接 |
 | 10 | 靜態檢查 | `ruff` + `mypy` 已上（`pyproject.toml`）、214+ 測試 | |
+| 11 | **交易層二選一 factory** | `broker/factory.py`（`make_broker(name="shioaji"\|"kgi")`）+ `config.yaml` 的 `broker:` 欄位 + `cli.py` 改用它 | 2026-12-17；`KgiBroker` 待接 |
+| 12 | **看盤層二選一 factory** | `monitor/quote_source.py`（`make_quote_source()`）+ `ShioajiMdcQuoteSource`（TXF/MDC/FX） | 2026-12-17；`KgiQuoteSource` 待接 |
+| 13 | **策略純邏輯抽離** | `monitor/signal.py`（`compute_spread`/`decide_signal`）+ `tests/test_spread_signal.py` | 2026-12-17；純函數、可測 |
+| 14 | **monitor 三層脫鉤** | `monitor_spread.py` 改用 `make_quote_source` + `compute_spread` + `decide_signal` | 2026-12-17；驗證 MDC 即時價正常 |
 
 ### 10.2 未完成（可以做，且不重複）
 

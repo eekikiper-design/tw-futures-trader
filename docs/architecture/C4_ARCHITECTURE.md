@@ -17,6 +17,11 @@
 ## 現況 vs 目標
 
 - **現況**：`BacktestEngine` / `LiveEngine` 已共用 `ExecutionKernel`；策略指標已部分移到 FeatureStore；dashboard 已改讀 `SnapshotRepository`；`LiveEngine` 仍直接組 status。
+- **現況（2026-12-17 價差監控三層脫鉤）**：`monitor_spread.py` 已抽出「看盤／策略／交易」三層，永豐／凱基 二選一收斂到兩個 factory：
+  - 看盤：`monitor/quote_source.py` 的 `make_quote_source("shioaji"|"kgi")` → `QuoteSource`（`ShioajiMdcQuoteSource` 已實作）。
+  - 策略：`monitor/signal.py` 的 `compute_spread()`＋`decide_signal()`（純函數，與券商無關）。
+  - 交易：`broker/factory.py` 的 `make_broker(name="shioaji"|"kgi")` → `Broker`（`ShioajiBroker`/`PaperBroker` 已實作；`KgiBroker` 待接）。
+  - config：`config/config.yaml` 新增 `broker: shioaji`（未來 `quote_source:` 欄位）。
 - **目標**：MarketDataHub → FeatureStore → MarketView → ExecutionKernel → MonitorSnapshot → Dashboard。
 
 ## 維護規則
