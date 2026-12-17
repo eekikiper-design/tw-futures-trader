@@ -159,8 +159,8 @@ def cmd_backtest(args) -> int:
 # paper / live
 # ---------------------------------------------------------------------------
 def _build_live_components(config: Config, args, paper: bool):
-    from .broker.paper import PaperBroker
-    from .broker.shioaji import ShioajiBroker, ShioajiSession
+    from .broker import make_broker
+    from .broker.shioaji import ShioajiSession
     from .notify import Notifier
     from .risk.manager import RiskManager
     from .strategy import create_strategy
@@ -183,7 +183,7 @@ def _build_live_components(config: Config, args, paper: bool):
             rr=args.rr,
         )
     risk = RiskManager(config.risk)
-    broker = PaperBroker(config.risk.equity, config.costs) if paper else ShioajiBroker(session, config)
+    broker = make_broker(config, session, name=config.broker, paper=paper)
     journal = _journal(args)
     notifier = Notifier(enabled=not getattr(args, "no_notify", False))
     return session, strategy, risk, broker, journal, notifier

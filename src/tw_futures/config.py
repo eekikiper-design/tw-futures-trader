@@ -23,6 +23,7 @@ class ConfigError(ValueError):
 
 _MODE_CHOICES = {"backtest", "paper", "live"}
 _SOURCE_CHOICES = {"synthetic", "csv", "shioaji"}
+_BROKER_CHOICES = {"shioaji", "kgi"}
 _INSTRUMENT_CHOICES = {"stock", "etf", "futures"}
 
 
@@ -305,6 +306,7 @@ class ReportConfig:
 @dataclass
 class Config:
     mode: str = "backtest"
+    broker: str = "shioaji"
     symbols: List[SymbolConfig] = field(default_factory=list)
     data: DataConfig = field(default_factory=DataConfig)
     strategy: StrategyConfig = field(default_factory=StrategyConfig)
@@ -339,6 +341,8 @@ class Config:
         errors: List[str] = []
         if self.mode not in _MODE_CHOICES:
             errors.append(f"mode 必須是 {sorted(_MODE_CHOICES)}")
+        if self.broker not in _BROKER_CHOICES:
+            errors.append(f"broker 必須是 {sorted(_BROKER_CHOICES)}")
         if not self.symbols:
             errors.append("symbols 至少要有一個標的")
         if self.data.source not in _SOURCE_CHOICES:
@@ -365,6 +369,7 @@ class Config:
             raise ConfigError("設定檔最外層必須是 mapping")
 
         mode = str(_get(raw, "mode", "backtest")).strip().lower()
+        broker = str(_get(raw, "broker", "shioaji")).strip().lower()
 
         symbols_raw = raw.get("symbols") or []
         if not isinstance(symbols_raw, list):
@@ -537,6 +542,7 @@ class Config:
 
         return cls(
             mode=mode,
+            broker=broker,
             symbols=symbols,
             data=data,
             strategy=strategy,
