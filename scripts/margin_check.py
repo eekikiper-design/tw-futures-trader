@@ -17,6 +17,7 @@ import os
 import sys
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -150,28 +151,38 @@ def main() -> int:
 
     status = "估算（未查真實帳戶）"
     if args.live:
-        real = query_real_margin()
-        if "error" in real:
-            lines.append("\n⚠️ 真實帳戶查詢失敗：" + real["error"])
-            status = "查詢失敗"
+        # 交易時段才查真實帳戶（非交易時段/週末略過，避免每 30 分打爆 Shioaji 額度）
+        _now = datetime.now()
+        _m = _now.hour * 60 + _now.minute
+        in_trading = _now.weekday() < 5 and (
+            (8 * 60 + 45 <= _m <= 13 * 60 + 45) or (_m >= 15 * 60) or (_m < 5 * 60)
+        )
+        if not in_trading:
+            print("非交易時段，略過真實帳戶查詢（避免浪費 Shioaji 額度）")
+            status = "非交易時段略過"
         else:
-            eq = real["equity"]
-            gap = r["safety_level"] - eq
-            lines += [
-                "",
-                f"帳戶權益：NT${fmt(eq)}",
-                f"可用保證金：NT${fmt(real['available'])}",
-                f"margin_call：{fmt(real['margin_call'])}",
-            ]
-            if eq >= r["safety_level"]:
-                lines.append(f"✅ 足夠（權益 − 安全水位 = +NT${fmt(eq - r['safety_level'])}）")
-                status = "足夠"
-            elif eq >= r["initial_margin"]:
-                lines.append(f"🟡 偏緊（低於安全水位，缺口 NT${fmt(gap)}；夠開倉但建議補充）")
-                status = "偏緊"
+            real = query_real_margin()
+            if "error" in real:
+                lines.append("\n⚠️ 真實帳戶查詢失敗：" + real["error"])
+                status = "查詢失敗"
             else:
-                lines.append(f"🔴 不足（低於原始保證金，缺口 NT${fmt(gap)}，禁止開倉／需補充）")
-                status = "不足"
+                eq = real["equity"]
+                gap = r["safety_level"] - eq
+                lines += [
+                    "",
+                    f"帳戶權益：NT${fmt(eq)}",
+                    f"可用保證金：NT${fmt(real['available'])}",
+                    f"margin_call：{fmt(real['margin_call'])}",
+                ]
+                if eq >= r["safety_level"]:
+                    lines.append(f"✅ 足夠（權益 − 安全水位 = +NT${fmt(eq - r['safety_level'])}）")
+                    status = "足夠"
+                elif eq >= r["initial_margin"]:
+                    lines.append(f"🟡 偏緊（低於安全水位，缺口 NT${fmt(gap)}；夠開倉但建議補充）")
+                    status = "偏緊"
+                else:
+                    lines.append(f"🔴 不足（低於原始保證金，缺口 NT${fmt(gap)}，禁止開倉／需補充）")
+                    status = "不足"
 
     text = "\n".join(lines)
     print(text)
