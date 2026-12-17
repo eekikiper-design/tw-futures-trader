@@ -107,3 +107,42 @@ git push origin main
 4. 程式碼在 GitHub（若已 push）。
 
 > 核心資產 = 程式碼（GitHub）+ 帳密憑證（加密備份）。這兩樣保住，就能重建一切。
+
+---
+
+## 六、憑證與金鑰完整盤點（換機必備）
+
+| 憑證/金鑰 | 位置 | 用途 | 換機還原方式 |
+|---|---|---|---|
+| Shioaji API key / secret | `tw-futures-trader\.env` | 台指期行情＋下單 | 複製 .env，或向永豐重新申請 |
+| Shioaji CA 憑證 | `C:\ekey\551\P120999583\S\Sinopac.pfx`（密碼在 .env） | 下單簽署 | 複製 pfx＋密碼，或用 eKey 重新申請 |
+| SinoPacSorApiCA.dll | `spf-twn\` | 海期下單簽署 | 隨 spf-twn 整包 |
+| 海期 MDC/SOR 帳密 | `spf-twn\config.json` | 富台指行情＋下單 | 複製 config.json，或向營業員要 |
+| Telegram bot token + chat_id | `tw-futures-trader\.env` | 訊號／通知 | 複製 .env，或重建 bot |
+| FinMind token | `tw-futures-trader\.env`、`tw-stock-momentum\.env` | 台股資料（支線） | 複製 .env |
+| Gemini API key | `.env` | （預留） | 複製 .env |
+
+> 以上全部 = 一個加密壓縮包就夠（.env + config.json + Sinopac.pfx + spf-twn 整包）。
+
+---
+
+## 七、持倉中狀態移轉（關鍵）
+
+**最重要的認知：真實持倉不在本機，在券商系統裡。電腦掛了不會失去持倉。**
+
+| 狀態 | 存在哪 | 換機如何移轉 |
+|---|---|---|
+| **真實持倉（實盤部位）** | ✅ 券商系統（Shioaji/SorAPI） | 換機後登入 → `list_positions` 重新同步（`ShioajiBroker.sync_positions()` 已實作，會自動接回既有持倉） |
+| Paper 持倉（模擬部位） | `data/sgx/position.json` | 複製檔案（若要保留模擬記錄） |
+| Paper 交易記錄 | `reports/paper/paper_trades.csv` + `paper_summary.json` | 複製檔案 |
+| 監控 5 分棒 | `data/sgx/spread_monitor.csv` | 可選（可重新累積） |
+| W10 baseline（mean/std） | 由 `data/` 1分K 重算 | 複製 data/ 或重算 |
+
+**換機時「持倉中」的處理流程**：
+
+1. **真實持倉**：換機後重新登入 Shioaji/SorAPI → 呼叫 `list_positions` → 引擎自動接回（不需任何本機檔案）。
+2. **Paper 持倉**：複製 `position.json` + `paper_trades.csv`（模擬記錄，非關鍵）。
+3. **重新對齊**：`sync_positions()` 會把真實持倉與本地狀態對齊（沿用停損/停利/進場時間）。
+
+> ⚠️ 唯一要小心的：換機當下若有**真實持倉**，新機器啟動時引擎會自動 `sync_positions` 接回，
+> 但要確認「停損價」有同步（`sync_positions` 已保留本地 stop_price，若本地檔案沒複製，需重新設停損）。
