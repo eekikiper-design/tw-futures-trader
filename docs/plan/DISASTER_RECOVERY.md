@@ -88,11 +88,12 @@ git push origin main
 
 ## 四、待辦（補強備援，未完成）
 
-- [ ] **push 60 個 commit**（緊急）。
+- [ ] **push 60 個 commit**（已於 2026-12-17 完成，`ahead 0`）。
 - [ ] 補 `requirements.txt`（鎖定 shioaji/pandas/yaml/pytest 版本）。
 - [ ] 把 `spf-twn` 也納入版本控制（或獨立 git repo，注意不要 commit config.json）。
 - [ ] 加密備份敏感檔（.env / config.json / Sinopac.pfx）。
 - [ ] 驗證換機流程（有空時在另一台機器實跑一遍）。
+- [ ] **上實盤前**：`run_monitor.cmd` 設成 **Windows 開機自動啟動**（啟動資料夾捷徑，或工作排程器「登入時執行」），讓重開機自動恢復監控。
 
 ---
 
