@@ -79,6 +79,9 @@ git push origin main
    - 保證金檢核子代理：每 30 分（`margin_check.py --live`）。
    - 價差日報複核子代理：每天 08:05。
 9. **啟動監控**：雙擊 `scripts\run_monitor.cmd`。
+   > ⚠️ **重要**：監控要用 `run_monitor.cmd` 的「獨立 cmd 視窗」跑，**不要掛在 DSH 的 background job**——
+   > DSH 每次重啟（更新/換機）都會殺掉 session 的 background job（2026-12-17 已實測 3 個監控程序被殺）。
+   > `run_monitor.cmd` 開的是獨立視窗，DSH 重啟不受影響。
 10. **驗證**：開網頁 `http://127.0.0.1:8791/sgx/txf_vs_twn_live.html` + 收 Telegram。
 
 ---
