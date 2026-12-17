@@ -17,7 +17,6 @@
 from __future__ import annotations
 
 import dataclasses
-import time
 from typing import Optional
 
 from ..contracts import ContractSpec
