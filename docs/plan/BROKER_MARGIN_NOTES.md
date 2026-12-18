@@ -57,3 +57,21 @@
 - 保證金檢核：`scripts/margin_check.py`（每 30 分，交易時段）
 - 海期 API 測試：`spf-twn/test_sor_query.py`（查未平倉）、`test_sor_connect.py`（連線）
 - 券商主機位址：`config/spread.yaml` 的 `sea_api` 區段
+
+---
+
+## 4. SorAPI 查詢能力真相（2026-12-18 調查結論）
+
+> 避免下次又去亂猜 work_id。以下經 340 個候選實測 + DLL 逆向確認。
+
+| 能力 | 真相 |
+|---|---|
+| 查未平倉部位 | ✅ `QYOpnPosF`（**唯一**的查詢 work_id） |
+| 查委託/成交 | ❌ **不是查詢**，是回報 callback（`_client_on_report_impl` 自動填 `all_orders`，下單後券商主動 push） |
+| 查保證金/權益 | ❌ work_id **不公開**（340 候選全 Unknow TaskName）→ 但**不需**（同一資金池，Shioaji `api.margin()` 已涵蓋） |
+
+**框架真相**：`SorApi.dll` 是 Cubic/Kway（凱衛）CSTC SOR 框架，work_id 是伺服器端（QueryAgent）註冊的 TaskName，客戶端 DLL 與公開文件（PYTHON API_11506）都**沒有清單**。
+
+**可用資產（日後拿到 work_id 直接解析）**：
+- 保證金/權益欄位名：`equity`（權益）、`iamt`（原始保證金）、`mamt`（維持保證金）、`ordexcess`（下單可用）、`callamt`（追繳）、`avlamt`（可動用）…
+- 探查腳本（spf-twn）：`probe_tasks.py`（dump 登入結構）、`brute_query.py`（批次試候選）。
