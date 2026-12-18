@@ -218,3 +218,28 @@ def test_live_engine_blocks_entry_when_account_gate_halts(tmp_path):
 
     engine.run(duration_sec=1)
     assert engine.trades == []
+
+
+def test_reconcile_failure_blocks_new_orders_until_success(tmp_path, monkeypatch):
+    from tw_futures.models import Bar
+
+    cfg, broker, engine = build_engine(tmp_path)
+    cfg.risk.account_reconcile_sec = 1
+    engine._prepare()
+    clock = [10.0]
+    monkeypatch.setattr("tw_futures.engine.live.time.monotonic", lambda: clock[0])
+    result = {"ok": False}
+    engine.session.reconcile_orders = lambda: result
+    sent = []
+    monkeypatch.setattr(engine.kernel, "execute_signal", lambda *a, **kw: sent.append(kw))
+    monkeypatch.setattr(engine, "_ref_price", lambda *_: 100)
+    bar = Bar("2330", datetime(2026, 1, 5, 9, tzinfo=TAIPEI), 100, 101, 99, 100, 1)
+    signal = Signal(symbol="2330", action="buy", reason="test")
+    engine._handle_signal(signal, bar)
+    assert engine._reconcile_reason and not sent
+    result["ok"] = True
+    engine._handle_signal(signal, bar)
+    assert engine._reconcile_reason and not sent  # no actual retry yet
+    clock[0] += 2
+    engine._handle_signal(signal, bar)
+    assert not engine._reconcile_reason and len(sent) == 1

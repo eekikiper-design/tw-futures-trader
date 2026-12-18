@@ -1,32 +1,24 @@
-"""兩腿價差下單（SpreadBroker）＋ legging 防護。
+"""Sequential spread execution for offline use; not an atomic broker order.
 
-對應 CODE_MAP §8.5 / TODO C8。在「單腿 Broker.place_market_order」之上，
-把兩腿（可分別走不同券商，如 TXF→Shioaji、MTWN→SGX/SorAPI）先後下單包成一筆，
-第二腿未成交就立即平掉第一腿，避免單邊曝險。
-
-用法（示意）：
-    sb = SpreadBroker()
-    sb.place_pair(
-        LegOrder(broker_shioaji, spec_txf, qty=1, side=Side.SELL),
-        LegOrder(broker_sgx,     spec_mtwn, qty=18, side=Side.BUY),
-        reason="entry_short",
-    )
+Incidents describe only this call's observed fills. There is no durable journal,
+late-fill reconciliation, or exchange-enforced reduce-only support here.
 """
 
 from __future__ import annotations
 
 import dataclasses
-from typing import Optional, Tuple
+from math import isfinite
+from typing import Literal, Optional, Tuple
 
 from ..contracts import ContractSpec
 from ..logger import get_logger
 from ..models import Fill, Side
-from .base import Broker, OrderRejected
+from .base import Broker, BrokerError, OrderRejected
 
 log = get_logger("broker.spread")
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(frozen=True)
 class LegOrder:
     """一腿的下單指令：走哪個券商 + 契約 + 口數 + 方向。"""
 
@@ -36,8 +28,82 @@ class LegOrder:
     side: Side
 
 
+@dataclasses.dataclass(frozen=True)
+class LegOutcome:
+    """Observed result: `fill` is the raw report, `confirmed_qty` is validated.
+
+    `rejected` names the broker exception, not proof of zero fill unless settled.
+    """
+
+    order: LegOrder
+    status: Literal["not_sent", "filled", "partial", "rejected", "unknown"]
+    settled: bool
+    confirmed_qty: int = 0
+    fill: Optional[Fill] = None
+    error: Optional[Exception] = None
+
+    @property
+    def confirmed_change(self) -> int:
+        return self.order.side.sign * self.confirmed_qty
+
+
+@dataclasses.dataclass(frozen=True)
+class SpreadIncident:
+    operation: Literal["entry", "close"]
+    reason: str
+    first: LegOutcome
+    second: LegOutcome
+    compensation: Optional[LegOutcome] = None
+
+    @property
+    def known_remaining_qty(self) -> Tuple[int, int]:
+        """Signed target-leg quantities after applying confirmed fills only.
+
+        For a close this starts from the caller's target, not broker positions.
+        These figures are not necessarily the current quantities (see remaining_qty).
+        """
+        first, second = self.first.confirmed_change, self.second.confirmed_change
+        if self.compensation is not None:
+            first += self.compensation.confirmed_change
+        if self.operation == "close":
+            first -= self.first.order.side.sign * self.first.order.qty
+            second -= self.second.order.side.sign * self.second.order.qty
+        return first, second
+
+    @property
+    def remaining_qty(self) -> Tuple[Optional[int], Optional[int]]:
+        """Exact quantities within this call's target, or None if unresolved."""
+        first, second = self.known_remaining_qty
+        first_settled = self.first.settled and (self.compensation is None or self.compensation.settled)
+        return first if first_settled else None, second if self.second.settled else None
+
+
+class SpreadExecutionError(BrokerError):
+    """The pair did not finish as requested; inspect the incident before retrying."""
+
+    def __init__(self, incident: SpreadIncident) -> None:
+        self.incident = incident
+        comp = incident.compensation
+        super().__init__(
+            f"spread {incident.operation} incomplete ({incident.reason!r}): "
+            f"leg1 {incident.first.order.spec.underlying}={incident.first.status}, "
+            f"leg2 {incident.second.order.spec.underlying}={incident.second.status}, "
+            f"compensation={comp.status if comp else 'not_sent'}; "
+            f"signed remaining={incident.remaining_qty} (None=unknown), "
+            f"confirmed-fills-only={incident.known_remaining_qty}"
+        )
+
+
 class SpreadBroker:
-    """兩腿價差下單 + legging 防護（broker-agnostic）。"""
+    """Attempt both legs sequentially; report anything short of a full pair.
+
+    Only set terminal_order_outcomes for offline backends that guarantee an
+    OrderRejected means final zero fill and a partial Fill is final. Broker's
+    general interface does not guarantee this, notably around cancellation.
+    """
+
+    def __init__(self, *, terminal_order_outcomes: bool = False) -> None:
+        self._terminal_order_outcomes = terminal_order_outcomes
 
     def place_pair(
         self,
@@ -47,56 +113,106 @@ class SpreadBroker:
         ref_price_first: float = 0.0,
         ref_price_second: float = 0.0,
     ) -> Tuple[Fill, Fill]:
-        """先下 first、成交後下 second；second 未成 → 立即平掉 first（legging 防護）。
+        """Submit an entry; only a settled, unmatched first fill can be unwound."""
+        self._preflight(first, second, ref_price_first, ref_price_second)
+        return self._execute_pair("entry", first, second, reason, ref_price_first, ref_price_second)
 
-        呼叫端決定「哪一腿先下」——慣例是「流動性較差／較難成交」的那腿先下，
-        先鎖定它，再下流動性好的那腿。
-        """
-        if first.qty <= 0 or second.qty <= 0:
-            raise ValueError("兩腿口數都必須 > 0")
-
-        fill1 = first.broker.place_market_order(
-            first.spec, first.side, first.qty, ref_price_first,
-            reason=f"{reason}:leg1",
-        )
-        log.info("價差腿1成交 %s %s %d 口 @ %.2f",
-                 first.spec.underlying, first.side.value, fill1.qty, fill1.price)
-
-        try:
-            fill2 = second.broker.place_market_order(
-                second.spec, second.side, second.qty, ref_price_second,
-                reason=f"{reason}:leg2",
-            )
-        except OrderRejected as exc:
-            log.error("legging 防護：第二腿 %s 未成交（%s），立即平掉第一腿 %s",
-                      second.spec.underlying, exc, first.spec.underlying)
-            self._close_leg(first)
-            raise OrderRejected(
-                f"兩腿價差下單失敗：第二腿未成交，已平掉第一腿（{exc}）"
-            ) from exc
-
-        log.info("價差腿2成交 %s %s %d 口 @ %.2f",
-                 second.spec.underlying, second.side.value, fill2.qty, fill2.price)
-        return fill1, fill2
-
-    def close_pair(self, first: LegOrder, second: LegOrder, reason: str = "") -> Tuple[Fill, Fill]:
-        """反向平倉（兩腿方向取 opposite）。"""
-        return self.place_pair(
-            LegOrder(first.broker, first.spec, first.qty, first.side.opposite()),
-            LegOrder(second.broker, second.spec, second.qty, second.side.opposite()),
-            reason=f"{reason}:close",
+    def close_pair(
+        self,
+        first: LegOrder,
+        second: LegOrder,
+        reason: str = "",
+        *,
+        ref_price_first: float = 0.0,
+        ref_price_second: float = 0.0,
+    ) -> Tuple[Fill, Fill]:
+        """Close caller-verified holdings (original sides); never reopen on failure."""
+        self._preflight(first, second, ref_price_first, ref_price_second)
+        return self._execute_pair(
+            "close", self._reverse(first, first.qty), self._reverse(second, second.qty),
+            f"{reason}:close", ref_price_first, ref_price_second,
         )
 
-    def _close_leg(self, leg: LegOrder) -> Optional[Fill]:
-        """legging 防護：反向平掉已成交的那一腿（IOC、可成交價）。"""
+    @staticmethod
+    def _preflight(first: LegOrder, second: LegOrder, ref1: float, ref2: float) -> None:
+        # Local validation only; there is no common broker-side preflight API.
+        for leg, ref in ((first, ref1), (second, ref2)):
+            if type(leg.qty) is not int or leg.qty <= 0:
+                raise ValueError("each leg requires a positive integer qty")
+            if not isinstance(leg.side, Side):
+                raise ValueError("each leg requires a Side")
+            if (not isinstance(leg.spec, ContractSpec) or not isinstance(leg.spec.underlying, str)
+                    or not leg.spec.underlying.strip()):
+                raise ValueError("each leg requires a contract with a symbol")
+            if not callable(getattr(leg.broker, "place_market_order", None)):
+                raise ValueError("each leg requires a broker")
+            if not isinstance(ref, (float, int)) or not isfinite(ref) or ref < 0:
+                raise ValueError("reference prices must be finite and non-negative")
+
+    @staticmethod
+    def _reverse(leg: LegOrder, qty: int) -> LegOrder:
+        return dataclasses.replace(leg, side=leg.side.opposite(), qty=qty)
+
+    def _submit(self, leg: LegOrder, ref_price: float, reason: str) -> LegOutcome:
         try:
             fill = leg.broker.place_market_order(
-                leg.spec, leg.side.opposite(), leg.qty, 0.0, reason="legging-close",
+                leg.spec, leg.side, leg.qty, ref_price, reason=reason,
             )
-            log.warning("legging 防護已平掉 %s %d 口 @ %.2f",
-                        leg.spec.underlying, fill.qty, fill.price)
-            return fill
-        except Exception as exc:  # pragma: no cover - 需真實環境
-            log.critical("legging 防護平倉也失敗，需人工介入：%s %s（%s）",
-                         leg.spec.underlying, leg.qty, exc)
-            return None
+        except OrderRejected as exc:
+            return LegOutcome(leg, "rejected", self._terminal_order_outcomes, error=exc)
+        except Exception as exc:
+            return LegOutcome(leg, "unknown", False, error=exc)
+
+        if not (
+            isinstance(fill, Fill) and fill.symbol == leg.spec.underlying and fill.side is leg.side
+            and type(fill.qty) is int and 0 < fill.qty <= leg.qty
+        ):
+            return LegOutcome(
+                leg, "unknown", False, fill=fill if isinstance(fill, Fill) else None,
+                error=ValueError("fill does not match submitted symbol, side or quantity"),
+            )
+        if fill.qty == leg.qty:
+            return LegOutcome(leg, "filled", True, fill.qty, fill)
+        return LegOutcome(leg, "partial", self._terminal_order_outcomes, fill.qty, fill)
+
+    def _execute_pair(
+        self,
+        operation: Literal["entry", "close"],
+        first: LegOrder,
+        second: LegOrder,
+        reason: str,
+        ref1: float,
+        ref2: float,
+    ) -> Tuple[Fill, Fill]:
+        leg1 = self._submit(first, ref1, f"{reason}:leg1")
+        leg2 = LegOutcome(second, "not_sent", True)
+        if leg1.status == "filled":
+            leg2 = self._submit(second, ref2, f"{reason}:leg2")
+            if leg2.status == "filled":
+                assert leg1.fill is not None and leg2.fill is not None
+                log.info("spread %s complete (%r): %s %+d, %s %+d", operation, reason,
+                         first.spec.underlying, leg1.confirmed_change,
+                         second.spec.underlying, leg2.confirmed_change)
+                return leg1.fill, leg2.fill
+
+        compensation = None
+        if (operation == "entry" and leg1.settled and leg1.confirmed_qty > 0
+                and leg2.settled and leg2.confirmed_qty == 0):
+            # Stop after one attempt. In particular, don't alter an incomplete
+            # hedge once leg2 filled any quantity, or guess about an unknown leg.
+            compensation = self._submit(
+                self._reverse(first, leg1.confirmed_qty), ref1, "legging-close",
+            )
+
+        incident = SpreadIncident(operation, reason, leg1, leg2, compensation)
+        error = SpreadExecutionError(incident)
+        if incident.remaining_qty == (0, 0):
+            log.warning("%s", error)
+        else:
+            log.critical("%s; reconcile before retrying", error)
+        cause = next(
+            (outcome.error for outcome in (leg1, leg2, compensation)
+             if outcome is not None and outcome.error is not None),
+            None,
+        )
+        raise error from cause

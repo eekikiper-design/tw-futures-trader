@@ -21,11 +21,13 @@ import queue
 import time
 from collections import deque
 from datetime import datetime
+from math import isfinite
 from typing import Any, Dict, List, Optional
 
-from ..config import Config
+from ..config import Config, ConfigError
 from ..constants import TAIPEI
 from ..contracts import ContractSpec
+from ..execution.order_state import TERMINAL_STATES, OrderState, classify_status
 from ..logger import get_logger
 from ..models import Fill, OrderBook, Position, PriceLevel, Side, Tick
 from ..security import redact_secrets
@@ -72,26 +74,30 @@ class ShioajiSession:
         self._last_order_event: Optional[dict] = None
 
     # -- 連線 -------------------------------------------------------------
-    def connect(self) -> "ShioajiSession":
+    def connect(self, *, confirm_live: bool = False) -> "ShioajiSession":
+        try:
+            simulation = self.config.authorize_shioaji(confirm_live=confirm_live)
+        except ConfigError as exc:
+            raise BrokerError(str(exc)) from exc
         cfg = self.config.shioaji
         if not cfg.api_key or not cfg.secret_key:
             raise BrokerError(
                 "缺少 Shioaji 憑證。請複製 .env.example 為 .env，填入 "
                 f"{cfg.api_key_env} / {cfg.secret_key_env}。"
             )
+        ca_path = cfg.ca_path if not simulation else ""
+        if not simulation and not ca_path:
+            raise BrokerError(
+                "正式環境下單需要 CA 憑證，請在 .env 設定 "
+                f"{cfg.ca_path_env} / {cfg.ca_passwd_env}"
+            )
         try:
             import shioaji as sj
         except ImportError as exc:  # pragma: no cover - 環境問題
             raise BrokerError("尚未安裝 shioaji，請執行 pip install shioaji") from exc
 
-        if cfg.production and not cfg.ca_path:
-            raise BrokerError(
-                "正式環境下單需要 CA 憑證，請在 .env 設定 "
-                f"{cfg.ca_path_env} / {cfg.ca_passwd_env}"
-            )
-
         self.sj = sj
-        api = sj.Shioaji(simulation=bool(cfg.simulation))
+        api = sj.Shioaji(simulation=simulation)
         try:
             # force_refresh：1.7.6 起若 API Key 底下有 signed=False 的帳戶，
             # 沿用本地 token pool 會回 406 Account Not Acceptable；強制換新 token 可避開。
@@ -105,14 +111,14 @@ class ShioajiSession:
             raise BrokerError(f"Shioaji 登入失敗：{message}") from exc
         self.api = api
 
-        if cfg.production and cfg.ca_path:
+        if not simulation:
             try:
-                api.activate_ca(ca_path=cfg.ca_path, ca_passwd=cfg.ca_passwd)
+                api.activate_ca(ca_path=ca_path, ca_passwd=cfg.ca_passwd)
             except TypeError:
                 account = getattr(api, "futopt_account", None)
                 person_id = getattr(account, "person_id", None)
                 api.activate_ca(
-                    ca_path=cfg.ca_path, ca_passwd=cfg.ca_passwd, person_id=person_id
+                    ca_path=ca_path, ca_passwd=cfg.ca_passwd, person_id=person_id
                 )
             except Exception as exc:
                 raise BrokerError(f"CA 憑證啟用失敗：{exc}") from exc
@@ -121,7 +127,7 @@ class ShioajiSession:
         self._install_order_callback()
         self._subscribe_trade()
         self._connected = True
-        mode = "正式" if cfg.production else "模擬"
+        mode = "模擬" if simulation else "正式"
         log.info("Shioaji 登入成功（%s環境，%d 個帳戶）", mode, len(self.accounts))
         return self
 
@@ -514,6 +520,7 @@ class ShioajiBroker(Broker):
         self._taxes = 0.0
         self._account_cache: Optional[Any] = None
         self._account_cache_ts = 0.0
+        self._unresolved_order: str | None = None
 
     # -- 查詢 -------------------------------------------------------------
     @property
@@ -549,11 +556,12 @@ class ShioajiBroker(Broker):
         try:
             api = self.session.api
             margin = api.margin(account=self._account())
-            margin_equity = _as_float(getattr(margin, "equity", 0))
-            if margin_equity > 0:
-                equity = margin_equity
-            available = _as_float(getattr(margin, "available_margin", 0)) or None
-            initial = _as_float(getattr(margin, "initial_margin", 0)) or None
+            margin_equity = _as_float(getattr(margin, "equity", None), float("nan"))
+            margin_available = _as_float(getattr(margin, "available_margin", None), float("nan"))
+            margin_initial = _as_float(getattr(margin, "initial_margin", None), float("nan"))
+            if not all(isfinite(v) for v in (margin_equity, margin_available, margin_initial)) or margin_initial < 0:
+                raise ValueError("missing or invalid required broker margin fields")
+            equity, available, initial = margin_equity, margin_available, margin_initial
             maintenance = _as_float(getattr(margin, "maintenance_margin", 0)) or None
             margin_call = _as_float(getattr(margin, "margin_call", 0)) or None
             risk_indicator = _as_float(getattr(margin, "risk_indicator", 0)) or None
@@ -562,7 +570,7 @@ class ShioajiBroker(Broker):
         except Exception as exc:  # pragma: no cover - 需真實環境
             log.debug("查詢帳務快照失敗，使用本地 fallback：%s", exc)
 
-        margin_used = initial if initial else self.margin_used
+        margin_used = initial if initial is not None else self.margin_used
         if available is None:
             available = max(0.0, equity - margin_used)
         snapshot = AccountSnapshot(
@@ -615,26 +623,28 @@ class ShioajiBroker(Broker):
 
     def _wait_for(self, trade) -> str:
         api = self.session.api
-        deadline = time.monotonic() + float(self.config.execution.order_timeout_sec)
-        status = self._status_text(trade)
-        # IOC 的 PartFilled 代表「成交一部分、其餘立刻取消」，可視為終端狀態。
-        final_states = ("Filled", "PartFilled", "Cancelled", "Failed", "Rejected")
-        while time.monotonic() < deadline:
-            if status in final_states:
-                break
-            time.sleep(0.2)
-            try:
-                api.update_status(trade=trade)
-            except Exception as exc:  # pragma: no cover
-                log.debug("update_status 失敗：%s", exc)
+        wait_sec = float(self.config.execution.order_timeout_sec)
+
+        def poll() -> str:
+            deadline = time.monotonic() + wait_sec
             status = self._status_text(trade)
-        if status not in final_states:
-            try:
-                api.cancel_order(trade)
-                status = "Cancelled" if status in ("PendingSubmit", "Submitted") else status
-            except Exception as exc:  # pragma: no cover
-                log.warning("委託逾時且取消失敗，請人工確認：%s", exc)
-        return status
+            while classify_status(status) not in TERMINAL_STATES and time.monotonic() < deadline:
+                time.sleep(min(0.2, max(0, deadline - time.monotonic())))
+                try:
+                    api.update_status(trade=trade)
+                except Exception as exc:
+                    log.debug("update_status 失敗：%s", type(exc).__name__)
+                status = self._status_text(trade)
+            return status
+
+        status = poll()
+        if classify_status(status) in TERMINAL_STATES:
+            return status
+        try:
+            api.cancel_order(trade)
+        except Exception as exc:
+            log.warning("取消請求異常，需核對券商終態：%s", type(exc).__name__)
+        return poll()  # 發出取消請求不代表取消完成。
 
     def place_market_order(
         self,
@@ -648,6 +658,8 @@ class ShioajiBroker(Broker):
         # ── 最底層硬性風控（不可被 engine 層 bug 繞過）──
         from ..execution.kill_switch import KillSwitch
 
+        if self._unresolved_order:
+            raise BrokerError(f"未確認委託結果，已暫停送單並須人工對帳：{self._unresolved_order}")
         if KillSwitch().active:
             raise OrderRejected("KILL_SWITCH 已啟動，拒絕下單")
         if qty <= 0:
@@ -665,7 +677,7 @@ class ShioajiBroker(Broker):
         base = 0.0
         if book is not None:
             age = (datetime.now(tz=TAIPEI) - book.ts).total_seconds()
-            if age <= 5.0:
+            if 0 <= age <= 5.0:
                 base = (book.best_ask if side is Side.BUY else book.best_bid) or 0.0
                 if base > 0:
                     log.debug(
@@ -693,23 +705,45 @@ class ShioajiBroker(Broker):
             octype=sj.FuturesOCType.Auto,
             account=account,
         )
+        # 呼叫 SDK 前先關閘；例外不證明沒有送出。僅已核對終態可在此解除。
+        self._unresolved_order = f"{spec.underlying}：送單結果未確認"
         try:
             trade = api.place_order(contract, order)
         except Exception as exc:
-            raise BrokerError(f"{spec.underlying} 下單失敗：{exc}") from exc
+            raise BrokerError(f"{spec.underlying} 送單結果不明，須人工對帳") from exc
 
         status = self._wait_for(trade)
-        if status in ("Failed", "Rejected"):
+        state = classify_status(status)
+        if state not in TERMINAL_STATES:
+            order_id = getattr(getattr(trade, "order", None), "id", None)
+            self._unresolved_order = f"{spec.underlying}：ID={order_id or '?'}，狀態 {status}"
+            raise BrokerError(f"未取得委託終態，須人工對帳：{self._unresolved_order}")
+        reported_qty = getattr(trade.status, "deal_quantity", None)
+        reported_deals = getattr(trade.status, "deals", None)
+        if state is OrderState.REJECTED:
+            if reported_qty not in (None, 0) or reported_deals:
+                raise BrokerError(f"{spec.underlying} 拒單回報與成交資料矛盾，須人工對帳")
+            self._unresolved_order = None
             raise OrderRejected(f"{spec.underlying} 委託 {status}：{reason}")
 
         # Cancelled 可能是 IOC 完全未成交（正常 no-fill），也可能是部分成交後取消。
         # 只有實際 deal_quantity/deals > 0 才建立 Fill；不得用 requested_qty 猜。
-        fill = self._trade_to_fill(spec, side, qty, trade, price, ts, reason)
+        try:
+            fill = self._trade_to_fill(spec, side, qty, trade, price, ts, reason)
+        except OrderRejected:
+            if state is not OrderState.CANCELLED or reported_qty != 0 or reported_deals:
+                raise BrokerError(f"{spec.underlying} 終態缺少可核對成交量，須人工對帳") from None
+            self._unresolved_order = None
+            raise
+        if (fill.qty > qty or (state is OrderState.FILLED and fill.qty != qty)
+                or (reported_qty is not None and reported_qty != fill.qty)):
+            raise BrokerError(f"{spec.underlying} 終態與成交口數不符，須人工對帳")
         delta = apply_fill(self._positions, spec, fill)
         self._realized += delta
         self._fees += fill.fee
         self._taxes += fill.tax
         self._last_prices[spec.underlying] = fill.price
+        self._unresolved_order = None
         return fill
 
     def _trade_to_fill(
@@ -763,10 +797,11 @@ class ShioajiBroker(Broker):
         api = self.session.api
         by_symbol = {s.underlying: s for s in specs}
         try:
-            raw = api.list_positions(account=self._account()) or []
-        except Exception as exc:  # pragma: no cover - 需真實環境
-            log.warning("查詢既有部位失敗：%s", exc)
-            return
+            raw = api.list_positions(account=self._account())
+            if raw is None:
+                raise ValueError("missing positions response")
+        except Exception as exc:
+            raise BrokerError("查詢既有部位失敗，無法確認帳務") from exc
 
         positions: Dict[str, Position] = {}
         for item in raw:
@@ -776,11 +811,15 @@ class ShioajiBroker(Broker):
                 continue
             qty = int(_as_float(getattr(item, "quantity", 0)))
             direction = _enum_text(getattr(item, "direction", ""))
-            if "Sell" in direction:
-                qty = -qty
             if qty == 0:
                 continue
+            if qty < 0 or direction not in ("Buy", "Sell") or symbol in positions:
+                raise BrokerError(f"{symbol} 部位報表方向或合約歸屬不明，須人工對帳")
+            if direction == "Sell":
+                qty = -qty
             price = _as_float(getattr(item, "price", 0))
+            if not isfinite(price) or price <= 0:
+                raise BrokerError(f"{symbol} 部位報表缺少有效成本")
             spec = by_symbol[symbol]
             pos = Position(
                 symbol=symbol, qty=qty, avg_price=price, multiplier=spec.multiplier

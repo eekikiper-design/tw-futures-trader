@@ -1,0 +1,618 @@
+{
+  "fixture_schema": "tw_futures_readonly_synthetic_feed/v1",
+  "synthetic": true,
+  "note": "SYNTHETIC ONLY for offline tests. Fabricated prices, sizes, raw clock integers, expiry dates, contract months and connection events. Not real market data, not a vendor-quoted clock sample, not a verified calendar/expiry source. TXF payloads mimic Shioaji bid/ask; TWN and MTWN payloads mimic SPF MDC SMX quotations and are kept as separate roots. 'source_ts' on MDC events stands in for a future verified clock decoder; absent it, source_ts is null and only recv_ts exists.",
+  "capture_start": "2027-01-05T08:59:59.000000+08:00",
+  "events": [
+    {
+      "at": "2027-01-05T08:59:59.100000+08:00",
+      "type": "feed",
+      "feed": "shioaji",
+      "state": "connected",
+      "vendor_state": {
+        "event": "session_up"
+      }
+    },
+    {
+      "at": "2027-01-05T08:59:59.200000+08:00",
+      "type": "feed",
+      "feed": "spf_mdc",
+      "state": "connected",
+      "vendor_state": {
+        "state": 20,
+        "description": "Environment ready"
+      }
+    },
+    {
+      "at": "2027-01-05T08:59:59.300000+08:00",
+      "type": "catalog",
+      "feed": "shioaji",
+      "instruments": [
+        {
+          "root": "TXF",
+          "code": "TXFL6",
+          "exchange": "TAIFEX",
+          "month": "202612",
+          "expiry": "2026-12-16T13:30:00+08:00"
+        },
+        {
+          "root": "TXF",
+          "code": "TXFA7",
+          "exchange": "TAIFEX",
+          "month": "202701",
+          "expiry": "2027-01-20T13:30:00+08:00"
+        },
+        {
+          "root": "TXF",
+          "code": "TXFB7",
+          "exchange": "TAIFEX",
+          "month": "202702",
+          "expiry": "2027-02-17T13:30:00+08:00"
+        },
+        {
+          "root": "TXF",
+          "code": "TXFC7",
+          "exchange": "TAIFEX",
+          "month": "202703",
+          "expiry": "2027-03-17T13:30:00+08:00"
+        }
+      ]
+    },
+    {
+      "at": "2027-01-05T08:59:59.400000+08:00",
+      "type": "catalog",
+      "feed": "spf_mdc",
+      "instruments": [
+        {
+          "root": "MTWN",
+          "code": "MTWN.2612",
+          "exchange": "SMX",
+          "month": "202612",
+          "expiry": "2026-12-29T13:50:00+08:00"
+        },
+        {
+          "root": "MTWN",
+          "code": "MTWN.2701",
+          "exchange": "SMX",
+          "month": "202701",
+          "expiry": "2027-01-28T13:50:00+08:00"
+        },
+        {
+          "root": "MTWN",
+          "code": "MTWN.2702",
+          "exchange": "SMX",
+          "month": "202702",
+          "expiry": "2027-02-25T13:50:00+08:00"
+        },
+        {
+          "root": "MTWN",
+          "code": "MTWN.2703",
+          "exchange": "SMX",
+          "month": "202703",
+          "expiry": "2027-03-30T13:50:00+08:00"
+        },
+        {
+          "root": "TWN",
+          "code": "TWN.2612",
+          "exchange": "SMX",
+          "month": "202612",
+          "expiry": "2026-12-29T13:50:00+08:00"
+        },
+        {
+          "root": "TWN",
+          "code": "TWN.2701",
+          "exchange": "SMX",
+          "month": "202701",
+          "expiry": "2027-01-28T13:50:00+08:00"
+        },
+        {
+          "root": "TWN",
+          "code": "TWN.2702",
+          "exchange": "SMX",
+          "month": "202702",
+          "expiry": "2027-02-25T13:50:00+08:00"
+        },
+        {
+          "root": "TWN",
+          "code": "TWN.2703",
+          "exchange": "SMX",
+          "month": "202703",
+          "expiry": "2027-03-30T13:50:00+08:00"
+        }
+      ]
+    },
+    {
+      "at": "2027-01-05T08:59:59.500000+08:00",
+      "type": "select"
+    },
+    {
+      "at": "2027-01-05T09:00:00.100000+08:00",
+      "type": "shioaji_bidask",
+      "payload": {
+        "code": "TXFA7",
+        "datetime": "2027-01-05T09:00:00.050000",
+        "simtrade": false,
+        "bid_price": [
+          39000.0,
+          38999.0,
+          38998.0
+        ],
+        "bid_volume": [
+          3,
+          5,
+          2
+        ],
+        "ask_price": [
+          39001.0,
+          39002.0,
+          39003.0
+        ],
+        "ask_volume": [
+          2,
+          4,
+          6
+        ]
+      },
+      "naive_offset": "+08:00"
+    },
+    {
+      "at": "2027-01-05T09:00:00.150000+08:00",
+      "type": "shioaji_bidask",
+      "payload": {
+        "code": "TXFB7",
+        "datetime": "2027-01-05T09:00:00.080000",
+        "simtrade": false,
+        "bid_price": [
+          39100.0,
+          39099.0
+        ],
+        "bid_volume": [
+          2,
+          4
+        ],
+        "ask_price": [
+          39101.0,
+          39102.0
+        ],
+        "ask_volume": [
+          3,
+          5
+        ]
+      },
+      "naive_offset": "+08:00"
+    },
+    {
+      "at": "2027-01-05T09:00:00.110000+08:00",
+      "type": "mdc_quote",
+      "payload": {
+        "Exchange": "SMX",
+        "Commodity": "MTWN.2701",
+        "Basic": {
+          "TsState": 3,
+          "TradingDay": 20270105,
+          "Utc": 0
+        },
+        "Deal": {
+          "Date": 20270105,
+          "Time": 90000060,
+          "LastPrice": 3300.5,
+          "Volume": 42
+        },
+        "Depth": {
+          "Date": 20270105,
+          "Time": 90000060,
+          "BidPrice1": 3300.0,
+          "BidVolume1": 5,
+          "BidPrice2": 3299.75,
+          "BidVolume2": 4,
+          "BidPrice3": 3299.5,
+          "BidVolume3": 2,
+          "BidPrice4": 3299.25,
+          "BidVolume4": 1,
+          "BidPrice5": 3299.0,
+          "BidVolume5": 8,
+          "AskPrice1": 3300.25,
+          "AskVolume1": 3,
+          "AskPrice2": 3300.5,
+          "AskVolume2": 2,
+          "AskPrice3": 3300.75,
+          "AskVolume3": 4,
+          "AskPrice4": 3301.0,
+          "AskVolume4": 1,
+          "AskPrice5": 3301.25,
+          "AskVolume5": 6
+        }
+      },
+      "source_ts": "2027-01-05T09:00:00.055000+08:00"
+    },
+    {
+      "at": "2027-01-05T09:00:00.120000+08:00",
+      "type": "mdc_quote",
+      "payload": {
+        "Exchange": "SMX",
+        "Commodity": "TWN.2701",
+        "Basic": {
+          "TsState": 3,
+          "TradingDay": 20270105,
+          "Utc": 0
+        },
+        "Deal": {
+          "Date": 20270105,
+          "Time": 90000070,
+          "LastPrice": 3305.25,
+          "Volume": 17
+        },
+        "Depth": {
+          "Date": 20270105,
+          "Time": 90000070,
+          "BidPrice1": 3305.0,
+          "BidVolume1": 2,
+          "BidPrice2": 3304.75,
+          "BidVolume2": 3,
+          "BidPrice3": 3304.5,
+          "BidVolume3": 1,
+          "AskPrice1": 3305.25,
+          "AskVolume1": 2,
+          "AskPrice2": 3305.5,
+          "AskVolume2": 4,
+          "AskPrice3": 3305.75,
+          "AskVolume3": 1
+        }
+      },
+      "source_ts": "2027-01-05T09:00:00.065000+08:00"
+    },
+    {
+      "at": "2027-01-05T09:00:00.170000+08:00",
+      "type": "mdc_quote",
+      "payload": {
+        "Exchange": "SMX",
+        "Commodity": "MTWN.2702",
+        "Basic": {
+          "TsState": 3,
+          "TradingDay": 20270105,
+          "Utc": 0
+        },
+        "Deal": {
+          "Date": 20270105,
+          "Time": 90000100,
+          "LastPrice": 3302.25,
+          "Volume": 9
+        },
+        "Depth": {
+          "Date": 20270105,
+          "Time": 90000100,
+          "BidPrice1": 3302.0,
+          "BidVolume1": 4,
+          "BidPrice2": 3301.75,
+          "BidVolume2": 2,
+          "AskPrice1": 3302.25,
+          "AskVolume1": 3,
+          "AskPrice2": 3302.5,
+          "AskVolume2": 5
+        }
+      },
+      "source_ts": "2027-01-05T09:00:00.105000+08:00"
+    },
+    {
+      "at": "2027-01-05T09:00:00.180000+08:00",
+      "type": "mdc_quote",
+      "payload": {
+        "Exchange": "SMX",
+        "Commodity": "TWN.2702",
+        "Basic": {
+          "TsState": 3,
+          "TradingDay": 20270105,
+          "Utc": 0
+        },
+        "Deal": {
+          "Date": 20270105,
+          "Time": 90000110,
+          "LastPrice": 3307.25,
+          "Volume": 5
+        },
+        "Depth": {
+          "Date": 20270105,
+          "Time": 90000110,
+          "BidPrice1": 3307.0,
+          "BidVolume1": 1,
+          "BidPrice2": 3306.75,
+          "BidVolume2": 2,
+          "BidPrice3": 3306.5,
+          "BidVolume3": 2,
+          "AskPrice1": 3307.25,
+          "AskVolume1": 2,
+          "AskPrice2": 3307.5,
+          "AskVolume2": 2
+        }
+      },
+      "source_ts": "2027-01-05T09:00:00.115000+08:00"
+    },
+    {
+      "at": "2027-01-05T09:00:00.600000+08:00",
+      "type": "observe"
+    },
+    {
+      "at": "2027-01-05T09:00:01.000000+08:00",
+      "type": "mdc_quote",
+      "payload": {
+        "Exchange": "SMX",
+        "Commodity": "MTWN.2701",
+        "Basic": {
+          "TsState": 3,
+          "TradingDay": 20270105,
+          "Utc": 0
+        },
+        "Deal": {
+          "Date": 20270105,
+          "Time": 90001050,
+          "LastPrice": 3300.75,
+          "Volume": 44
+        },
+        "Depth": {
+          "Date": 20270105,
+          "Time": 90001050,
+          "BidPrice1": 3300.5,
+          "BidVolume1": 6,
+          "BidPrice2": 3300.25,
+          "BidVolume2": 4,
+          "BidPrice3": 3300.0,
+          "BidVolume3": 2,
+          "AskPrice1": 3300.75,
+          "AskVolume1": 3,
+          "AskPrice2": 3301.0,
+          "AskVolume2": 2
+        }
+      }
+    },
+    {
+      "at": "2027-01-05T09:00:01.200000+08:00",
+      "type": "observe"
+    },
+    {
+      "at": "2027-01-05T09:00:01.500000+08:00",
+      "type": "feed",
+      "feed": "spf_mdc",
+      "state": "disconnected",
+      "vendor_state": {
+        "state": 32,
+        "description": "Connection closed"
+      },
+      "reason": "synthetic mdc disconnect"
+    },
+    {
+      "at": "2027-01-05T09:00:01.600000+08:00",
+      "type": "observe"
+    },
+    {
+      "at": "2027-01-05T09:00:02.000000+08:00",
+      "type": "feed",
+      "feed": "spf_mdc",
+      "state": "connected",
+      "vendor_state": {
+        "state": 20,
+        "description": "Environment ready (synthetic reconnect)"
+      }
+    },
+    {
+      "at": "2027-01-05T09:00:02.100000+08:00",
+      "type": "mdc_quote",
+      "payload": {
+        "Exchange": "SMX",
+        "Commodity": "MTWN.2701",
+        "Basic": {
+          "TsState": 3,
+          "TradingDay": 20270105,
+          "Utc": 0
+        },
+        "Deal": {
+          "Date": 20270105,
+          "Time": 90002050,
+          "LastPrice": 3301.25,
+          "Volume": 51
+        },
+        "Depth": {
+          "Date": 20270105,
+          "Time": 90002050,
+          "BidPrice1": 3301.0,
+          "BidVolume1": 7,
+          "BidPrice2": 3300.75,
+          "BidVolume2": 3,
+          "BidPrice3": 3300.5,
+          "BidVolume3": 1,
+          "BidPrice4": 3300.25,
+          "BidVolume4": 2,
+          "BidPrice5": 3300.0,
+          "BidVolume5": 4,
+          "AskPrice1": 3301.25,
+          "AskVolume1": 5,
+          "AskPrice2": 3301.5,
+          "AskVolume2": 2,
+          "AskPrice3": 3301.75,
+          "AskVolume3": 3,
+          "AskPrice4": 3302.0,
+          "AskVolume4": 1,
+          "AskPrice5": 3302.25,
+          "AskVolume5": 2
+        }
+      },
+      "source_ts": "2027-01-05T09:00:02.050000+08:00"
+    },
+    {
+      "at": "2027-01-05T09:00:02.120000+08:00",
+      "type": "mdc_quote",
+      "payload": {
+        "Exchange": "SMX",
+        "Commodity": "TWN.2701",
+        "Basic": {
+          "TsState": 3,
+          "TradingDay": 20270105,
+          "Utc": 0
+        },
+        "Deal": {
+          "Date": 20270105,
+          "Time": 90002060,
+          "LastPrice": 3306.25,
+          "Volume": 21
+        },
+        "Depth": {
+          "Date": 20270105,
+          "Time": 90002060,
+          "BidPrice1": 3306.0,
+          "BidVolume1": 2,
+          "BidPrice2": 3305.75,
+          "BidVolume2": 3,
+          "BidPrice3": 3305.5,
+          "BidVolume3": 1,
+          "AskPrice1": 3306.25,
+          "AskVolume1": 2,
+          "AskPrice2": 3306.5,
+          "AskVolume2": 3
+        }
+      },
+      "source_ts": "2027-01-05T09:00:02.060000+08:00"
+    },
+    {
+      "at": "2027-01-05T09:00:02.140000+08:00",
+      "type": "mdc_quote",
+      "payload": {
+        "Exchange": "SMX",
+        "Commodity": "MTWN.2702",
+        "Basic": {
+          "TsState": 3,
+          "TradingDay": 20270105,
+          "Utc": 0
+        },
+        "Deal": {
+          "Date": 20270105,
+          "Time": 90002070,
+          "LastPrice": 3303.0,
+          "Volume": 12
+        },
+        "Depth": {
+          "Date": 20270105,
+          "Time": 90002070,
+          "BidPrice1": 3302.75,
+          "BidVolume1": 4,
+          "BidPrice2": 3302.5,
+          "BidVolume2": 1,
+          "AskPrice1": 3303.0,
+          "AskVolume1": 2,
+          "AskPrice2": 3303.25,
+          "AskVolume2": 3
+        }
+      },
+      "source_ts": "2027-01-05T09:00:02.070000+08:00"
+    },
+    {
+      "at": "2027-01-05T09:00:02.160000+08:00",
+      "type": "mdc_quote",
+      "payload": {
+        "Exchange": "SMX",
+        "Commodity": "TWN.2702",
+        "Basic": {
+          "TsState": 3,
+          "TradingDay": 20270105,
+          "Utc": 0
+        },
+        "Deal": {
+          "Date": 20270105,
+          "Time": 90002080,
+          "LastPrice": 3308.25,
+          "Volume": 7
+        },
+        "Depth": {
+          "Date": 20270105,
+          "Time": 90002080,
+          "BidPrice1": 3308.0,
+          "BidVolume1": 2,
+          "BidPrice2": 3307.75,
+          "BidVolume2": 2,
+          "BidPrice3": 3307.5,
+          "BidVolume3": 1,
+          "AskPrice1": 3308.25,
+          "AskVolume1": 2,
+          "AskPrice2": 3308.5,
+          "AskVolume2": 2
+        }
+      },
+      "source_ts": "2027-01-05T09:00:02.080000+08:00"
+    },
+    {
+      "at": "2027-01-05T09:00:02.350000+08:00",
+      "type": "feed",
+      "feed": "shioaji",
+      "state": "disconnected",
+      "vendor_state": {
+        "event": "session_down"
+      },
+      "reason": "synthetic shioaji disconnect"
+    },
+    {
+      "at": "2027-01-05T09:00:02.400000+08:00",
+      "type": "observe"
+    },
+    {
+      "at": "2027-01-05T09:00:02.500000+08:00",
+      "type": "feed",
+      "feed": "shioaji",
+      "state": "connected",
+      "vendor_state": {
+        "event": "session_up"
+      }
+    },
+    {
+      "at": "2027-01-05T09:00:02.600000+08:00",
+      "type": "shioaji_bidask",
+      "payload": {
+        "code": "TXFA7",
+        "datetime": "2027-01-05T09:00:02.550000+08:00",
+        "simtrade": false,
+        "bid_price": [
+          39002.0,
+          39001.0
+        ],
+        "bid_volume": [
+          4,
+          2
+        ],
+        "ask_price": [
+          39003.0,
+          39004.0
+        ],
+        "ask_volume": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "at": "2027-01-05T09:00:02.610000+08:00",
+      "type": "shioaji_bidask",
+      "payload": {
+        "code": "TXFB7",
+        "datetime": "2027-01-05T09:00:02.560000+08:00",
+        "simtrade": false,
+        "bid_price": [
+          39102.0,
+          39101.0
+        ],
+        "bid_volume": [
+          4,
+          2
+        ],
+        "ask_price": [
+          39103.0,
+          39104.0
+        ],
+        "ask_volume": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "at": "2027-01-05T09:00:02.700000+08:00",
+      "type": "observe"
+    }
+  ]
+}

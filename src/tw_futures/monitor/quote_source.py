@@ -11,8 +11,11 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 from typing import Optional
+
+from .executable import Book, Contract
 
 
 @dataclass
@@ -27,6 +30,9 @@ class Quote:
     twn_mdc: bool            # True = MDC 即時；False = yfinance 回退
     fx_usdtwd: Optional[float]
     ts: str
+    txf_contracts: tuple[Contract, ...] = ()
+    txf_books: dict[str, Book] = field(default_factory=dict)
+    fx_asof: Optional[date] = None
 
 
 class QuoteSource(ABC):

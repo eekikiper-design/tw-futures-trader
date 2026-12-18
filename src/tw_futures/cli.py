@@ -163,26 +163,32 @@ def _build_live_components(config: Config, args, paper: bool):
     from .broker.shioaji import ShioajiSession
     from .notify import Notifier
     from .risk.manager import RiskManager
-    from .strategy import create_strategy
+    from .strategy import STRATEGIES, create_strategy
 
     if config.data.source != "shioaji":
         print("paper/live 模式需要 Shioaji 行情，已自動將 data.source 切換為 shioaji")
         config.data.source = "shioaji"
 
-    session = ShioajiSession(config).connect()
+    if config.strategy.name not in STRATEGIES:
+        raise ConfigError(f"未知策略：{config.strategy.name}（可用：{sorted(STRATEGIES)}）")
     strategy = create_strategy(config.strategy.name, config.strategy.params)
-    if args.stop_mode != "strategy" or args.rr is not None:
+    stop_mode = getattr(args, "stop_mode", "strategy")
+    rr = getattr(args, "rr", None)
+    if stop_mode != "strategy" or rr is not None:
         from .strategy.stop_overlay import StopOverlayStrategy
 
         strategy = StopOverlayStrategy(
             strategy,
-            stop_mode=args.stop_mode,
+            stop_mode=stop_mode,
             stop_atr=args.stop_atr,
             swing_bars=args.stop_swing_bars,
             buffer_atr=args.stop_buffer_atr,
-            rr=args.rr,
+            rr=rr,
         )
     risk = RiskManager(config.risk)
+    session = ShioajiSession(config).connect(
+        confirm_live=not paper and getattr(args, "confirm_live", False)
+    )
     broker = make_broker(config, session, name=config.broker, paper=paper)
     journal = _journal(args)
     notifier = Notifier(enabled=not getattr(args, "no_notify", False))
@@ -214,6 +220,7 @@ def cmd_paper(args) -> int:
 
     config = _prepare_runtime(args)
     config.mode = "paper"
+    config.authorize_shioaji()
     gate_enabled = config.data.quality_gate if getattr(args, "quality_gate", None) is None else bool(args.quality_gate)
     if gate_enabled:
         from .quality_gate import preflight_cached_quality
@@ -244,6 +251,7 @@ def cmd_live(args) -> int:
 
     config = _prepare_runtime(args)
     config.mode = "live"
+    simulation = config.authorize_shioaji(confirm_live=args.confirm_live)
     gate_enabled = config.data.quality_gate if getattr(args, "quality_gate", None) is None else bool(args.quality_gate)
     if gate_enabled:
         from .quality_gate import preflight_cached_quality
@@ -252,19 +260,7 @@ def cmd_live(args) -> int:
         for report in reports:
             print(f"資料品質 preflight：{report.symbol} {report.score:.1f}/100")
 
-    # 多道安全開關：正式環境必須「設定檔 + 環境變數 + CLI 旗標」三者同時成立
-    if config.shioaji.production:
-        if config.shioaji.simulation:
-            raise SystemExit("shioaji.production 與 shioaji.simulation 不可同時為 true")
-        if not args.confirm_live:
-            raise SystemExit(
-                "拒絕啟動：正式環境下單需要加上 --confirm-live，"
-                "並設定環境變數 ENABLE_LIVE_TRADING=true"
-            )
-        if os.environ.get("ENABLE_LIVE_TRADING", "").lower() != "true":
-            raise SystemExit(
-                "拒絕啟動：請設定環境變數 ENABLE_LIVE_TRADING=true 以確認你了解實盤風險"
-            )
+    if not simulation:
         print("=" * 70)
         print("⚠️  正式環境實盤交易：會使用真實資金下單")
         print("    標的：" + ", ".join(f"{s.underlying}({s.product or 'auto'})" for s in config.symbols))

@@ -1,6 +1,8 @@
 from datetime import datetime
 from types import SimpleNamespace
 
+import pytest
+
 from tw_futures.broker.shioaji import ShioajiBroker, ShioajiSession
 from tw_futures.constants import TAIPEI
 from tw_futures.models import Position, Tick
@@ -82,3 +84,14 @@ def test_account_snapshot_falls_back_when_margin_fails():
     assert snapshot.stale is True
     assert snapshot.equity > 0
     assert snapshot.available_margin is not None
+
+
+@pytest.mark.parametrize("available, expected_stale", [(0, False), (None, True), (float("nan"), True)])
+def test_account_snapshot_does_not_reclassify_zero_or_missing_margin(available, expected_stale):
+    margin = SimpleNamespace(equity=12345, available_margin=available, initial_margin=0)
+    api = SimpleNamespace(futopt_account=object(), margin=lambda account: margin)
+    broker = ShioajiBroker(session=SimpleNamespace(api=api), config=make_config())
+    snapshot = broker.account_snapshot(force=True)
+    assert snapshot.stale is expected_stale
+    if not expected_stale:
+        assert snapshot.available_margin == snapshot.initial_margin == snapshot.margin_used == 0

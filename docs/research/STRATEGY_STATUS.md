@@ -1,6 +1,7 @@
 # 策略狀態總表（對齊最新研究結論）
 
 > 2026-11-19 檢討。把「每日 Paper / 風控 / 策略註冊表」對齊今天的研究結論。
+> **2026-12-18 補記**：下表屬 TMF／個股期貨研究歷史，不是現行價差訊號清單。TXF × MTWN PAPER 政策與 TXF × TWN 參考價的分工見[選約紀錄](../architecture/SPREAD_CONTRACT_POLICY_2026-12-18.md)；純微與大＋微尚未用同步多檔行情驗證，見[實盤前計畫](../plan/SPREAD_LIVE_READINESS_2026-12-18.md)。
 
 ## 1. 每日 Paper Signal（paper_daily.py）
 

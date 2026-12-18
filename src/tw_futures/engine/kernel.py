@@ -167,24 +167,29 @@ class ExecutionKernel:
         if self.journal is not None:
             self.journal.log_fill(fill)
 
-        direction = 1 if entry_side is Side.BUY else -1
-        (fill.price - entry_price) * direction * qty * spec.multiplier
+        if fill.symbol != spec.underlying or not 0 < fill.qty <= qty or fill.side is not exit_side:
+            if self.on_close_error is not None:
+                self.on_close_error(spec.underlying)
+            self._error(f"{spec.underlying} 平倉回報不符，須對帳（{reason}）")
+            return None
+
         trade = TradeRecord(
             symbol=spec.underlying,
             side=entry_side,
-            qty=qty,
+            qty=fill.qty,
             entry_ts=entry_ts,
             entry_price=entry_price,
             exit_ts=ts,
             exit_price=fill.price,
             multiplier=spec.multiplier,
-            fees=entry_fees + fill.fee + fill.tax,
+            fees=entry_fees * fill.qty / qty + fill.fee + fill.tax,
             exit_reason=reason,
         )
         if self.journal is not None:
             self.journal.log_trade(trade)
+        label = "部分平倉" if fill.qty < qty else "平倉"
         message = (
-            f"{spec.underlying} 平倉 {qty} 口 @ {fill.price:.2f}"
+            f"{spec.underlying} {label} {fill.qty}/{qty} 口 @ {fill.price:.2f}"
             f"（{reason}，淨損益 {trade.net_pnl:,.0f}）"
         )
         log.info(message)

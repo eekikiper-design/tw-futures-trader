@@ -3,6 +3,15 @@
 > 日期：2026-11-16 ｜ 版本：0.91.0
 > 這是目前端到端架構的單一入口；子系統細節見各 architecture 文件。
 
+### 2026-12-18｜現行價差管線（以下舊表保留作架構基線）
+
+| 路徑 | 目前程式與邊界 |
+|---|---|
+| 看盤／展示 | `monitor_spread.py` 的 TXF × TWN 參考資料 → `publish_dashboard_history.py` → 唯讀看板；獨立於 PAPER 狀態，不重建成交或訊號。見[看板資料契約](DASHBOARD_MARKET_DATA.md)。 |
+| PAPER 訊號 | TXF × **MTWN** 精確合約、多條行情閘門、逐配對基準 → `monitor/executable.py` → `monitor_spread.py`；不把 TWN 或連續月參考值代入。見[選約規則](SPREAD_CONTRACT_POLICY_2026-12-18.md)。新路徑未在原程序部署驗收。 |
+| 離線採集／研究 | `monitor/readonly_capture.py` 歸檔與投影 → 待接三商品多檔回放；現有 `monitor/liquidity_replay.py` 不接受新投影冒充舊深度。見[採集契約](READONLY_CAPTURE_V1.md)。 |
+| 執行／復原 | `broker/spread_broker.py`、`execution/restart.py` 有離線保護；成對 LIVE、持久化委託對帳仍未接線。見[實盤驗收計畫](../plan/SPREAD_LIVE_READINESS_2026-12-18.md)。 |
+
 ## 1. 結論
 
 專案**有架構化**，但不是所有層都在同一張圖裡：

@@ -6,6 +6,8 @@
 > 程式碼對應（功能 → 檔案:行號 → 覆蓋度）、雙管線現況、精簡方案見 [CODE_MAP.md](CODE_MAP.md)。
 > 相關：[PROJECT_MAP.md](PROJECT_MAP.md)（端到端分層）、[MANAGEMENT_PLAN.md](../plan/MANAGEMENT_PLAN.md)（人的視角）、[WINDOWS_MIGRATION.md](WINDOWS_MIGRATION.md)（平台遷移）
 
+> **2026-12-18 執行邊界**：下列原則是目標，不代表現有 PAPER 或 LIVE 已實作。未知委託／成交狀態先停送並對帳；未驗證前不自動補單或平倉。首筆實盤仍需人工另行核准與值守。見[實盤驗收計畫](../plan/SPREAD_LIVE_READINESS_2026-12-18.md)。
+
 ---
 
 ## 0. 設計原則（先立憲，再畫圖）

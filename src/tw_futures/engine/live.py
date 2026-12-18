@@ -98,7 +98,8 @@ class LiveEngine:
         self._account_reason = ""
         self._account_notified = False
         self._last_account_check = 0.0
-        self._last_reconcile = 0.0
+        self._last_reconcile = float("-inf")
+        self._reconcile_reason = ""
         self.kernel = ExecutionKernel(
             config,
             risk,
@@ -297,6 +298,12 @@ class LiveEngine:
                     self._close_position(spec, pos, ref, bar.ts, "strategy_exit")
             return
 
+        self._reconcile_account()
+        self._update_account_risk()
+        if self._reconcile_reason or self._account_halted:
+            return
+
+        pos = self.broker.positions.get(symbol)
         side = Side.BUY if signal.action == "buy" else Side.SELL
         ref = self._ref_price(symbol, side)
         if ref is None or ref <= 0:
@@ -485,8 +492,9 @@ class LiveEngine:
             "features": feature_health,
             "account": account_payload,
             "account_gate": {
-                "halted": self._account_halted,
+                "halted": self._account_halted or bool(self._reconcile_reason),
                 "reason": self._account_reason,
+                "reconcile_reason": self._reconcile_reason,
             },
             "order_health": order_health,
             "config": self.config.summary(),
@@ -536,24 +544,35 @@ class LiveEngine:
     def _reconcile_account(self) -> None:
         """每 account_reconcile_sec 同步 positions + order health；不平倉。"""
         interval = float(self.config.risk.account_reconcile_sec)
+        production = self.config.is_live and not self.config.shioaji_simulation
         if interval <= 0:
+            if production:
+                self._reconcile_reason = "正式環境不可停用帳務對帳"
             return
         now = time.monotonic()
         if now - self._last_reconcile < interval:
             return
         self._last_reconcile = now
+        failures = []
         if hasattr(self.broker, "sync_positions"):
             try:
                 self.broker.sync_positions(list(self.specs.values()))
-            except Exception as exc:  # pragma: no cover - 防禦性
-                log.warning("定期部位對帳失敗：%s", exc)
+            except Exception:
+                failures.append("定期部位對帳失敗")
+        elif production:
+            failures.append("缺少部位查詢")
         if hasattr(self.session, "reconcile_orders"):
             try:
                 result = self.session.reconcile_orders()
-                if not result.get("ok"):
-                    log.warning("定期委託對帳失敗：%s", result.get("reason"))
-            except Exception as exc:  # pragma: no cover - 防禦性
-                log.warning("定期委託對帳失敗：%s", exc)
+                if result.get("ok") is not True or (production and not result.get("health", {}).get("available")):
+                    failures.append("定期委託對帳失敗")
+            except Exception:
+                failures.append("定期委託對帳失敗")
+        elif production:
+            failures.append("缺少委託查詢")
+        self._reconcile_reason = "；".join(failures)
+        if failures:
+            log.warning("%s；阻擋新倉", self._reconcile_reason)
         self._update_account_risk(force=True)
 
     def _ref_price(self, symbol: str, side: Side) -> Optional[float]:

@@ -63,5 +63,9 @@ def apply_fill(
         pos.opened_ts = fill.ts
         pos.entry_fees = fill.fee
         pos.entry_tax = fill.tax
+    else:
+        remaining_fraction = abs(pos.qty) / (close_qty + abs(pos.qty))
+        pos.entry_fees *= remaining_fraction
+        pos.entry_tax *= remaining_fraction
 
     return realized

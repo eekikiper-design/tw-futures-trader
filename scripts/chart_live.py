@@ -2,7 +2,7 @@
 """5 分鐘級即時監控畫面：台指期 vs 富台指 價差 + Paper 資訊。
 
 輸出：reports/sgx/txf_vs_twn_live.html
-資料：歷史 2 週（5 分鐘）+ 即時 signal.json（每 1 分鐘 JS 更新）+ paper 記錄
+資料：歷史 5 分鐘棒 + 看板行情快照 + 最新 Paper 訊號
 """
 
 from __future__ import annotations
@@ -14,6 +14,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yfinance as yf
+
+if __package__:
+    from .publish_dashboard_history import atomic_text, wall_time
+else:
+    from publish_dashboard_history import atomic_text, wall_time
 
 W_COEF = 0.25
 STOP_PCT = 0.03      # -3% 安全網
@@ -33,12 +38,10 @@ JS_TEMPLATE = r'''
     bg: "#020617", fg: "#F8FAFC", muted: "#94A3B8", border: "#334155", grid: "#1E293B",
     green: "#22C55E", red: "#EF4444", yellow: "#FACC15",
     series: { txf: "#38BDF8", twn: "#F59E0B", spread: "#A78BFA", ma: "#94A3B8", z: "#22D3EE" },
-    cost: 0.0003, stopPct: 0.03, refreshMs: 60000,
+    cost: 0.0003, stopPct: 0.03, refreshMs: 15000,
   };
 
-  // 時區：lightweight-charts 會自行依瀏覽器時區顯示，直接給「真實 UTC epoch」即可。
-  // 資料在 Python 端已用 tz_localize("Asia/Taipei").timestamp() 存成 UTC epoch，
-  // 這裡不再預先偏移（舊的 +TZ_SHIFT 會跟 lightweight-charts 的本地時區顯示疊加，造成 +8h 時間差）。
+  // lightweight-charts 的 UTC 刻度顯示台北牆鐘；Python 和發布器使用相同編碼。
   const shiftTime = (t) => t;
   const shiftSeries = (s) => s.map((x) => ({ time: shiftTime(x.time), value: x.value }));
   const shiftMarkers = (ms) => ms.map((x) => ({ ...x, time: shiftTime(x.time) }));
@@ -91,6 +94,10 @@ JS_TEMPLATE = r'''
       this.el("z").textContent = sig.z != null ? (sig.z >= 0 ? "+" : "") + sig.z.toFixed(2) : "-";
       this.el("spread").textContent = sig.spread != null ? sig.spread.toFixed(4) : "-";
       this.el("upd").textContent = sig.ts ? sig.ts.slice(0, 16).replace("T", " ") : "-";
+      const gate = sig.execution_check;
+      const age = Date.now() - Date.parse((sig.ts || "").slice(0, 19) + "+08:00");
+      this.el("exec_status").textContent = age >= 0 && age <= 10000 && gate?.status === "ready" && gate.pair?.length === 2
+        ? gate.pair.join(" × ") : "暫停訊號";
       if (sig.spread != null && DATA.entry.spread != null) {
         const raw = DATA.entry.dir === "long" ? sig.spread - DATA.entry.spread : DATA.entry.spread - sig.spread;
         const pnl = raw - THEME.cost;
@@ -118,12 +125,15 @@ JS_TEMPLATE = r'''
     },
   };
 
-  // 即時更新：訊號 ts（台北時間字串）→ 牆鐘 epoch（對齊 5 分鐘）
-  function r5unix(s) {
-    const d = s.slice(0, 10), h = s.slice(11, 13), m = s.slice(14, 16);
-    const m5 = String(Math.floor(+m / 5) * 5).padStart(2, "0");
-    // 固定交易所時間：把台北時間字串「當成 UTC」→ 牆鐘 epoch（與 Python ts() 一致）
-    return Math.floor(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), +h, +m5, 0) / 1000);
+  function mergeSeries(base, bars, pick) {
+    const byTime = new Map(base.map(p => [p.time, p]));
+    for (const b of bars) {
+      const value = pick(b);
+      if (Number.isFinite(value)) byTime.set(b.time, {time: b.time, value});
+    }
+    const sorted = [...byTime.values()].sort((a, b) => a.time - b.time);
+    return sorted.flatMap((p, i) => i && p.time - sorted[i - 1].time > 300
+      ? [{time: sorted[i - 1].time + 300}, p] : [p]);
   }
 
   // 兩地市場開盤時間（Asia/Taipei，分鐘制；夜盤跨午夜）
@@ -133,40 +143,20 @@ JS_TEMPLATE = r'''
   function sessionOf(now, cfg) {
     const m = now.getHours() * 60 + now.getMinutes();
     const day = now.getDay();
-    if (day === 0 || day === 6) return "週末休市";
+    if (day === 0 || (day === 6 && m >= cfg.nightEnd) || (day === 1 && m < cfg.nightEnd)) return "週末休市";
     if (m >= cfg.dayStart && m < cfg.dayEnd) return "日盤中（收 " + fmtMin(cfg.dayEnd) + "）";
     if (m >= cfg.nightStart || m < cfg.nightEnd) return "夜盤中（收 " + fmtMin(cfg.nightEnd) + "）";
     if (m < cfg.dayStart) return "未開盤（日盤 " + fmtMin(cfg.dayStart) + "）";
     return "午休（夜盤 " + fmtMin(cfg.nightStart) + "）";
   }
   const TXF_SESS = { dayStart: 8 * 60 + 45, dayEnd: 13 * 60 + 45, nightStart: 15 * 60, nightEnd: 5 * 60 };
-  const TWN_SESS = { dayStart: 8 * 60 + 45, dayEnd: 13 * 60 + 50, nightStart: 14 * 60, nightEnd: 5 * 60 + 15 };
+  const TWN_SESS = { dayStart: 8 * 60 + 45, dayEnd: 13 * 60 + 45, nightStart: 14 * 60, nightEnd: 5 * 60 + 15 };
   const Session = {
     update() {
-      const now = new Date();
+      const t = new Date(Date.now() + 8 * 3600000);
+      const now = {getHours: () => t.getUTCHours(), getMinutes: () => t.getUTCMinutes(), getDay: () => t.getUTCDay()};
       document.getElementById("txf_sess").textContent = sessionOf(now, TXF_SESS);
       document.getElementById("twn_sess").textContent = sessionOf(now, TWN_SESS);
-    },
-  };
-
-  // 對沖 P&L 價值標示（富台指 1:2 + 微型富台指 1:18）
-  const Value = {
-    el(id) { return document.getElementById(id); },
-    fmt(n, unit) { return (n >= 0 ? "+" : "") + Math.round(n).toLocaleString() + " " + unit; },
-    update(sig) {
-      const e = DATA.entry, s = DATA.spec;
-      if (e.txf == null || e.twn == null || sig.txf_mid == null || sig.twn_price == null) return;
-      const fx = sig.usdtwd || 0;
-      const txfPnL = (e.txf - sig.txf_mid) * s.txfMult;
-      const twnPnL = (sig.twn_price - e.twn) * s.twnMult * s.twnLots;      // 富台指 1:2（×40）
-      const mtwnPnL = (sig.twn_price - e.twn) * s.mtwnMult * s.mtwnLots;   // 微型 1:18（×4）
-      const txfStr = this.fmt(txfPnL, "TWD");
-      this.el("v_txf").textContent = txfStr;
-      this.el("v_txf18").textContent = txfStr;
-      this.el("v_net12").textContent = this.fmt(txfPnL + twnPnL * fx, "TWD");
-      this.el("v_twn").textContent = this.fmt(twnPnL, "USD");
-      this.el("v_net18").textContent = this.fmt(txfPnL + mtwnPnL * fx, "TWD");
-      this.el("v_mtwn").textContent = this.fmt(mtwnPnL, "USD");
     },
   };
 
@@ -178,15 +168,16 @@ JS_TEMPLATE = r'''
     setInterval(Session.update, 30000);
 
     const c1 = createPanel("c1", "26vh");
-    const txfSeries = c1.addLineSeries({ color: THEME.series.txf, lineWidth: 1 });
+    const trend = {lineVisible: true, lineWidth: 2, pointMarkersVisible: false};
+    const txfSeries = c1.addLineSeries({ color: THEME.series.txf, ...trend });
     txfSeries.setData(shiftSeries(DATA.txf));
-    const twnSeries = c1.addLineSeries({ color: THEME.series.twn, lineWidth: 1 });
+    const twnSeries = c1.addLineSeries({ color: THEME.series.twn, ...trend });
     twnSeries.setData(shiftSeries(DATA.twn));
 
     const c2 = createPanel("c2", "20vh");
-    const spread = c2.addLineSeries({ color: THEME.series.spread, lineWidth: 1 });
+    const spread = c2.addLineSeries({ color: THEME.series.spread, ...trend });
     spread.setData(shiftSeries(DATA.spread));
-    spread.setMarkers(shiftMarkers(DATA.markers));
+    spread.setMarkers(shiftMarkers(DATA.markers).sort((a, b) => a.time - b.time));
     const ma = c2.addLineSeries({ color: THEME.series.ma, lineWidth: 1, lineStyle: 2 });
     ma.setData(shiftSeries(DATA.ma));
     // 持倉陰影帶（黃色半透明，標示「持倉/無持倉」期間）
@@ -196,11 +187,9 @@ JS_TEMPLATE = r'''
     });
     holding.setData(shiftSeries(DATA.holding));
     c2.priceScale("hold").applyOptions({ scaleMargins: { top: 0.9, bottom: 0 }, visible: false });
-    if (DATA.stopSpread != null)
-      spread.createPriceLine({ price: DATA.stopSpread, color: THEME.red, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "停損" });
 
     const c3 = createPanel("c3", "20vh");
-    const z = c3.addLineSeries({ color: THEME.series.z, lineWidth: 1 });
+    const z = c3.addLineSeries({ color: THEME.series.z, ...trend });
     z.setData(shiftSeries(DATA.z));
     z.createPriceLine({ price: 2.0, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "+2.0" });
     z.createPriceLine({ price: -2.0, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "-2.0" });
@@ -209,25 +198,75 @@ JS_TEMPLATE = r'''
 
     new TimeSync([c1, c2, c3]);
 
-    async function refresh() {
+    const el = (id) => document.getElementById(id);
+    let lastHistory = null;
+    let lastSample = "";
+    async function getJson(path) {
+      const r = await fetch(path, {cache: "no-store", signal: AbortSignal.timeout(7000)});
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    }
+    function renderHistory(history) {
+      const {latest, bars} = history;
+      if (!latest || !bars.length) throw new Error("empty history");
+      const age = (Date.now() - Date.parse(latest.ts + "+08:00")) / 1000;
+      if (!Number.isFinite(age) || age < -10 || latest.ts < lastSample) throw new Error("樣本時間無效或倒退");
+      el("quote_state").textContent = age > 150 ? `報價未更新（${Math.floor(age / 60)} 分前）` : "";
+      el("quote_txf").textContent = `${latest.txf_code || "—"} ${latest.txf_mid}（中價）`;
+      el("quote_twn").textContent = `${latest.twn_sym || "—"} ${latest.twn_price}（${latest.twn_est ? "估算" : latest.twn_source}）`;
+      lastSample = latest.ts;
+      const signature = JSON.stringify(bars);
+      if (signature === lastHistory) return;
+      txfSeries.setData(mergeSeries(DATA.txf, bars, b => b.txf_mid / DATA.init.txf_base));
+      twnSeries.setData(mergeSeries(DATA.twn, bars, b => b.twn_price * b.usdtwd / DATA.init.twn_twd_base));
+      spread.setData(mergeSeries(DATA.spread, bars, b => b.spread));
+      z.setData(mergeSeries(DATA.z, bars, b => b.z));
+      if (lastHistory === null) c1.timeScale().fitContent();
+      lastHistory = signature;
+    }
+    async function loadBackfill() {
       try {
-        const r = await fetch("spread_signal.json", { cache: "no-store" });
-        const sig = await r.json();
-        StatusBar.update(sig);
-        Value.update(sig);
-        const t = r5unix(sig.ts || "");
-        if (sig.spread != null && sig.ts) spread.update({ time: shiftTime(t), value: sig.spread });
-        if (sig.z != null && sig.ts) z.update({ time: shiftTime(t), value: sig.z });
-        if (sig.position != null && sig.ts) holding.update({ time: shiftTime(t), value: sig.position !== "flat" ? 1 : 0 });
-        // 正規化走勢（面板一）也即時更新：TXF/TWN 用同一基準重定基
-        if (sig.txf_mid != null && sig.ts && DATA.init.txf_base)
-          txfSeries.update({ time: shiftTime(t), value: sig.txf_mid / DATA.init.txf_base });
-        if (sig.twn_price != null && sig.ts && DATA.init.twn_twd_base)
-          twnSeries.update({ time: shiftTime(t), value: sig.twn_price * (sig.usdtwd || 0) / DATA.init.twn_twd_base });
-      } catch (e) {}
+        const data = await getJson("dashboard_backfill.json");
+        if (data.kind !== "official_trade_close" || data.schema_version !== 1) throw new Error("未知格式");
+        const table = el("archive_bars");
+        const body = document.createDocumentFragment();
+        for (const b of data.bars) {
+          const row = document.createElement("tr");
+          for (const val of [b.ts.slice(0, 16).replace("T", " "), b.txf_close, b.twn_close]) {
+            const td = document.createElement("td");
+            td.textContent = val;
+            row.append(td);
+          }
+          body.append(row);
+        }
+        table.replaceChildren(body);
+        for (const [key, host] of [["txf", "www.taifex.com.tw"], ["twn", "links.sgx.com"]]) {
+          const u = new URL(data.sources[key].url);
+          if (u.protocol === "https:" && u.hostname === host) el("archive_" + key).href = u.href;
+        }
+        el("archive_state").textContent = `${data.bars.length} 筆；台指 ${data.sources.txf.contract}／富台 ${data.sources.twn.contract}`;
+      } catch (err) {
+        el("archive_state").textContent = `暫無已發布的補查資料（${err.message}）`;
+      }
+    }
+    async function refresh() {
+      const [history, signal] = await Promise.allSettled([getJson("dashboard_history.json"), getJson("spread_signal.json")]);
+      try {
+        if (history.status !== "fulfilled") throw history.reason;
+        renderHistory(history.value);
+      } catch (err) {
+        el("quote_state").textContent = "行情更新失敗";
+      }
+      try {
+        if (signal.status !== "fulfilled") throw signal.reason;
+        StatusBar.update(signal.value);
+      } catch (err) {
+        el("upd").textContent = `訊號讀取失敗（${err.message}）`;
+      }
+      setTimeout(refresh, THEME.refreshMs);
     }
     refresh();
-    setInterval(refresh, THEME.refreshMs);
+    loadBackfill();
   }
 
   boot();
@@ -279,14 +318,6 @@ def load_5min(mean, std):
     twn5 = twn.resample("5min").last().dropna()
     both = pd.concat([txf5, twn5], axis=1, join="inner").dropna()
     both.columns = ["txf", "twn"]
-    # 合併即時監控的近期 5 分棒（spread_monitor.csv）：補上「1 分 K 還沒回補」的今天
-    mon_path = d / "data/sgx/spread_monitor.csv"
-    if mon_path.exists():
-        mon = pd.read_csv(mon_path, parse_dates=["ts"]).set_index("ts")
-        mon = mon[["txf_mid", "twn_price"]].dropna()
-        mon = mon.resample("5min").last().dropna()
-        mon.columns = ["txf", "twn"]
-        both = pd.concat([both, mon[~mon.index.isin(both.index)]]).sort_index()
     fx = yf.Ticker("TWD=X").history(start="2023-06-01", timeout=15)["Close"]
     fx.index = fx.index.tz_localize(None).normalize()
     fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
@@ -339,7 +370,7 @@ def main() -> int:
     # 固定顯示「交易所時間（Asia/Taipei）」：把台灣牆鐘「當成 UTC」存 epoch，
     # lightweight-charts 以 UTC 顯示 → 即台灣牆鐘，不受瀏覽器時區影響。
     def ts(t):
-        return int(t.timestamp())
+        return int(pd.Timestamp(wall_time(t.isoformat())).timestamp())
 
     txf_series = [{"time": ts(t), "value": round(float(txf_n[i]), 4)} for i, t in enumerate(both.index)]
     twn_series = [{"time": ts(t), "value": round(float(twn_n[i]), 4)} for i, t in enumerate(both.index)]
@@ -354,8 +385,8 @@ def main() -> int:
     markers = []
     for tr in trades:
         try:
-            e = int(pd.Timestamp(tr["entry_ts"]).timestamp())
-            x = int(pd.Timestamp(tr["exit_ts"]).timestamp())
+            e = ts(pd.Timestamp(tr["entry_ts"]))
+            x = ts(pd.Timestamp(tr["exit_ts"]))
         except Exception:
             continue
         d_ = tr["dir"]
@@ -369,7 +400,7 @@ def main() -> int:
     open_dir = pos.get("state", "flat")
     if open_dir != "flat" and pos.get("entry", {}).get("ts"):
         try:
-            e_ts = int(pd.Timestamp(pos["entry"]["ts"]).timestamp())
+            e_ts = ts(pd.Timestamp(pos["entry"]["ts"]))
             markers.append({
                 "time": e_ts,
                 "position": "belowBar" if open_dir == "long" else "aboveBar",
@@ -384,13 +415,13 @@ def main() -> int:
     holding_periods = []
     for tr in trades:
         try:
-            holding_periods.append((int(pd.Timestamp(tr["entry_ts"]).timestamp()),
-                                    int(pd.Timestamp(tr["exit_ts"]).timestamp())))
+            holding_periods.append((ts(pd.Timestamp(tr["entry_ts"])),
+                                    ts(pd.Timestamp(tr["exit_ts"]))))
         except Exception:
             pass
     if open_dir != "flat" and pos.get("entry", {}).get("ts"):
         try:
-            holding_periods.append((int(pd.Timestamp(pos["entry"]["ts"]).timestamp()),
+            holding_periods.append((ts(pd.Timestamp(pos["entry"]["ts"])),
                                     ts(both.index[-1])))
         except Exception:
             pass
@@ -430,26 +461,10 @@ def main() -> int:
     cum_init = (f"{n_trades} 筆｜勝率 {win_rate*100:.0f}%｜累計 {cum_pnl*100:+.2f}%"
                 if win_rate is not None else f"{n_trades} 筆")
 
-    # 對沖價值標示初始值（富台指 1:2 + 微型富台指 1:18）
-    entry_txf = pos.get("entry", {}).get("txf")
-    entry_twn = pos.get("entry", {}).get("twn")
-    cur_txf = sig.get("txf_mid")
-    cur_twn = sig.get("twn_price")
-    cur_fx = sig.get("usdtwd")
-    val12 = {"net": "-", "txf": "-", "twn": "-"}
-    val18 = {"net": "-", "txf": "-", "mtwn": "-"}
-    if None not in (entry_txf, entry_twn, cur_txf, cur_twn, cur_fx):
-        txf_pnl = (float(entry_txf) - float(cur_txf)) * 200
-        twn_pnl = (float(cur_twn) - float(entry_twn)) * 40 * 2   # 富台指 1:2（大契約 ×40）
-        mtwn_pnl = (float(cur_twn) - float(entry_twn)) * 4 * 18  # 微型富台指 1:18（×4）
-        fx = float(cur_fx)
-        val12 = {"net": f"{txf_pnl + twn_pnl * fx:+,.0f} TWD",
-                 "txf": f"{txf_pnl:+,.0f} TWD", "twn": f"{twn_pnl:+,.0f} USD"}
-        val18 = {"net": f"{txf_pnl + mtwn_pnl * fx:+,.0f} TWD",
-                 "txf": f"{txf_pnl:+,.0f} TWD", "mtwn": f"{mtwn_pnl:+,.0f} USD"}
+    entry_txf = (pos.get("entry") or {}).get("txf")
+    entry_twn = (pos.get("entry") or {}).get("twn")
     entry_txf_s = f"{float(entry_txf):.0f}" if entry_txf is not None else "-"
     entry_twn_s = f"{float(entry_twn):.0f}" if entry_twn is not None else "-"
-    dir_label = "空 1口" if direction == "short" else "多 1口" if direction == "long" else "空手"
     trades_js = []
     for tr in trades:
         try:
@@ -465,17 +480,11 @@ def main() -> int:
         "txf": txf_series, "twn": twn_series, "spread": spread_series, "ma": ma_series, "z": z_series,
         "markers": markers, "holding": holding_series, "stopSpread": stop_spread,
         "entry": {"spread": entry_spread, "dir": direction, "txf": entry_txf, "twn": entry_twn},
-        "spec": {"txfMult": 200, "twnMult": 40, "twnLots": 2, "mtwnMult": 4, "mtwnLots": 18},
         "trades": trades_js,
         "init": {"pos": pos_init, "entry": entry_ts or "", "spread": spread_init, "z": z_init,
                  "pnl": pnl_init, "stop": stop_init, "cum": cum_init,
                  "txf_base": txf_base, "twn_twd_base": twn_twd_base},
-        "value": {"hedge12": val12, "hedge18": val18},
     }
-
-    # 目前指數（原始價，供標題顯示）
-    txf_now = both.txf.iloc[-1]
-    twn_now = both.twn.iloc[-1]
 
     html = f'''<!DOCTYPE html><html><head><meta charset="utf-8"><title>台指期 vs 富台指 即時監控</title>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
@@ -486,6 +495,7 @@ body{{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;c
 #bar .item{{display:inline-flex;align-items:baseline;gap:6px}}
 #bar .k{{color:#94A3B8;font-size:12px;white-space:nowrap}}
 #bar .v{{font-weight:600;font-size:13px;color:#F8FAFC}}
+[hidden]{{display:none !important}}
 #session,#value,#value18{{padding:6px 16px;border-bottom:1px solid #334155;background:#0E1223;display:flex;flex-wrap:wrap;gap:20px;align-items:center}}
 #session .item,#value .item,#value18 .item{{display:inline-flex;align-items:baseline;gap:6px}}
 #session .k,#value .k,#value18 .k{{color:#94A3B8;font-size:12px}}
@@ -499,38 +509,37 @@ th{{color:#94A3B8;font-weight:600}}
 .pos-long{{color:#22C55E}} .pos-short{{color:#EF4444}} .pos-flat{{color:#94A3B8}}
 </style></head><body>
 <div id="bar">
-  <span class="item"><span class="k">倉位</span><span class="v" id="pos">-</span></span>
+  <span class="item"><span class="k">紙上倉位</span><span class="v" id="pos">-</span></span>
   <span class="item"><span class="k">進場</span><span class="v" id="entry">-</span></span>
-  <span class="item"><span class="k">價差</span><span class="v" id="spread">-</span></span>
-  <span class="item"><span class="k">Z</span><span class="v" id="z">-</span></span>
-  <span class="item"><span class="k">淨浮盈</span><span class="v" id="pnl">-</span></span>
-  <span class="item"><span class="k">距停損</span><span class="v" id="stop">-</span></span>
+  <span class="item"><span class="k">參考價差</span><span class="v" id="spread">-</span></span>
+  <span class="item"><span class="k">參考 Z</span><span class="v" id="z">-</span></span>
+  <span class="item" hidden><span class="k">淨浮盈</span><span class="v" id="pnl">-</span></span>
+  <span class="item" hidden><span class="k">距停損</span><span class="v" id="stop">-</span></span>
   <span class="item"><span class="k">累計</span><span class="v" id="cum">-</span></span>
-  <span class="item"><span class="k">更新</span><span class="v" id="upd">-</span></span>
+  <span class="item"><span class="k">模擬訊號</span><span class="v" id="exec_status">暫停訊號</span></span>
+  <span class="item"><span class="k">更新時間</span><span class="v" id="upd">-</span></span>
 </div>
 <div id="session">
   <span class="item"><span class="k">台指期</span><span class="v" id="txf_sess">-</span></span>
   <span class="item"><span class="k">富台指</span><span class="v" id="twn_sess">-</span></span>
   <span class="item"><span class="k">時區</span><span class="v">台灣時間 UTC+8</span></span>
   <span class="item"><span class="k">台指期進場</span><span class="v" id="e_txf">{entry_txf_s}</span></span>
-  <span class="item"><span class="k">富台指進場</span><span class="v" id="e_twn">{entry_twn_s}</span></span>
+  <span class="item"><span class="k">紙上第二腿進場</span><span class="v" id="e_twn">{entry_twn_s}</span></span>
 </div>
-<div id="value">
-  <span class="item"><span class="k">台指期({dir_label})</span><span class="v" id="v_txf">{val12['txf']}</span></span>
-  <span class="item"><span class="k">淨損益</span><span class="v" id="v_net12">{val12['net']}</span></span>
-  <span class="item"><span class="k">富台指(多×2)</span><span class="v" id="v_twn">{val12['twn']}</span></span>
+<div style="padding:4px 16px;color:#94A3B8;font-size:12px">
+  正規化走勢（換台幣＋重定基=1.0）　<span style="color:#38BDF8">■ 台指期 <span id="quote_txf">—</span></span>
+  <span style="color:#F59E0B">■ 富台指 <span id="quote_twn">—</span></span>
+  <span id="quote_state" role="status" style="margin-left:12px;color:#FACC15"></span>
 </div>
-<div id="value18">
-  <span class="item"><span class="k">台指期({dir_label})</span><span class="v" id="v_txf18">{val18['txf']}</span></span>
-  <span class="item"><span class="k">淨損益</span><span class="v" id="v_net18">{val18['net']}</span></span>
-  <span class="item"><span class="k">微型富台指(多×18)</span><span class="v" id="v_mtwn">{val18['mtwn']}</span></span>
-</div>
-<div style="padding:2px 16px;color:#94A3B8;font-size:12px">正規化走勢（換台幣＋重定基=1.0）　<span style="color:#38BDF8">■ 台指期 {txf_now:.0f}</span>　<span style="color:#F59E0B">■ 富台指 {twn_now:.1f}</span></div>
 <div id="c1" class="chart"></div>
 <div style="padding:2px 16px;color:#94A3B8;font-size:12px">Z-score（進場 |Z|&gt;2.0、出場 進場Z±1.5、接近通知 |Z|&gt;1.6）</div>
 <div id="c3" class="chart"></div>
 <div style="padding:2px 16px;color:#94A3B8;font-size:12px">價差（log 價差＋10日均線）</div>
 <div id="c2" class="chart"></div>
+<details style="padding:8px 16px"><summary>交易所補查：分鐘成交價</summary>
+  <div id="archive_state">載入中</div><a id="archive_txf" style="color:#38BDF8">期交所原檔</a>　<a id="archive_twn" style="color:#F59E0B">SGX 原檔</a>
+  <table><thead><tr><th>分鐘起點（台北）</th><th>台指期成交</th><th>富台指成交</th></tr></thead><tbody id="archive_bars"></tbody></table>
+</details>
 <div id="trades"><h3 style="margin:4px 0">Paper 交易明細</h3><table id="tbl"></table></div>
 <script>window.DASH_DATA = {json.dumps(data, ensure_ascii=False)};</script>
 <script>
@@ -539,7 +548,7 @@ th{{color:#94A3B8;font-weight:600}}
 
     out = BASE / "reports/sgx/txf_vs_twn_live.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    atomic_text(out, html)
     print(f"已產生 {out}（{len(spread_series)} 根 5 分鐘、{len(trades)} 筆 paper 交易）")
     return 0
 

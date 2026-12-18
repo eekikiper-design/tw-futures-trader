@@ -8,7 +8,7 @@ from tw_futures.broker.shioaji import ShioajiBroker, ShioajiSession
 from tw_futures.constants import TAIPEI
 from tw_futures.contracts import ContractSpec
 from tw_futures.data.shioaji_feed import date_chunks, kbars_to_frame
-from tw_futures.broker.base import OrderRejected
+from tw_futures.broker.base import BrokerError, OrderRejected
 from tw_futures.models import Side
 
 from conftest import make_config
@@ -99,6 +99,49 @@ def test_trade_to_fill_accepts_partial_deal_quantity():
     fill = broker._trade_to_fill(spec, Side.BUY, 3, trade, 1500.0, None, "test")
     assert fill.qty == 2
     assert fill.price == 1500.0
+
+
+@pytest.mark.parametrize("terminal_after_cancel, expect_qty", [(False, None), (True, 1)])
+def test_cancel_request_alone_cannot_clear_unknown_order(monkeypatch, tmp_path, terminal_after_cancel, expect_qty):
+    monkeypatch.chdir(tmp_path)
+    cfg = make_config()
+    cfg.execution.order_timeout_sec = .2
+    elapsed = [0.0]
+    monkeypatch.setattr("tw_futures.broker.shioaji.time.monotonic", lambda: elapsed[0])
+
+    def sleep(seconds):
+        elapsed[0] += max(seconds, .001)
+
+    monkeypatch.setattr("tw_futures.broker.shioaji.time.sleep", sleep)
+    trade = SimpleNamespace(order=SimpleNamespace(id="fake-1"), status=SimpleNamespace(
+        status="PartFilled", deal_quantity=1, deals=[SimpleNamespace(quantity=1, price=1500)],
+    ))
+    sent, cancels = [], []
+
+    def update(trade):
+        if cancels and terminal_after_cancel:
+            trade.status.status = "Cancelled"
+
+    api = SimpleNamespace(futopt_account=object(), update_status=update,
+                          cancel_order=lambda trade: cancels.append(trade),
+                          place_order=lambda contract, order: (sent.append(order), trade)[1])
+    sj = SimpleNamespace(FuturesOrder=SimpleNamespace, Action=SimpleNamespace(Buy="B", Sell="S"),
+                         FuturesPriceType=SimpleNamespace(LMT="LMT"), TimeInForce=SimpleNamespace(IOC="IOC"),
+                         FuturesOCType=SimpleNamespace(Auto="Auto"))
+    session = SimpleNamespace(api=api, sj=sj, book_for=lambda symbol: None, contract_for=lambda spec: object(),
+                              snapshot=lambda spec: {"ask": 1500})
+    broker = ShioajiBroker(session, cfg)
+    spec = ContractSpec(underlying="2330", product="QFF", multiplier=100, margin_rate=0.135)
+    if expect_qty is None:
+        with pytest.raises(BrokerError, match="未取得委託終態"):
+            broker.place_market_order(spec, Side.BUY, 2, 1500)
+        with pytest.raises(BrokerError, match="已暫停送單"):
+            broker.place_market_order(spec, Side.BUY, 2, 1500)
+        assert not broker.positions
+    else:
+        assert broker.place_market_order(spec, Side.BUY, 2, 1500).qty == expect_qty
+        assert broker.positions["2330"].qty == expect_qty
+    assert len(sent) == len(cancels) == 1
 
 
 def test_order_event_callback_records_event_id():

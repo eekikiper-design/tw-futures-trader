@@ -1,7 +1,6 @@
 # 價差套利（台指期 TXF × 富台指 MTWN）參數集 —— 單一真相來源
 #
-# 2026-12-15 定案（Step 3 修正策略後）。實盤監控的常數在 scripts/monitor_spread.py，
-# 這裡是「治理用」的參數集，兩者必須一致；改這裡要同步改 monitor_spread.py。
+# 治理用參數，非啟動實盤的配置。執行資格由 monitor/executable.py 檢查。
 
 # ---- 商品與部位比例 ----------------------------------------------------
 instrument:
@@ -28,9 +27,20 @@ signal:
 entry:
   z_threshold: 2.0                       # 進場 |Z| ≥ 2.0（追求高報酬）
   exit_reversion: 1.5                     # 出場 = 實際進場 Z ± 1.5（錨定，非固定水位）
-  pre_alert_z: 1.6                        # 接近門檻通知 |Z| ≥ 1.6（=entry×0.8）
   stop_pct: 0.03                          # 安全網停損 −3%（日內硬停損，只防結構性斷裂）
   cost_bp: 6                              # 來回成本 6bp
+
+# ---- 2026-12-18 選約與可成交價閘門（PAPER；現有報價不足會封鎖） ------------
+execution_policy:
+  version: exact_month_l1_v1
+  candidate_months_per_leg: 2
+  prefer_same_delivery_month: true
+  min_l1_qty: {TXF: 1, MTWN: 18}
+  max_l1_width_bp: {TXF: 2.0, MTWN: 5.0}
+  max_quote_age_sec: 10
+  max_quote_skew_sec: 3
+  no_new_entry_before_expiry_hours: 24
+  baseline: exact_pair_daily_close_w10_shift1_fx025
 
 # ---- 報酬換算（回測 ↔ 實盤對照）------------------------------------------
 conversion:

@@ -5,6 +5,8 @@
 > 這份文件回答三件事：**① 功能架構對不對得上程式碼 ② 哪些零件可以刪併 ③ 精簡後的樣子**
 > 概念層請看 [FUNCTIONAL_ARCHITECTURE.md](FUNCTIONAL_ARCHITECTURE.md)
 
+> **2026-12-18 增量**：下方檔案／行號仍對應歷史基線，不是最新版。新的 PAPER 選約／訊號見 [SPREAD_CONTRACT_POLICY_2026-12-18.md](SPREAD_CONTRACT_POLICY_2026-12-18.md)，看板發布見 [DASHBOARD_MARKET_DATA.md](DASHBOARD_MARKET_DATA.md)，採集與投影見 [READONLY_CAPTURE_V1.md](READONLY_CAPTURE_V1.md)。執行端已加模式、部分成交與未知狀態防護，但成對 LIVE 及持久化重啟對帳未接；見[離線保護與缺口](OPENAI_RED_TEAM_REVIEW_2026-12-18.md)。
+
 ---
 
 ## 0. 結論
@@ -710,4 +712,3 @@ flowchart TB
 回測的損益是 `Δs`（log ratio，w=0.25）；實際部位是 18 口 MTWN（USD，FX 100%、名目覆蓋 93%）。兩者的差 ≈ `(1−0.93)×Δln(TXF) + 0.75×Δln(FX)`，以 FX 年波動 5–6% 估，**追蹤誤差約 3–4%/年**——相對 OOS 年化約 13%，是 25% 的量級。
 
 這不需要重跑回測；需要的是**一個換算層**：把回測的 bp 報酬轉成「實際 18 口部位」的 TWD 報酬，並在 paper 對照時用同一個換算。
-

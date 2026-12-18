@@ -42,6 +42,12 @@ def _to_bool(value: Any, default: bool = False) -> bool:
     return str(value).strip().lower() in ("1", "true", "yes", "y", "on")
 
 
+def _shioaji_flag(value: Any, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise ConfigError(f"shioaji.{name} 必須是布林值 true / false")
+    return value
+
+
 def _to_time(value: Any, default: time) -> time:
     if value is None:
         return default
@@ -336,6 +342,28 @@ class Config:
     def is_live(self) -> bool:
         return self.mode == "live"
 
+    @property
+    def shioaji_simulation(self) -> bool:
+        simulation = _shioaji_flag(self.shioaji.simulation, "simulation")
+        production = _shioaji_flag(self.shioaji.production, "production")
+        if simulation == production:
+            raise ConfigError("shioaji.simulation 與 shioaji.production 必須恰有一項為 true")
+        if self.mode == "paper" and not simulation:
+            raise ConfigError("paper 模式只允許 Shioaji 模擬環境")
+        return simulation
+
+    def authorize_shioaji(self, *, confirm_live: bool = False) -> bool:
+        """Check connection authorization and return the SDK's simulation flag."""
+        simulation = self.shioaji_simulation
+        if not simulation:
+            if not self.is_live:
+                raise ConfigError("拒絕登入：Shioaji 正式環境只允許 live 模式")
+            if confirm_live is not True or os.environ.get("ENABLE_LIVE_TRADING", "").lower() != "true":
+                raise ConfigError(
+                    "拒絕登入：Shioaji 正式環境同時需要 --confirm-live 與 ENABLE_LIVE_TRADING=true"
+                )
+        return simulation
+
     def validate(self) -> List[str]:
         """回傳錯誤訊息清單；空清單代表通過。"""
         errors: List[str] = []
@@ -354,10 +382,10 @@ class Config:
             seen.add(sym.underlying)
         if self.mode in ("paper", "live") and self.data.source != "shioaji":
             errors.append("paper / live 模式必須使用 data.source: shioaji")
-        if self.mode == "paper" and self.shioaji.production:
-            errors.append("paper 模式不可開啟 shioaji.production")
-        if self.shioaji.production and self.shioaji.simulation:
-            errors.append("shioaji.production 與 shioaji.simulation 不可同時為 true")
+        try:
+            _ = self.shioaji_simulation
+        except ConfigError as exc:
+            errors.append(str(exc))
         if self.risk.session_start >= self.risk.session_end:
             errors.append("risk.session_start 必須早於 session_end")
         return errors
@@ -367,6 +395,12 @@ class Config:
     def from_dict(cls, raw: Dict[str, Any], path: Optional[Path] = None) -> "Config":
         if not isinstance(raw, dict):
             raise ConfigError("設定檔最外層必須是 mapping")
+        # A merged spread config must not silently fall back to the single-leg strategy.
+        instrument = raw.get("instrument")
+        if {"spread", "execution_policy", "sea_api"}.intersection(raw) or (
+            isinstance(instrument, dict) and {"leg1", "leg2"}.intersection(instrument)
+        ):
+            raise ConfigError("價差專用設定不可由一般交易 CLI 使用；目前未支援成對 LIVE 執行")
 
         mode = str(_get(raw, "mode", "backtest")).strip().lower()
         broker = str(_get(raw, "broker", "shioaji")).strip().lower()
@@ -522,10 +556,12 @@ class Config:
             session_open_wait_min=_to_int(exec_raw.get("session_open_wait_min"), 5, "wait"),
         )
 
-        sj_raw = raw.get("shioaji") or {}
+        sj_raw = raw.get("shioaji", {})
+        if not isinstance(sj_raw, dict):
+            raise ConfigError("shioaji 必須是 mapping")
         shioaji = ShioajiConfig(
-            simulation=_to_bool(sj_raw.get("simulation"), True),
-            production=_to_bool(sj_raw.get("production"), False),
+            simulation=_shioaji_flag(sj_raw.get("simulation", True), "simulation"),
+            production=_shioaji_flag(sj_raw.get("production", False), "production"),
             api_key_env=str(sj_raw.get("api_key_env") or "SJ_API_KEY"),
             secret_key_env=str(sj_raw.get("secret_key_env") or "SJ_SEC_KEY"),
             ca_path_env=str(sj_raw.get("ca_path_env") or "SJ_CA_PATH"),

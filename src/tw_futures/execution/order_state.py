@@ -16,7 +16,7 @@ class OrderState(str, Enum):
     UNKNOWN = "unknown"
 
 
-TERMINAL_STATES = {OrderState.FILLED, OrderState.PARTIALLY_FILLED, OrderState.CANCELLED, OrderState.REJECTED}
+TERMINAL_STATES = {OrderState.FILLED, OrderState.CANCELLED, OrderState.REJECTED}
 
 
 def classify_status(text: str) -> OrderState:

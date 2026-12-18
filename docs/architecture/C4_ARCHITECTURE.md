@@ -20,6 +20,8 @@
 | [CODE_MAP.md](CODE_MAP.md) | 程式碼對應（功能→檔案:行號→覆蓋度）、雙管線現況、精簡方案（10 域→5 域） | 開發/架構 |
 | [VERIFICATION.md](VERIFICATION.md) | 遷移包 ↔ 功能架構逐項檢核（差異清單、決策清單） | 所有人 |
 
+**2026-12-18 現況補記**：價差看板只呈現行情參考與獨立的 PAPER 狀態；[精確合約 PAPER 訊號](SPREAD_CONTRACT_POLICY_2026-12-18.md)不使用 TWN 替代 MTWN。[六合約採集](READONLY_CAPTURE_V1.md)僅有合成資料的離線原型，不是新常駐服務。成對 LIVE、重啟對帳與受管部署仍是[待驗收項](../plan/SPREAD_LIVE_READINESS_2026-12-18.md)，不畫為已運行容器。
+
 ## 現況 vs 目標
 
 - **現況**：`BacktestEngine` / `LiveEngine` 已共用 `ExecutionKernel`；策略指標已部分移到 FeatureStore；dashboard 已改讀 `SnapshotRepository`；`LiveEngine` 仍直接組 status。

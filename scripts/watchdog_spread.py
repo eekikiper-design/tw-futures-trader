@@ -26,6 +26,7 @@ from dotenv import load_dotenv
 sys.path.insert(0, str(Path("src").resolve()))
 from tw_futures.data.calendar import load_trading_dates  # noqa: E402
 from tw_futures.data.session import in_monitor_window, session_start  # noqa: E402
+from tw_futures.monitor.executable import MAX_AGE_SEC, TAIPEI  # noqa: E402
 
 SIGNAL = Path("reports/sgx/spread_signal.json")
 STALE_MIN = 5  # 心跳超過 5 分鐘視為 stale
@@ -46,46 +47,60 @@ def send_telegram(text: str) -> bool:
         return True
 
 
+def _taipei_time(value: str) -> datetime:
+    ts = datetime.fromisoformat(value)
+    return ts.astimezone(TAIPEI) if ts.tzinfo else ts.replace(tzinfo=TAIPEI)
+
+
+def health_issue(signal: dict, now: datetime) -> str | None:
+    try:
+        hb = _taipei_time(signal["heartbeat"])
+        if not 0 <= (now - hb).total_seconds() <= STALE_MIN * 60:
+            return "heartbeat_out_of_range"
+        check = signal["execution_check"]
+        if check.get("status") != "ready":
+            return f"paper_not_ready:{check.get('reason') or 'unknown'}"
+        evaluated = _taipei_time(check["evaluated_at"])
+        if not 0 <= (now - evaluated).total_seconds() <= STALE_MIN * 60:
+            return "evaluation_out_of_range"
+        times = check["quote_times"]
+        if not isinstance(times, list) or len(times) != 2:
+            return "missing_leg_timestamps"
+        if any(not 0 <= (evaluated - _taipei_time(ts)).total_seconds() <= MAX_AGE_SEC
+               for ts in times):
+            return "leg_stale_at_evaluation"
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return "missing_or_invalid_market_evidence"
+    return None
+
+
 def main() -> int:
-    now = datetime.now()
+    now = datetime.now(TAIPEI)
+    wall = now.replace(tzinfo=None)
     trading_days = load_trading_dates()
     # 非交易日 / 非交易時段（夜盤＋日盤以外）不告警
-    if not in_monitor_window(now, trading_days):
+    if not in_monitor_window(wall, trading_days):
         print(f"{now:%H:%M} 非交易時段，跳過")
         return 0
 
-    if not SIGNAL.exists():
-        msg = "⚠️ 價差監控 watchdog：找不到 signal.json，監控可能未啟動"
-        print(msg)
-        send_telegram(msg)
-        return 1
+    # 開盤寬限：剛開盤 monitor 可能還沒寫出第一筆心跳，先不告警
+    s_open = session_start(wall)
+    if s_open is not None and (wall - s_open).total_seconds() < SESSION_START_GRACE_MIN * 60:
+        print(f"{now:%H:%M} 開盤寬限，跳過")
+        return 0
 
     try:
         sig = json.loads(SIGNAL.read_text(encoding="utf-8"))
-        hb = sig.get("heartbeat", "")
-        hb_dt = datetime.fromisoformat(hb)
-        age = (now - hb_dt).total_seconds() / 60
-    except Exception:
-        print("signal.json 解析失敗")
-        return 1
-
-    # 開盤寬限：剛開盤 monitor 可能還沒寫出第一筆心跳，先不告警
-    s_open = session_start(now)
-    if s_open is not None:
-        since_open = (now - s_open).total_seconds() / 60
-        if since_open < SESSION_START_GRACE_MIN:
-            print(f"{now:%H:%M} 開盤 {since_open:.0f} 分鐘內，寬限跳過（心跳 {age:.0f} 分鐘前）")
-            return 0
-
-    if age > STALE_MIN:
-        msg = (f"⚠️ 價差監控心跳停滯 {age:.0f} 分鐘（> {STALE_MIN}）\n"
-               f"最後心跳 {hb}，監控可能掛了，請檢查")
+    except (OSError, ValueError):
+        sig = {}
+    issue = health_issue(sig, now)
+    if issue:
+        msg = f"⚠️ 價差監控未通過健康檢查：{issue}"
         print(msg)
         send_telegram(msg)
         return 1
-    else:
-        print(f"✅ 監控正常，心跳 {age:.0f} 分鐘前（{hb}），Z={sig.get('z')} 倉位={sig.get('position')}")
-        return 0
+    print("✅ 心跳及最近一次 PAPER 雙腿行情檢查通過")
+    return 0
 
 
 if __name__ == "__main__":

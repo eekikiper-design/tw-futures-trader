@@ -2,9 +2,8 @@
 """台指期(TXF) vs 富台指(TWN) 價差即時監控 + 訊號 + 倉位管理 + 通知（PAPER，不下單）。
 
 資料源：
-  - 台指期 TXF 夜盤：Shioaji 即時 bid/ask（近月）
-  - 富台指 TWN：yfinance 1 分鐘輪詢（近月 TWN-Z26.SI 等）
-  - 匯率 USD/TWD：yfinance
+   - 訊號：TXF／MTWN 近次月真實雙腿委託簿 + 指定合約配對基準
+   - 舊 TWN 中價／成交價歷史僅供觀察，不觸發交易訊號
 
 訊號（5 分鐘級回測驗證，2026-12 定案）：Z-score，進場 |Z|>2.0、出場 = 進場 Z±1.5（錨定）、-3% 停損、10 日窗
 
@@ -25,6 +24,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import json
 import os
 import sys
@@ -40,36 +40,80 @@ sys.path.insert(0, str(Path("src").resolve()))
 from tw_futures.data.calendar import load_trading_dates  # noqa: E402
 from tw_futures.data.fx import load_fx_daily  # noqa: E402
 from tw_futures.data.session import in_monitor_window  # noqa: E402
-from tw_futures.monitor import compute_spread, decide_signal, make_quote_source  # noqa: E402
+from tw_futures.monitor import compute_spread, make_quote_source  # noqa: E402
+from tw_futures.monitor.executable import POLICY, TAIPEI, evaluate, sgx_inputs  # noqa: E402
+if __package__:
+    from .publish_dashboard_history import atomic_text
+else:
+    from publish_dashboard_history import atomic_text
 
 OUT_CSV = Path("data/sgx/spread_monitor.csv")
 OUT_JSON = Path("reports/sgx/spread_signal.json")
 POSITION = Path("data/sgx/position.json")
+PENDING_POSITION = Path("data/sgx/position.pending.json")
 TRADES = Path("reports/paper/paper_trades.csv")
 SUMMARY = Path("reports/paper/paper_summary.json")
+MTWN_DEPTH = Path(os.environ.get("SPREAD_MTWN_DEPTH_JSON", "data/sgx/mtwn_depth.json"))
+PAIR_BASELINES = Path("data/sgx/pair_baselines.json")
+CONTRACT_AUDIT = Path("data/sgx/contract_decisions.jsonl")
 TXF_NOTIONAL = 9_000_000  # 台指期 1 口名目（台股 45000 × 200），供台幣 P&L 換算
-MARGIN_TWD = 1_300_000    # 1 組價差原始保證金（TXF 40 萬 + 18×MTWN 5 萬，見 config/spread.yaml margin）
 
 ENTRY_Z = 2.0          # 盤中進場門檻（追求高報酬：全期 CAGR +10.4%/年、夏普 2.02；OOS +5256bp、年化 24.2%、MDD -3.22%）
 EXIT_REVERSION = 1.5   # 出場 = 進場 Z ± 1.5（錨定實際進場 Z，非固定水位）
-PRE_ALERT_Z = 1.6      # 接近門檻通知：|Z| > ENTRY_Z×0.8 → 通知 AI 開始盯執行
 STOP_PCT = 0.03        # live 安全網：-3% 日內硬停損（寬到平常不觸發，只防結構性斷裂）
 WINDOW = 10
 W_COEF = 0.25     # 匯率加權係數（s(w) = ln(TXF) − ln(TWN) − w×ln(FX)）
 
 
 def load_position() -> dict:
+    require_no_pending_position()
     if POSITION.exists():
-        try:
-            return json.loads(POSITION.read_text(encoding="utf-8"))
-        except Exception:
-            pass
+        pos = json.loads(POSITION.read_text(encoding="utf-8"))
+        if not isinstance(pos, dict) or pos.get("state") not in ("flat", "long", "short"):
+            raise ValueError("invalid PAPER position; reconcile before running")
+        if pos["state"] != "flat" and not isinstance(pos.get("entry"), dict):
+            raise ValueError("PAPER position lacks entry; reconcile before running")
+        return pos
     return {"state": "flat", "entry": None, "ts": None}
 
 
 def save_position(pos: dict):
-    POSITION.parent.mkdir(parents=True, exist_ok=True)
-    POSITION.write_text(json.dumps(pos, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_text(POSITION, json.dumps(pos, ensure_ascii=False, indent=2))
+
+
+def require_no_pending_position() -> None:
+    if PENDING_POSITION.exists():
+        raise RuntimeError("incomplete PAPER transition; reconcile position and ledger before running")
+
+
+@contextmanager
+def paper_writer_lock(path: Path):
+    """Hold an OS lock for the lifetime of this monitor process."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as handle:
+        handle.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise RuntimeError("cannot acquire PAPER monitor writer lock") from exc
+        yield
+
+
+@contextmanager
+def paper_transition(previous: dict, updated: dict):
+    """Leave reconciliation evidence and block on any interrupted multi-file write."""
+    PENDING_POSITION.parent.mkdir(parents=True, exist_ok=True)
+    with PENDING_POSITION.open("x", encoding="utf-8") as pending:
+        json.dump({"before": previous, "after": updated}, pending, ensure_ascii=False, allow_nan=False)
+        pending.flush()
+        os.fsync(pending.fileno())
+    yield
+    PENDING_POSITION.unlink()
 
 
 def append_trade(entry_ts: str, exit_ts: str, direction: str, entry_spread: float,
@@ -122,8 +166,7 @@ def update_paper_summary() -> None:
         "cum_pnl_twd": round(sum(pnls_twd), 0) if pnls_twd else 0.0,
         "max_drawdown": round(float(dd.min()), 5) if len(dd) else 0.0,
     }
-    SUMMARY.parent.mkdir(parents=True, exist_ok=True)
-    SUMMARY.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_text(SUMMARY, json.dumps(summary, ensure_ascii=False, indent=2))
 
 
 def send_telegram(text: str) -> bool:
@@ -207,16 +250,32 @@ def load_day_closes():
 # 與 watchdog_spread.py 引用同一份，避免兩邊漂移。
 
 
-def touch_heartbeat(now: str) -> None:
-    """只更新 signal.json 的 ts/heartbeat，代表監控進程活著；保留其餘狀態。"""
+def touch_heartbeat(now: str, reason="market_closed") -> None:
+    """無法評估時不可沿用上一輪訊號；保留舊參考點位。"""
     try:
         res = json.loads(OUT_JSON.read_text(encoding="utf-8")) if OUT_JSON.exists() else {}
     except Exception:
         res = {}
-    res["ts"] = now
     res["heartbeat"] = now
-    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-    OUT_JSON.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+    res.update(signal=None, pre_alert=False,
+               execution_check={"policy": POLICY, "mode": "PAPER", "status": "blocked", "reason": reason})
+    atomic_text(OUT_JSON, json.dumps(res, ensure_ascii=False, indent=2))
+
+
+def check_execution(quote, pos, now_dt):
+    try:
+        sgx, books = sgx_inputs(json.loads(MTWN_DEPTH.read_text(encoding="utf-8")), now_dt)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {"policy": POLICY, "mode": "PAPER", "status": "blocked", "pair": None,
+                "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "mtwn_exchange_depth_unavailable"}, None
+    try:
+        payload = json.loads(PAIR_BASELINES.read_text(encoding="utf-8"))
+        baselines = payload["pairs"] if payload["schema_version"] == 1 and isinstance(payload["pairs"], dict) else {}
+    except (OSError, ValueError, TypeError, KeyError):
+        baselines = {}
+    fx = quote.fx_usdtwd if quote.fx_asof and 0 <= (now_dt.date() - quote.fx_asof).days <= 4 else None
+    return evaluate((*quote.txf_contracts, *sgx), {**quote.txf_books, **books}, baselines, pos,
+                    fx, now_dt, entry_z=ENTRY_Z, exit_reversion=EXIT_REVERSION, stop_pct=STOP_PCT)
 
 
 def main() -> int:
@@ -225,11 +284,22 @@ def main() -> int:
     ap.add_argument("--minutes", type=int, default=0)
     ap.add_argument("--daemon", action="store_true", help="常駐：自行判斷監控時段，休市休眠")
     args = ap.parse_args()
+    with paper_writer_lock(POSITION.with_suffix(".lock")):
+        return run_monitor(args)
+
+
+def run_monitor(args) -> int:
+    pos = load_position()
     load_dotenv(".env")  # 先載入 .env（FINMIND_TOKEN / SJ_*），供下方抓取/登入使用
     trading_days = load_trading_dates()  # 交易日曆（空 set → 只排除週末）
 
-    baseline = load_baseline()
-    print(f"baseline: asof={baseline['asof']} mean={baseline['mean']:.4f} std={baseline['std']:.4f}")
+    try:
+        baseline = load_baseline()
+        if not np.isfinite(baseline["mean"]) or not np.isfinite(baseline["std"]) or baseline["std"] <= 0:
+            raise ValueError("invalid reference baseline")
+    except (OSError, ValueError, RuntimeError, KeyError, IndexError) as exc:
+        baseline = None
+        print(f"參考圖歷史基準無法讀取：{type(exc).__name__}", file=sys.stderr)
 
     txf_day_close, twn_day_close = load_day_closes()
     print(f"日盤收盤基準：TXF={txf_day_close} TWN={twn_day_close}（夜盤估算富台指用）")
@@ -238,139 +308,114 @@ def main() -> int:
     quote_source.start()
     print("TXF 報價源已啟動（永豐 Shioaji + MDC + FinMind FX）")
 
-    pos = load_position()
     print(f"目前倉位：{pos['state']}")
 
-    pre_alert = {"armed": True}  # 接近門檻通知的一次性開關
+    last_audit = None
 
     def step():
+        nonlocal last_audit, pos
+        require_no_pending_position()
+        now_dt = datetime.now(TAIPEI)
+        if not in_monitor_window(now_dt.replace(tzinfo=None), trading_days):
+            touch_heartbeat(now_dt.replace(tzinfo=None).isoformat(timespec="seconds"))
+            return
         quote = quote_source.fetch()
         fx_now = quote.fx_usdtwd
         bid = quote.txf_bid
         ask = quote.txf_ask
-        now_dt = datetime.now()
-        now = now_dt.isoformat(timespec="seconds")
+        now_dt = datetime.now(TAIPEI)
+        now = now_dt.replace(tzinfo=None).isoformat(timespec="seconds")
+        check, execution = check_execution(quote, pos, now_dt)
+        check["evaluated_at"] = now_dt.isoformat()
+        summary = {k: v for k, v in check.items() if k not in ("sides", "quote_times", "evaluated_at")}
+        if summary != last_audit or execution:
+            CONTRACT_AUDIT.parent.mkdir(parents=True, exist_ok=True)
+            with CONTRACT_AUDIT.open("a", encoding="utf-8") as audit:
+                audit.write(json.dumps({"ts": now_dt.isoformat(timespec="seconds"), **check}, ensure_ascii=False) + "\n")
+            last_audit = summary
         is_night = now_dt.hour >= 15 or now_dt.hour < 5
-        if not bid or not fx_now:
-            touch_heartbeat(now)
-            return
-        if not is_night and not quote.twn_price:  # 日盤需富台指價（MDC 通常有；yfinance 回退時可能缺）
-            touch_heartbeat(now)
-            return
-        txf_mid = (bid + ask) / 2
+        txf_mid = (bid + ask) / 2 if bid and ask else None
         # 富台指價格：MDC 即時（日/夜盤都真實）；yfinance 回退時，夜盤用估算
         # （yfinance 只有日盤，夜盤凍結在 13:50 → 用 TXF 比例估算）
         twn_est = False
         if quote.twn_mdc:
             twn_price = quote.twn_price
-        elif is_night and txf_day_close and twn_day_close:
+        elif is_night and txf_mid and txf_day_close and twn_day_close:
             twn_price = twn_day_close * (txf_mid / txf_day_close)
             twn_est = True
         else:
             twn_price = quote.twn_price
-        spread, z = compute_spread(txf_mid, twn_price, fx_now, baseline["mean"], baseline["std"])
+        spread, z = (compute_spread(txf_mid, twn_price, fx_now, baseline["mean"], baseline["std"])
+                     if baseline and all(v and np.isfinite(v) and v > 0 for v in (txf_mid, twn_price, fx_now))
+                     else (None, None))
 
-        # 倉位管理：盤中觸發（每分鐘評估；進場 ENTRY_Z=2.0，出場錨定進場 Z±1.5）
-        entry = pos.get("entry") or {}
-        decision = decide_signal(
-            pos["state"], z, spread,
-            entry_z=entry.get("z"),
-            entry_spread=entry.get("spread"),
-            entry_z_thresh=ENTRY_Z, exit_reversion=EXIT_REVERSION, stop_pct=STOP_PCT,
-        )
-        state = decision.state
-        signal = decision.signal
-        reason = decision.reason
-
-        # 接近門檻通知（一次性，給 AI 開始盯執行）
-        pre_alert_flag = False
-        if state == "flat" and abs(z) > PRE_ALERT_Z and pre_alert["armed"]:
-            send_telegram(f"⚠️ 接近門檻：Z={z:+.2f}（進場 |Z|>{ENTRY_Z:.0f}，開始盯執行）")
-            pre_alert["armed"] = False
-            pre_alert_flag = True
-        elif abs(z) <= PRE_ALERT_Z:
-            pre_alert["armed"] = True
-
-        if signal:
+        signal = None
+        if execution:
+            decision, prices = execution
+            state, signal, reason = decision.state, f"[PAPER] {decision.signal}", decision.reason
             # 事件驅動 paper 記錄：出場時（state→flat）把「完整交易」直接寫入 paper_trades.csv
             old_state = pos["state"]
-            old_entry = pos.get("entry", {})
-            cur_vals = {"ts": now, "z": round(float(z), 3), "spread": round(float(spread), 5),
-                        "txf": round(txf_mid, 1), "twn": round(twn_price, 1), "reason": reason}
-            if state == "flat" and old_state in ("long", "short") and old_entry.get("spread") is not None:
-                # 出場：寫交易 + 記錄 exit，保留 entry（進場值）
-                entry_sp = float(old_entry["spread"])
-                exit_sp = float(spread)
-                pnl = (exit_sp - entry_sp) if old_state == "long" else (entry_sp - exit_sp)
-                append_trade(
-                    entry_ts=old_entry.get("ts", ""), exit_ts=now, direction=old_state,
-                    entry_spread=entry_sp, exit_spread=exit_sp,
-                    entry_z=old_entry.get("z"), exit_z=round(float(z), 3),
-                    entry_txf=old_entry.get("txf"), entry_twn=old_entry.get("twn"),
-                    exit_txf=cur_vals.get("txf"), exit_twn=cur_vals.get("twn"),
-                    pnl=pnl, reason=reason,
-                )
-                update_paper_summary()   # 出場後即時更新累計摘要
-                pos["exit"] = cur_vals   # 出場值
-            else:
-                # 進場：記錄 entry，清空上次 exit
-                pos["entry"] = cur_vals
-                pos["exit"] = None
-            pos["state"] = state
-            pos["ts"] = now
-            save_position(pos)
-            # 通知內容（交易者角度：持倉成本 / 平倉損益 / 投入回報）
-            if reason == "entry":
-                notional = txf_mid * 200
-                msg = (f"{signal}\n"
-                       f"雙腿：TXF {txf_mid:,.0f}（1口）｜MTWN {twn_price:,.1f}（18口）\n"
-                       f"價差 {float(spread):.5f}｜名目 ≈ NT${notional/1e4:,.0f}萬｜保證金 ≈ NT${MARGIN_TWD/1e4:,.0f}萬")
-            else:  # revert / stop：平倉損益 + 累計
-                pnl_twd = pnl * TXF_NOTIONAL
-                ret = pnl_twd / MARGIN_TWD * 100
-                cum = {}
-                try:
-                    cum = json.loads(SUMMARY.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
-                wr = cum.get("win_rate")
-                msg = (f"{signal}\n"
-                       f"雙腿：TXF {txf_mid:,.0f}｜MTWN {twn_price:,.1f}\n"
-                       f"價差 {float(spread):.5f}\n"
-                       f"💰 平倉損益：{pnl*1e4:+.1f}bp = NT${pnl_twd:+,.0f}（報酬率 {ret:+.2f}% 保證金）\n"
-                       f"📊 累計：{cum.get('trades', 0)} 筆｜勝率 {f'{wr*100:.0f}%' if wr is not None else '-'}｜NT${cum.get('cum_pnl_twd', 0):+,.0f}")
-            send_telegram(msg)  # 通知「你」
+            old_entry = pos.get("entry") or {}
+            cur_vals = {"ts": now, **prices}
+            closing = state == "flat" and old_state in ("long", "short")
+            if closing and old_entry.get("spread") is None:
+                raise ValueError("PAPER close lacks entry spread; reconcile before running")
+            updated = {**pos, "state": state, "ts": now,
+                       "entry": old_entry if closing else cur_vals,
+                       "exit": cur_vals if closing else None}
+            with paper_transition(pos, updated):
+                if closing:
+                    entry_sp = float(old_entry["spread"])
+                    exit_sp = cur_vals["spread"]
+                    pnl = (exit_sp - entry_sp) if old_state == "long" else (entry_sp - exit_sp)
+                    append_trade(
+                        entry_ts=old_entry.get("ts", ""), exit_ts=now, direction=old_state,
+                        entry_spread=entry_sp, exit_spread=exit_sp,
+                        entry_z=old_entry.get("z"), exit_z=cur_vals["z"],
+                        entry_txf=old_entry.get("txf"), entry_twn=old_entry.get("twn"),
+                        exit_txf=cur_vals.get("txf"), exit_twn=cur_vals.get("twn"),
+                        pnl=pnl, reason=reason,
+                    )
+                    update_paper_summary()
+                save_position(updated)
+            pos = updated
+            txf_side, mtwn_side = ("買", "賣") if check["action"] == "buy" else ("賣", "買")
+            send_telegram(f"{signal}\n{txf_side} {prices['txf_code']} {prices['txf']:g} ×1｜"
+                          f"{mtwn_side} {prices['mtwn_code']} {prices['mtwn']:g} ×18")
 
         # 寫最新狀態（含心跳，供 agent/watchdog 讀）
         res = {
             "ts": now, "heartbeat": now,
-            "txf_code": quote.txf_code, "txf_mid": round(txf_mid, 1),
-            "twn_sym": quote.twn_sym, "twn_price": round(twn_price, 1),
+            "txf_code": quote.txf_code, "txf_mid": round(txf_mid, 1) if txf_mid else None,
+            "twn_sym": quote.twn_sym, "twn_price": round(twn_price, 1) if twn_price else None,
             "twn_est": twn_est,
             "twn_source": "mdc" if quote.twn_mdc else "yfinance",
-            "usdtwd": round(float(fx_now), 4), "spread": round(float(spread), 5),
-            "z": round(float(z), 3), "position": state, "signal": signal,
-            "pre_alert": pre_alert_flag,
+            "usdtwd": round(float(fx_now), 4) if fx_now else None,
+            "spread": round(spread, 5) if spread is not None else None,
+            "z": round(z, 3) if z is not None else None, "position": pos["state"], "signal": signal,
+            "pre_alert": False,
         }
-        OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-        OUT_JSON.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_text(OUT_JSON, json.dumps({**res, "execution_check": check}, ensure_ascii=False, indent=2))
+        if spread is None:
+            return
 
         OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
-        header = ",".join(res.keys())
+        # Preserve the historical CSV schema; it is a reference series only.
+        ref = {**res, "signal": None}
+        header = ",".join(ref.keys())
         existing_header = ""
         if OUT_CSV.exists():
             with open(OUT_CSV, encoding="utf-8") as f:
                 existing_header = f.readline().strip()
-        # schema 演進防護：header 不符就重建（避免欄位錯位，歷史教訓 2026-12）
         if existing_header != header:
-            OUT_CSV.write_text(header + "\n", encoding="utf-8")
             if existing_header:
-                print(f"[{now}] spread_monitor.csv header 不一致，已重建", file=sys.stderr)
+                print(f"[{now}] spread_monitor.csv 格式不符，保留原檔不覆寫", file=sys.stderr)
+                return
+            OUT_CSV.write_text(header + "\n", encoding="utf-8")
         with open(OUT_CSV, "a", encoding="utf-8") as f:
-            f.write(",".join("" if v is None else str(v) for v in res.values()) + "\n")
+            f.write(",".join("" if v is None else str(v) for v in ref.values()) + "\n")
 
-        tag = {"flat": "觀望", "long": "持多價差", "short": "持空價差"}[state]
-        print(f"[{now}] TXF={txf_mid:.0f} TWN={twn_price:.1f}{'(估)' if twn_est else ''} Z={z:+.2f} → {tag}")
+        print(f"[{now}] 參考 TXF={txf_mid:.0f} TWN={twn_price:.1f} Z={z:+.2f}｜PAPER {check['status']}")
 
     if args.once:
         step()
@@ -378,10 +423,13 @@ def main() -> int:
         # 常駐模式：監控時段內每分鐘做事，休市休眠；crash 由 launchd KeepAlive 重啟
         while True:
             try:
-                if in_monitor_window(datetime.now(), trading_days):
-                    step()
+                step()
             except Exception as e:
                 print(f"[daemon] step error: {type(e).__name__}: {e}", file=sys.stderr)
+                try:
+                    touch_heartbeat(datetime.now(TAIPEI).replace(tzinfo=None).isoformat(timespec="seconds"), "evaluation_failed")
+                except OSError as exc:
+                    print(f"[daemon] status write error: {type(exc).__name__}", file=sys.stderr)
             time.sleep(60)
     elif args.minutes > 0:
         for _ in range(args.minutes):

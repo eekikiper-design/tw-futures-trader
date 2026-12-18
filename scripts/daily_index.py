@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DAILY = ROOT / "reports" / "daily"
 
-STATUS_EMOJI = {"pass": "🟢", "warn": "🟡", "fail": "🔴", "skip": "⚪"}
+STATUS_EMOJI = {"pass": "🟢", "warn": "🟡", "fail": "🔴", "skip": "⚪", "unknown": "❔"}
 
 
 def extract_summary(md_text: str) -> str:
@@ -88,7 +88,7 @@ main{padding:12px 20px;max-width:1000px;margin:0 auto}
 <span id="updated">更新於 __GENERATED__</span>
 <div id="nav"><button onclick="shift(-1)">◀</button><span id="title"></span><button onclick="shift(1)">▶</button></div></header>
 <main>
-<div class="legend"><span>🟢 pass</span><span>🟡 warn</span><span>🔴 fail</span><span>⚪ 無複核</span><span style="color:#64748b">— 無日報</span></div>
+<div class="legend"><span>🟢 pass</span><span>🟡 warn</span><span>🔴 fail</span><span>❔ 證據不足</span><span>⚪ 無複核</span><span style="color:#64748b">— 無日報</span></div>
 <div class="grid" id="dow"></div>
 <div class="grid" id="grid"></div>
 <div id="detail"></div>
@@ -114,7 +114,7 @@ function render(){
     const key = y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
     const it = INDEX[key];
     if(it){
-      const emoji = {pass:"🟢",warn:"🟡",fail:"🔴",skip:"⚪"}[it.status]||"⚪";
+      const emoji = {pass:"🟢",warn:"🟡",fail:"🔴",skip:"⚪",unknown:"❔"}[it.status]||"⚪";
       html+='<div class="cell has" data-date="'+key+'" title="'+key+'"><span class="d">'+d+'</span><span class="st">'+emoji+'</span></div>';
     } else {
       html+='<div class="cell"><span class="d">'+d+'</span></div>';
@@ -126,7 +126,7 @@ function render(){
 function show(key){
   const it = INDEX[key];
   const el = document.getElementById("detail");
-  const emoji = {pass:"🟢",warn:"🟡",fail:"🔴",skip:"⚪"}[it.status]||"⚪";
+  const emoji = {pass:"🟢",warn:"🟡",fail:"🔴",skip:"⚪",unknown:"❔"}[it.status]||"⚪";
   el.innerHTML = '<div class="h"><b>'+key+'　'+emoji+' '+it.status+'</b>'+
     '<span><a href="'+it.md+'" target="_blank">日報</a>'+
     (it.review?'<a href="'+it.review+'" target="_blank">複核</a>':'')+'</span></div>'+

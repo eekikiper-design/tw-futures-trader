@@ -8,12 +8,12 @@
 
 檢查項：
   1. trades_count / win_rate / cum_pnl  ← paper_trades.csv 重算 vs paper_summary.json
-  2. position                          ← position.json vs paper_trades.csv 末筆（開倉一致性）
-  3. z / spread                        ← 原始 1 分 K 重算 vs signal.json
+  2. position                          ← 無 ENTRY/EXIT 事件時標 unknown
+  3. z / spread                        ← 原始 K 線僅供參考，不當作同點回放
   4. data_quality                      ← quote.json 新鮮度 + monitor.log 錯誤數
 
 輸出：reports/daily/YYYY-MM-DD.review.json
-exit code：0=pass  1=warn  2=fail（可當排程 gate）
+exit code：0=pass  1=warn  2=fail  3=unknown（證據不足，不放行）
 
 用法：python scripts/verify_report.py [--date YYYY-MM-DD]
 """
@@ -30,8 +30,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
+TAIPEI = ZoneInfo("Asia/Taipei")
 W_COEF = 0.25
 WINDOW = 10
 
@@ -49,8 +51,9 @@ TOL = {
 # ---------------------------------------------------------------- 載入
 def _load_json(p: Path) -> dict:
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except Exception:
+        value = json.loads(p.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
         return {}
 
 
@@ -67,7 +70,7 @@ def load_summary() -> dict:
 
 
 def load_position() -> dict:
-    return _load_json(ROOT / "data/sgx/position.json") or {"state": "flat"}
+    return _load_json(ROOT / "data/sgx/position.json")
 
 
 def load_signal() -> dict:
@@ -145,7 +148,7 @@ def recompute_z() -> dict:
     sp5 = np.log(b5.txf.values) - np.log(b5.twn.values) - W_COEF * np.log(fx5)
     z5 = (sp5 - mean) / std
     return {
-        "asof": str(b5.index[-1].date()),
+        "asof": b5.index[-1].isoformat(),
         "spread": round(float(sp5[-1]), 5),
         "z": round(float(z5[-1]), 3),
         "txf": round(float(b5.txf.iloc[-1]), 1),
@@ -159,8 +162,9 @@ def recompute_quality() -> dict:
     age = None
     if quote.get("ts"):
         try:
-            age = (datetime.now() - datetime.fromisoformat(quote["ts"])).total_seconds()
-        except Exception:
+            ts = datetime.fromisoformat(quote["ts"])
+            age = (datetime.now(TAIPEI) - (ts if ts.tzinfo else ts.replace(tzinfo=TAIPEI))).total_seconds()
+        except (TypeError, ValueError):
             pass
     errs = 0
     log = ROOT / "data/sgx/monitor.log"
@@ -176,8 +180,7 @@ def recompute_quality() -> dict:
 # ---------------------------------------------------------------- 比對
 def _grade(name: str, reported, truth, warn_band, fail_band, higher_better=True) -> dict:
     if reported is None or truth is None:
-        return {"item": name, "report": reported, "recomputed": truth,
-                "delta": None, "result": "skip"}
+        return _unknown(name, reported, truth, "缺少可比對的值")
     if isinstance(reported, str) or isinstance(truth, str):
         ok = str(reported).strip() == str(truth).strip()
         return {"item": name, "report": reported, "recomputed": truth,
@@ -190,7 +193,30 @@ def _grade(name: str, reported, truth, warn_band, fail_band, higher_better=True)
     else:
         result = "fail"
     return {"item": name, "report": reported, "recomputed": truth,
-            "delta": round(delta, 6), "result": result}
+                "delta": round(delta, 6), "result": result}
+
+
+def _unknown(name: str, reported, truth, reason: str) -> dict:
+    return {"item": name, "report": reported, "recomputed": truth,
+            "delta": None, "result": "unknown", "note": reason}
+
+
+def _replay_checks(position: dict, signal: dict, reference: dict) -> list[dict]:
+    return [
+        _unknown("position", position.get("state"), None,
+                 "已完成交易 CSV 不含開倉事件，無法獨立核對目前部位"),
+        *(_unknown(name, signal.get(name), reference.get(name),
+                   "缺少同時點、同合約及同策略版本的輸入；K 線僅為參考")
+          for name in ("z", "spread")),
+    ]
+
+
+def _overall_status(checks: list[dict]) -> str:
+    results = {c["result"] for c in checks}
+    for status in ("fail", "unknown", "warn", "pass"):
+        if status in results:
+            return status
+    return "unknown"
 
 
 def _in_session(now: datetime) -> bool:
@@ -205,7 +231,7 @@ def main() -> int:
     except Exception:
         pass
     ap = argparse.ArgumentParser()
-    ap.add_argument("--date", default=datetime.now().strftime("%Y-%m-%d"))
+    ap.add_argument("--date", default=datetime.now(TAIPEI).strftime("%Y-%m-%d"))
     args = ap.parse_args()
 
     trades = load_trades()
@@ -213,7 +239,10 @@ def main() -> int:
     position = load_position()
     signal = load_signal()
     truth_sum = recompute_summary(trades)
-    truth_z = recompute_z()
+    try:
+        truth_z = recompute_z()
+    except (IndexError, KeyError, TypeError, ValueError):
+        truth_z = {}
     quality = recompute_quality()
 
     checks = []
@@ -225,43 +254,17 @@ def main() -> int:
     checks.append(_grade("cum_pnl", summary.get("cum_pnl"), truth_sum["cum_pnl"],
                          TOL["cum_pnl"][0], TOL["cum_pnl"][1]))
 
-    # 2) 部位一致性：position.json vs 最後一筆交易是否仍開倉
-    last_trade = trades[-1] if trades else None
-    pos_state = position.get("state", "flat")
-    open_by_trades = "flat"
-    if last_trade and not last_trade.get("exit_ts"):
-        open_by_trades = "long" if last_trade.get("dir") == "long" else "short"
-    checks.append(_grade("position", pos_state, open_by_trades, "exact", "exact"))
-
-    # 3) Z 交叉（signal.json vs 原始 1 分 K 重算）
-    #    注意：signal.json 是「即時」值，CSV 是「歷史」值；若即時值比 CSV 最後一根還新，
-    #    兩者時間戳不同 → 無法同點比對，標 skip（避免誤報），只在 review 裡附參考值。
-    if truth_z:
-        live_newer = False
-        try:
-            sig_ts = datetime.fromisoformat(signal.get("ts", ""))
-            csv_last = pd.Timestamp(truth_z["asof"])
-            live_newer = sig_ts.date() > csv_last.date()
-        except Exception:
-            pass
-        if live_newer:
-            checks.append({"item": "z", "report": signal.get("z"),
-                           "recomputed": truth_z["z"], "delta": None,
-                           "result": "skip", "note": "即時值 vs 歷史 CSV，時間戳不同（CSV 未更新到即時）"})
-            checks.append({"item": "spread", "report": signal.get("spread"),
-                           "recomputed": truth_z["spread"], "delta": None,
-                           "result": "skip", "note": "同上"})
-        else:
-            checks.append(_grade("z", signal.get("z"), truth_z["z"],
-                                 TOL["z"][0], TOL["z"][1]))
-            checks.append(_grade("spread", signal.get("spread"), truth_z["spread"],
-                                 0.001, 0.003))
+    # 2–3) 既有來源無法獨立核對開倉狀態或重播同一筆訊號。
+    checks.extend(_replay_checks(position, signal, truth_z))
 
     # 4) 資料品質（quote.json 新鮮度）
     #    盤中：>120s warn、>3600s fail；盤前/盤後休市報價本就靜止 → skip（避免 08:00 系統性誤報）
     age = quality.get("quote_age_sec")
     if age is not None:
-        if _in_session(datetime.now()):
+        if age < 0:
+            checks.append({"item": "quote_age_sec", "report": age, "recomputed": 0,
+                           "delta": None, "result": "fail", "note": "報價時間在未來"})
+        elif _in_session(datetime.now(TAIPEI)):
             checks.append(_grade("quote_age_sec", age, 0, TOL["quote_age"][0], TOL["quote_age"][1]))
         else:
             checks.append({"item": "quote_age_sec", "report": round(age, 1), "recomputed": 0,
@@ -272,16 +275,7 @@ def main() -> int:
                    "delta": None,
                    "result": "pass" if quality["log_errors"] == 0 else "warn"})
 
-    # 總體判定
-    results = [c["result"] for c in checks]
-    if "fail" in results:
-        status = "fail"
-    elif "warn" in results:
-        status = "warn"
-    elif all(r == "skip" for r in results):
-        status = "skip"
-    else:
-        status = "pass"
+    status = _overall_status(checks)
 
     issues = [f"{c['item']}: report={c['report']} recomputed={c['recomputed']} delta={c['delta']}"
               for c in checks if c["result"] in ("warn", "fail")]
@@ -301,15 +295,17 @@ def main() -> int:
     out.write_text(json.dumps(review, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # 印出人類可讀結果
-    emoji = {"pass": "🟢", "warn": "🟡", "fail": "🔴", "skip": "⚪"}
+    emoji = {"pass": "🟢", "warn": "🟡", "fail": "🔴", "unknown": "⚪"}
     print(f"{emoji[status]} 複核結果：{status}  （{out}）")
     for c in checks:
-        mark = {"pass": "✅", "warn": "⚠️", "fail": "❌", "skip": "—"}[c["result"]]
+        mark = {"pass": "✅", "warn": "⚠️", "fail": "❌", "skip": "—", "unknown": "?"}[c["result"]]
         print(f"  {mark} {c['item']:14} report={c['report']} recomputed={c['recomputed']} delta={c['delta']}")
+        if c.get("note"):
+            print(f"     ↳ {c['note']}")
     for i in issues:
         print(f"     ↳ {i}")
 
-    return {"pass": 0, "warn": 1, "fail": 2, "skip": 0}[status]
+    return {"pass": 0, "warn": 1, "fail": 2, "unknown": 3}[status]
 
 
 if __name__ == "__main__":
