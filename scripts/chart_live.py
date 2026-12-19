@@ -51,6 +51,7 @@ JS_TEMPLATE = r'''
     const el = document.getElementById(id);
     el.style.height = height;
     return LightweightCharts.createChart(el, {
+      autoSize: true,
       layout: { background: { color: THEME.bg }, textColor: THEME.fg },
       grid: { vertLines: { color: THEME.grid }, horzLines: { color: THEME.grid } },
       timeScale: { borderColor: THEME.border, rightOffset: 2, timeVisible: true },
@@ -176,8 +177,6 @@ JS_TEMPLATE = r'''
 
     const c2 = createPanel("c2", "20vh");
     const spread = c2.addLineSeries({ color: THEME.series.spread, ...trend });
-    spread.setData(shiftSeries(DATA.spread));
-    spread.setMarkers(shiftMarkers(DATA.markers).sort((a, b) => a.time - b.time));
     const ma = c2.addLineSeries({ color: THEME.series.ma, lineWidth: 1, lineStyle: 2 });
     ma.setData(shiftSeries(DATA.ma));
     // 持倉陰影帶（黃色半透明，標示「持倉/無持倉」期間）
@@ -185,16 +184,22 @@ JS_TEMPLATE = r'''
       priceScaleId: "hold", color: "rgba(255,235,59,0.28)",
       lastValueVisible: false, priceLineVisible: false,
     });
-    holding.setData(shiftSeries(DATA.holding));
     c2.priceScale("hold").applyOptions({ scaleMargins: { top: 0.9, bottom: 0 }, visible: false });
+    function renderSpread(points) {
+      spread.setData(points);
+      holding.setData(points.map(({time}) => DATA.holdingPeriods.some(([start, end]) =>
+        start <= time && time <= end) ? {time, value: 1} : {time}));
+    }
+    renderSpread(shiftSeries(DATA.spread));
+    spread.setMarkers(shiftMarkers(DATA.markers).sort((a, b) => a.time - b.time));
 
     const c3 = createPanel("c3", "20vh");
     const z = c3.addLineSeries({ color: THEME.series.z, ...trend });
     z.setData(shiftSeries(DATA.z));
-    z.createPriceLine({ price: 2.0, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "+2.0" });
-    z.createPriceLine({ price: -2.0, color: THEME.red, lineWidth: 1, lineStyle: 2, title: "-2.0" });
-    z.createPriceLine({ price: 1.6, color: THEME.yellow, lineWidth: 1, lineStyle: 1, title: "+1.6 接近" });
-    z.createPriceLine({ price: -1.6, color: THEME.yellow, lineWidth: 1, lineStyle: 1, title: "-1.6 接近" });
+    z.createPriceLine({ price: 2.0, color: THEME.red, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
+    z.createPriceLine({ price: -2.0, color: THEME.red, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
+    z.createPriceLine({ price: 1.6, color: THEME.yellow, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: "" });
+    z.createPriceLine({ price: -1.6, color: THEME.yellow, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: "" });
 
     new TimeSync([c1, c2, c3]);
 
@@ -219,7 +224,7 @@ JS_TEMPLATE = r'''
       if (signature === lastHistory) return;
       txfSeries.setData(mergeSeries(DATA.txf, bars, b => b.txf_mid / DATA.init.txf_base));
       twnSeries.setData(mergeSeries(DATA.twn, bars, b => b.twn_price * b.usdtwd / DATA.init.twn_twd_base));
-      spread.setData(mergeSeries(DATA.spread, bars, b => b.spread));
+      renderSpread(mergeSeries(DATA.spread, bars, b => b.spread));
       z.setData(mergeSeries(DATA.z, bars, b => b.z));
       if (lastHistory === null) c1.timeScale().fitContent();
       lastHistory = signature;
@@ -361,6 +366,31 @@ def load_paper():
     return pos, sig, summ, trades
 
 
+def paper_holding_periods(trades, pos, sig):
+    """Return chart-bucket intervals from PAPER records, never from prices."""
+    def bucket(value):
+        return int(pd.Timestamp(wall_time(value)).floor("5min").timestamp())
+
+    periods = []
+    for tr in trades:
+        try:
+            start, end = bucket(tr["entry_ts"]), bucket(tr["exit_ts"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start <= end:
+            periods.append((start, end))
+    if pos.get("state") in ("long", "short"):
+        entry = (pos.get("entry") or {}).get("ts")
+        if entry:
+            try:
+                start = bucket(entry)
+                end = bucket(sig["ts"]) if sig.get("position") == pos["state"] and sig.get("ts") else start
+                periods.append((start, max(start, end)))
+            except (TypeError, ValueError):
+                pass
+    return periods
+
+
 def main() -> int:
     mean, std = load_baseline()
     both, spread, z, ma_5min, txf_n, twn_n, txf_base, twn_twd_base = load_5min(mean, std)
@@ -410,23 +440,6 @@ def main() -> int:
             })
         except Exception:
             pass
-
-    # 持倉區間（供中窗「持倉/無持倉」陰影帶）
-    holding_periods = []
-    for tr in trades:
-        try:
-            holding_periods.append((ts(pd.Timestamp(tr["entry_ts"])),
-                                    ts(pd.Timestamp(tr["exit_ts"]))))
-        except Exception:
-            pass
-    if open_dir != "flat" and pos.get("entry", {}).get("ts"):
-        try:
-            holding_periods.append((ts(pd.Timestamp(pos["entry"]["ts"])),
-                                    ts(both.index[-1])))
-        except Exception:
-            pass
-    holding_series = [{"time": ts(t), "value": 1 if any(s <= ts(t) <= e for s, e in holding_periods) else 0}
-                      for t in both.index]
 
     # 停損價差線（若有持倉）
     stop_spread = None
@@ -478,7 +491,7 @@ def main() -> int:
 
     data = {
         "txf": txf_series, "twn": twn_series, "spread": spread_series, "ma": ma_series, "z": z_series,
-        "markers": markers, "holding": holding_series, "stopSpread": stop_spread,
+        "markers": markers, "holdingPeriods": paper_holding_periods(trades, pos, sig), "stopSpread": stop_spread,
         "entry": {"spread": entry_spread, "dir": direction, "txf": entry_txf, "twn": entry_twn},
         "trades": trades_js,
         "init": {"pos": pos_init, "entry": entry_ts or "", "spread": spread_init, "z": z_init,
@@ -486,7 +499,7 @@ def main() -> int:
                  "txf_base": txf_base, "twn_twd_base": twn_twd_base},
     }
 
-    html = f'''<!DOCTYPE html><html><head><meta charset="utf-8"><title>台指期 vs 富台指 即時監控</title>
+    html = f'''<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>台指期 vs 富台指 即時監控</title>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -502,6 +515,7 @@ body{{font-family:'Inter',-apple-system,sans-serif;margin:0;background:#020617;c
 #session .v,#value .v,#value18 .v{{font-weight:600;font-size:13px;color:#F8FAFC}}
 .chart{{width:100%}} #c1{{height:26vh}} #c2{{height:20vh}} #c3{{height:20vh}}
 #trades{{padding:12px 16px;border-top:1px solid #334155}}
+details,#trades{{overflow-x:auto}}
 table{{border-collapse:collapse;width:100%;font-size:13px}}
 th,td{{padding:6px 8px;text-align:left;border-bottom:1px solid #1E293B}}
 th{{color:#94A3B8;font-weight:600}}
@@ -534,7 +548,7 @@ th{{color:#94A3B8;font-weight:600}}
 <div id="c1" class="chart"></div>
 <div style="padding:2px 16px;color:#94A3B8;font-size:12px">Z-score（進場 |Z|&gt;2.0、出場 進場Z±1.5、接近通知 |Z|&gt;1.6）</div>
 <div id="c3" class="chart"></div>
-<div style="padding:2px 16px;color:#94A3B8;font-size:12px">價差（log 價差＋10日均線）</div>
+<div style="padding:2px 16px;color:#94A3B8;font-size:12px">價差（log 價差＋10日均線）　<span style="color:#FACC15">■ PAPER 持倉期間</span></div>
 <div id="c2" class="chart"></div>
 <details style="padding:8px 16px"><summary>交易所補查：分鐘成交價</summary>
   <div id="archive_state">載入中</div><a id="archive_txf" style="color:#38BDF8">期交所原檔</a>　<a id="archive_twn" style="color:#F59E0B">SGX 原檔</a>

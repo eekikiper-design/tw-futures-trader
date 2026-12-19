@@ -11,6 +11,7 @@ const vm = require('node:vm');
   };
   const html = await (await get('txf_vs_twn_live.html')).text();
   assert.doesNotMatch(html, /收到監控樣本|來源時間未驗證|監控歷史至|樣本換月|點之間不連線/);
+  assert.match(html, /name="viewport" content="width=device-width, initial-scale=1"/);
   const history = await (await get('dashboard_history.json')).json();
   const archive = await (await get('dashboard_backfill.json')).json();
   assert.equal((await fetch(new URL('spread_monitor.csv', origin))).status, 404);
@@ -43,9 +44,11 @@ const vm = require('node:vm');
       if (mode === 'older') return Response.json({...history, latest: {...history.latest, ts: '2000-01-01T09:00:00'}});
       return Response.json(history);
     },
-    LightweightCharts: {createChart() {
+    LightweightCharts: {createChart(container, options) {
+      assert.equal(options.autoSize, true);
       const add = (options) => {
-        const s = {options, setData(data) { this.data = data; }, setMarkers: noOp, createPriceLine: noOp};
+        const s = {options, setData(data) { this.data = data; }, setMarkers: noOp,
+          priceLines: [], createPriceLine(line) { this.priceLines.push(line); }};
         series.push(s);
         return s;
       };
@@ -65,16 +68,33 @@ const vm = require('node:vm');
     assert.equal(series.options.lineVisible, true);
     assert.equal(series.options.pointMarkersVisible, false);
   }
+  const zThresholds = charts[2][0].priceLines;
+  assert.deepEqual(zThresholds.map(line => line.price).sort((a, b) => a - b), [-2, -1.6, 1.6, 2]);
+  assert(zThresholds.every(line => line.axisLabelVisible && line.title === ''));
   const rendered = charts[0][0].data;
   const tail = history.bars.at(-1);
   assert(rendered.some(p => p.time === tail.time && p.value > 0));
+  const overlay = charts[1][2].data;
+  const {holdingPeriods} = context.window.DASH_DATA;
+  assert.equal(overlay.length, charts[1][0].data.length);
+  for (const [i, point] of charts[1][0].data.entries()) {
+    assert.equal(overlay[i].time, point.time);
+    const inPosition = holdingPeriods.some(([start, end]) => start <= point.time && point.time <= end);
+    assert.equal(overlay[i].value, inPosition ? 1 : undefined);
+  }
+  const staticEnd = context.window.DASH_DATA.spread.at(-1).time;
+  const liveHolding = history.bars.find(b => b.time > staticEnd && Number.isFinite(b.spread) &&
+    holdingPeriods.some(([start, end]) => start <= b.time && b.time <= end));
+  if (liveHolding) assert(overlay.some(p => p.time === liveHolding.time && p.value === 1));
   assert.equal(elements.get('archive_bars').children[0].children.length, 2);
   mode = 'offline'; await nextRefresh();
   assert.match(elements.get('quote_state').textContent, /更新失敗/);
   assert.equal(charts[0][0].data, rendered);
+  assert.equal(charts[1][2].data, overlay);
   mode = 'older'; await nextRefresh();
   assert.match(elements.get('quote_state').textContent, /更新失敗/);
   mode = 'current'; await nextRefresh();
   assert.doesNotMatch(elements.get('quote_state').textContent, /更新失敗/);
-  console.log('HTTP + dashboard JS smoke passed:', history.bars.length, 'bars; quote', tail.ts);
+  console.log('HTTP + dashboard JS smoke passed:', history.bars.length, 'bars; quote', tail.ts,
+    '; holding bars', overlay.filter(p => p.value === 1).length);
 })().catch(err => { console.error(err); process.exitCode = 1; });
