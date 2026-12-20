@@ -324,7 +324,8 @@ def main() -> int:
     out_dir = ROOT / "reports/daily" / f"{day.year}" / f"{day.month:02d}"
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{args.date}.md"
-    out.write_text(md, encoding="utf-8")
+    # The static report server serves .md without a charset; the BOM identifies UTF-8.
+    out.write_text(md, encoding="utf-8-sig")
     print(f"已產生 {out}")
     print(md)
     return 0

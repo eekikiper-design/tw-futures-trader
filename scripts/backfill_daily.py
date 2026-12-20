@@ -200,7 +200,7 @@ def main() -> int:
             continue
         out_dir.mkdir(parents=True, exist_ok=True)
         md = gen_report(day, both, spread, z, fx)
-        out.write_text(md, encoding="utf-8")
+        out.write_text(md, encoding="utf-8-sig")
         made += 1
     print(f"已補記 {made} 天 → reports/daily/{y}/{m:02d}/")
     return 0

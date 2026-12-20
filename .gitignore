@@ -72,4 +72,6 @@ build/
 dist/
 *.egg-info/
 .pip-tmp/
+.tmp/
+.venv-old/
 pytest-of-*/

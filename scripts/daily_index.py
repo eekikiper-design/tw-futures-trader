@@ -43,7 +43,7 @@ def scan_reports() -> dict:
                 pass
         summary = ""
         try:
-            summary = extract_summary(md_path.read_text(encoding="utf-8"))
+            summary = extract_summary(md_path.read_text(encoding="utf-8-sig"))
         except Exception:
             pass
         # 相對路徑（從 reports/daily 起算，供 HTML 連結）
