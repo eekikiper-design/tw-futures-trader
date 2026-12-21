@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -10,6 +9,7 @@ from tw_futures.monitor.live_capture import (
     attach_shioaji_txf,
     make_mdc_quotation_callback,
     mdc_quotation_dict,
+    now_aware,
 )
 from tw_futures.monitor.readonly_capture import CaptureSession, TAIPEI, iter_archive
 
@@ -105,25 +105,24 @@ def test_mdc_quotation_dict_keeps_raw_clock_and_levels():
     assert out["Deal"]["LastPrice"] == 100.0
 
 
-def test_shioaji_and_mdc_adapters_archive_quotes():
-    with tempfile.TemporaryDirectory() as td:
-        session = _make_session(Path(td))
-        api = _FakeApi()
-        attach_shioaji_txf(session, api)
-        api.callback(_FakeBidask())
+def test_shioaji_and_mdc_adapters_archive_quotes(tmp_path):
+    session = _make_session(tmp_path)
+    api = _FakeApi()
+    attach_shioaji_txf(session, api)
+    api.callback(_FakeBidask())
 
-        mdc_cb = make_mdc_quotation_callback(session)
-        mdc_cb(0, [_FakeQuotation()], 0x3)
+    mdc_cb = make_mdc_quotation_callback(session)
+    mdc_cb(0, [_FakeQuotation()], 0x3)
 
-        session.observe(datetime(2026, 12, 21, 10, 0, 0, tzinfo=TAIPEI))
-        session.close()
+    session.observe(now_aware())
+    session.close()
 
-        kinds = [r["kind"] for r in iter_archive(Path(td) / "raw.jsonl")]
-        assert kinds.count("quote") == 2
-        quotes = [r for r in iter_archive(Path(td) / "raw.jsonl") if r["kind"] == "quote"]
-        mdc = next(q for q in quotes if q["feed"] == "spf_mdc")
-        assert mdc["source_time_status"] == "raw_unparsed"  # clock NOT decoded
-        assert mdc["source_time_raw"] == {"field": "MdcsQuoteDepth.Date/Time",
-                                          "Date": 20270120, "Time": 100000}
-        tx = next(q for q in quotes if q["feed"] == "shioaji")
-        assert tx["source_time_status"] == "adapter_assumed_offset"  # naive + declared offset
+    kinds = [r["kind"] for r in iter_archive(tmp_path / "raw.jsonl")]
+    assert kinds.count("quote") == 2
+    quotes = [r for r in iter_archive(tmp_path / "raw.jsonl") if r["kind"] == "quote"]
+    mdc = next(q for q in quotes if q["feed"] == "spf_mdc")
+    assert mdc["source_time_status"] == "raw_unparsed"  # clock NOT decoded
+    assert mdc["source_time_raw"] == {"field": "MdcsQuoteDepth.Date/Time",
+                                      "Date": 20270120, "Time": 100000}
+    tx = next(q for q in quotes if q["feed"] == "shioaji")
+    assert tx["source_time_status"] == "adapter_assumed_offset"  # naive + declared offset

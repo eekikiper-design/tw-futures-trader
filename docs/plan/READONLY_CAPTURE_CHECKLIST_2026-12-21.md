@@ -90,3 +90,10 @@
 ## 11. 回放（採集後，另行核准）
 
 三商品多檔 replay adapter 尚待新增；舊 `replay_spread_liquidity.py` 的 `decode_frame` **不是**相容入口，不能直接餵新投影。回放政策（價格新鮮度、兩腿同步、口數、寬度）用 `source_ts` 判定，另需提供 FX、配對基準、共同交易日曆。
+
+## 12. 與即時監控的並行（2026-12-21 實測）
+
+- **兩條 MDC 連線可並行**：背景開第二條 MDC 連線（同 `config.json`、同帳號）＋訂閱 TWN.2612，連續 90 秒，監控 `quote.json` 維持 age 0.4–0.6s（零中斷）。
+- **不需獨立 MDC 帳號**；Shioaji 兩 session 也並行正常（早先採集 1041 筆 TXF 時監控未受影響）。
+- 早先監控掉線（yfinance 回退）較可能是試跑程序的 kill／`close()` 卡住，非帳號互踢。
+- **保留提醒**：正式上線前做「跨日夜盤」的並行驗證；`mdck.close()` 會卡住，已加逾時守衛（`_close_mdc_guarded`，5 秒超時放棄）。

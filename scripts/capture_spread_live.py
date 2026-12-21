@@ -139,6 +139,24 @@ def _placeholder_smx(txf_rows: list[dict]) -> list[dict]:
     return out
 
 
+def _close_mdc_guarded(mdck, timeout: float = 5.0) -> None:
+    """Close the MDC connection with a timeout guard: ``mdca_connection_close``
+    can block indefinitely, so run it on a daemon thread and abandon on timeout.
+    The process exit releases the DLL regardless."""
+    import threading
+    done = threading.Event()
+
+    def _do_close() -> None:
+        try:
+            mdck.close()
+        finally:
+            done.set()
+
+    threading.Thread(target=_do_close, daemon=True).start()
+    if not done.wait(timeout):
+        print(f"[capture] MDC close 逾時 {timeout}s，放棄（程序結束會釋放）", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--duration", type=float, default=600.0, help="短窗秒數")
@@ -216,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         session.close()
         if mdck is not None:
-            mdck.close()
+            _close_mdc_guarded(mdck)
         if api is not None:
             try:
                 api.logout()
