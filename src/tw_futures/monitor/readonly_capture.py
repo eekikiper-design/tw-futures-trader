@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -709,6 +710,7 @@ class ArchiveWriter:
         self.path = Path(path)
         self._handle = self.path.open("x", encoding="utf-8", newline="\n")
         self._seq = 0
+        self._lock = threading.Lock()
         try:
             header: Dict[str, Any] = {"kind": "header", "recorded_at": recorded,
                                       "producer": producer, "synthetic": synthetic}
@@ -721,23 +723,24 @@ class ArchiveWriter:
 
     def append(self, record: Mapping) -> Dict[str, Any]:
         _require(isinstance(record, Mapping), "record must be a mapping")
-        candidate = dict(record)
-        _require("capture_schema" not in candidate and "seq" not in candidate,
-                 "capture_schema/seq are assigned by ArchiveWriter")
-        candidate["capture_schema"] = CAPTURE_SCHEMA
-        candidate["seq"] = self._seq + 1
-        validated = validate_record(candidate)
-        try:
-            line = json.dumps(validated, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-        except (TypeError, ValueError) as exc:
-            raise CaptureError(f"record is not finite JSON: {exc}") from exc
-        try:
-            self._handle.write(line + "\n")
-            self._handle.flush()
-        except OSError as exc:
-            raise CaptureError(f"archive write failed: {exc}") from exc
-        self._seq += 1
-        return validated
+        with self._lock:
+            candidate = dict(record)
+            _require("capture_schema" not in candidate and "seq" not in candidate,
+                     "capture_schema/seq are assigned by ArchiveWriter")
+            candidate["capture_schema"] = CAPTURE_SCHEMA
+            candidate["seq"] = self._seq + 1
+            validated = validate_record(candidate)
+            try:
+                line = json.dumps(validated, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            except (TypeError, ValueError) as exc:
+                raise CaptureError(f"record is not finite JSON: {exc}") from exc
+            try:
+                self._handle.write(line + "\n")
+                self._handle.flush()
+            except OSError as exc:
+                raise CaptureError(f"archive write failed: {exc}") from exc
+            self._seq += 1
+            return validated
 
     @property
     def seq(self) -> int:
