@@ -15,6 +15,7 @@
 > - 採集器競態修復：`src/tw_futures/monitor/readonly_capture.py` 的 `ArchiveWriter` 加 `threading.Lock`（修 seq 重複）。
 > - 監控健康：`scripts/watchdog_spread.py` 的 `blocked`（缺 MTWN 深度）不再誤報健康檢查，真故障才告警＋寫 `data/sgx/health_snapshot.json`；`scripts/monitor_spread.py` 新增接近門檻預警（\|Z\|>1.6、debounce）。
 > - 常駐：監控 venv 已改獨立 Python 3.12；MDC 兩連線可並行；`spf-twn/` 已 git-init（源碼納管、排除密鑰/DLL）。見[採集執行清單](../plan/READONLY_CAPTURE_CHECKLIST_2026-12-21.md)。
+> - 訊號統一＋執行腿混合（傍晚）：`executable.py` 的 `evaluate`/`sgx_inputs` 改用 **TXF×TWN**（移除 `pair_baselines.json`，讀 `load_baseline()`）；執行腿 1 TXF:1 TWN+8 MTWN（`QTY`）；`mtwn_quote.py` 改雙根（`twn_depth.json`＋`mtwn_depth.json`）；`chart_live.py` JS 依 `position_ts` 即時標「做空/做多」；`monitor_spread.py` 補 `position_ts`。
 
 ---
 

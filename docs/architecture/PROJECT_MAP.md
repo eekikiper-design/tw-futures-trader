@@ -14,6 +14,15 @@
 | 監控健康 | `watchdog_spread.py`：`blocked`（缺 MTWN 深度）不再誤報健康檢查；真故障（心跳停滯/行情 stale）才告警＋寫 `data/sgx/health_snapshot.json`。`monitor_spread.py`：新增接近門檻預警（\|Z\|>1.6 → Telegram、debounce）。 |
 | 常駐 | 監控 venv 已改**獨立 Python 3.12**（不再綁 DSH runtime）；MDC 兩連線可並行（不需獨立帳號）；`mdck.close()` 加逾時守衛。`spf-twn/` 已 git-init（源碼納管、排除密鑰/DLL/runtime）。 |
 
+### 2026-12-21 傍晚｜訊號統一 TXF×TWN + 執行腿混合
+
+| 路徑 | 目前程式與邊界 |
+|---|---|
+| 訊號 Z 統一 | 看盤與執行訊號都改用 **TXF × TWN**（大型、乘數 40）：`evaluate`/`sgx_inputs`/`check_execution` 讀 `data/sgx/twn_depth.json`＋`load_baseline()`（6 年滾動 mean/std）。移除 `pair_baselines.json`（TXF×MTWN 精確配對基準）依賴；TWN 與 MTWN 同指數、價格幾乎相等（比值 1.0001、CV 0.01%），Z 同步，故不需第二條線。 |
+| 執行腿（混合） | `executable.py`：1 TXF : 1 TWN + 8 MTWN（= 18 微等效）。PAPER 固定最小規模、假設保證金充足；動態保證金口數屬 LIVE 交易邏輯，與 PAPER 分開。`QTY={"TXF":1,"TWN":1,"MTWN":8}`。 |
+| 深度發布（雙根） | `spf-twn/mtwn_quote.py` 改雙根：同時發布 `twn_depth.json`＋`mtwn_depth.json`（近/次月最佳 bid/ask）。 |
+| 看板即時持倉 | `chart_live.py` JS 依 `spread_signal.json` 的 `position`＋`position_ts` 即時加「做空/做多」箭頭＋持倉陰影；`monitor_spread.py` 補 `position_ts` 欄位。 |
+
 ### 2026-12-18｜現行價差管線（以下舊表保留作架構基線）
 
 | 路徑 | 目前程式與邊界 |
