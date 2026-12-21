@@ -29,6 +29,7 @@ netstat -ano | findstr /c:":8791" | findstr /c:"LISTENING" >nul && exit /b 0
 
 rem --- 3) relaunch 4 processes ---
 start "MDC-TWN" /min cmd /c "%PY% ..\spf-twn\twn_quote.py --root TWN >logs\mdc.log 2>&1"
+start "MTWN-depth" /min cmd /c "%PY% ..\spf-twn\mtwn_quote.py >logs\mtwn.log 2>&1"
 start "spread-monitor" /min cmd /c "%PY% scripts\monitor_spread.py --daemon >logs\monitor.log 2>&1"
 start "monitor-web-8791" /min cmd /c "%PY% -m http.server 8791 -d reports >logs\web.log 2>&1"
 start "dashboard-history" /min cmd /c "%PY% scripts\publish_dashboard_history.py --watch >logs\dashboard_history.log 2>&1"
