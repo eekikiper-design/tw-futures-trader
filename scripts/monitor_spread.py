@@ -54,6 +54,7 @@ PENDING_POSITION = Path("data/sgx/position.pending.json")
 TRADES = Path("reports/paper/paper_trades.csv")
 SUMMARY = Path("reports/paper/paper_summary.json")
 TWN_DEPTH = Path(os.environ.get("SPREAD_TWN_DEPTH_JSON", "data/sgx/twn_depth.json"))
+MTWN_DEPTH = Path(os.environ.get("SPREAD_MTWN_DEPTH_JSON", "data/sgx/mtwn_depth.json"))
 PAIR_BASELINES = Path("data/sgx/pair_baselines.json")
 CONTRACT_AUDIT = Path("data/sgx/contract_decisions.jsonl")
 TXF_NOTIONAL = 9_000_000  # 台指期 1 口名目（台股 45000 × 200），供台幣 P&L 換算
@@ -268,12 +269,14 @@ def check_execution(quote, pos, now_dt, baseline_stats):
         return {"policy": POLICY, "mode": "PAPER", "status": "blocked", "pair": None,
                 "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "baseline_unavailable"}, None
     try:
-        sgx, books = sgx_inputs(json.loads(TWN_DEPTH.read_text(encoding="utf-8")), now_dt, root="TWN")
+        twn_cts, twn_books = sgx_inputs(json.loads(TWN_DEPTH.read_text(encoding="utf-8")), now_dt, root="TWN")
+        mtwn_cts, mtwn_books = sgx_inputs(json.loads(MTWN_DEPTH.read_text(encoding="utf-8")), now_dt, root="MTWN")
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return {"policy": POLICY, "mode": "PAPER", "status": "blocked", "pair": None,
-                "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "twn_exchange_depth_unavailable"}, None
+                "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "sgx_exchange_depth_unavailable"}, None
     fx = quote.fx_usdtwd if quote.fx_asof and 0 <= (now_dt.date() - quote.fx_asof).days <= 4 else None
-    return evaluate((*quote.txf_contracts, *sgx), {**quote.txf_books, **books}, baseline_stats, pos,
+    return evaluate((*quote.txf_contracts, *twn_cts, *mtwn_cts),
+                    {**quote.txf_books, **twn_books, **mtwn_books}, baseline_stats, pos,
                     fx, now_dt, entry_z=ENTRY_Z, exit_reversion=EXIT_REVERSION, stop_pct=STOP_PCT)
 
 
@@ -383,7 +386,8 @@ def run_monitor(args) -> int:
             pos = updated
             txf_side, twn_side = ("買", "賣") if check["action"] == "buy" else ("賣", "買")
             send_telegram(f"{signal}\n{txf_side} {prices['txf_code']} {prices['txf']:g} ×1｜"
-                          f"{twn_side} {prices['twn_code']} {prices['twn']:g} ×2")
+                          f"{twn_side} {prices['twn_code']} {prices['twn']:g} ×1 + "
+                          f"{prices['mtwn_code']} {prices['mtwn']:g} ×8")
 
         # 接近門檻預警：|Z| 跨過 PRE_ALERT_Z 但尚未進場 → 通知一次（debounce）
         if near_threshold and not pre_alerted:

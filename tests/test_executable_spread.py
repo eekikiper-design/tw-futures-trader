@@ -20,6 +20,9 @@ def data():
         ("TWN", "TWN.2612", "202612", "2026-12-30T13:50:00+08:00"),
         ("TWN", "TWN.2701", "202701", "2027-01-28T13:50:00+08:00"),
         ("TWN", "TWN.2702", "202702", "2027-02-25T13:50:00+08:00"),
+        ("MTWN", "MTWN.2612", "202612", "2026-12-30T13:50:00+08:00"),
+        ("MTWN", "MTWN.2701", "202701", "2027-01-28T13:50:00+08:00"),
+        ("MTWN", "MTWN.2702", "202702", "2027-02-25T13:50:00+08:00"),
     ]]
     books = {c.code: Book(NOW, 39000, 39001, 2, 2) if c.root == "TXF" else Book(NOW, 3300, 3300.25, 30, 30)
              for c in contracts}
@@ -36,9 +39,9 @@ def run(inputs, pos=None, now=NOW):
 def test_same_month_preferred_then_liquidity_can_select_cross_month():
     contracts, books, stats = data()
     assert run((contracts, books, stats))[0]["pair"] == ["TXFA7", "TWN.2701"]
-    books["TWN.2701"] = Book(NOW, 3300, 3300.25, 1, 30)
+    books["TWN.2701"] = Book(NOW, 3300, 3300.25, 0, 30)
     assert run((contracts, books, stats))[0]["pair"] == ["TXFA7", "TWN.2612"]
-    books["TWN.2612"] = Book(NOW, 3300, 3300.25, 30, 1)
+    books["TWN.2612"] = Book(NOW, 3300, 3300.25, 30, 0)
     assert run((contracts, books, stats))[0]["reason"] == "no_liquid_synchronized_pair"
 
 
@@ -102,8 +105,9 @@ def test_monitor_without_twn_depth_fail_closed(tmp_path, monkeypatch):
     from tw_futures.monitor.quote_source import Quote
     quote = Quote(39000, 39001, "TXFA7", "TWN.2612", 3300, True, FX, NOW.isoformat(), txf_books=books)
     monkeypatch.setattr(monitor, "TWN_DEPTH", tmp_path / "no-twn.json")
+    monkeypatch.setattr(monitor, "MTWN_DEPTH", tmp_path / "no-mtwn.json")
     check, decision = monitor.check_execution(quote, {"state": "flat"}, NOW, {"asof": "2026-12-17", "mean": 0.1, "std": 0.0003})
-    assert decision is None and check["reason"] == "twn_exchange_depth_unavailable"
+    assert decision is None and check["reason"] == "sgx_exchange_depth_unavailable"
     path = tmp_path / "spread_signal.json"
     path.write_text(json.dumps({"signal": "old long", "pre_alert": True, "z": 3.2}), encoding="utf-8")
     monkeypatch.setattr(monitor, "OUT_JSON", path)

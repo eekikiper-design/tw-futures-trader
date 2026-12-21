@@ -6,7 +6,10 @@ from math import isfinite
 from .signal import Decision, compute_spread, decide_signal
 
 TAIPEI = timezone(timedelta(hours=8))
-QTY = {"TXF": 1, "TWN": 2, "MTWN": 18}
+# PAPER 最小規模（混合拆分）：1 TXF : 1 TWN(大) + 8 MTWN(微) = 18 微等效。
+# 實際保證金口數動態決定，屬 LIVE 交易邏輯，與 PAPER 分開。
+QTY = {"TXF": 1, "TWN": 1, "MTWN": 8}
+QTY_ALL_MICRO = {"TXF": 1, "MTWN": 18}  # 舊 L1 replay（全微型）
 MAX_WIDTH_BP = {"TXF": 2.0, "TWN": 5.0, "MTWN": 5.0}
 MAX_AGE_SEC = 10
 MAX_SKEW_SEC = 3
@@ -119,16 +122,22 @@ def evaluate(contracts, books, baseline_stats, pos, fx, now, *, entry_z, exit_re
         result["pair"] = [entry["txf_code"], entry["twn_code"]]
         a, b = (next((c for c in contracts if c.root == root and c.code == code and c.expiry > now), None)
                 for root, code in zip(("TXF", "TWN"), result["pair"]))
-        if a is None or b is None or not valid(a) or not valid(b) or not synchronized(a, b):
+        c = next((c for c in contracts if c.root == "MTWN" and c.month == b.month and c.expiry > now), None)
+        if a is None or b is None or c is None or not valid(a) or not valid(b) or not valid(c) or not synchronized(a, b):
             return blocked("held_contract_depth_unavailable")
         stats = entry["baseline"]  # compare exit Z against the same scale as entry Z
     else:
-        aa, bb = (active_months(contracts, root, now) for root in ("TXF", "TWN"))
-        if min(len(aa), len(bb)) < 2:
+        aa, bb, cc = (active_months(contracts, root, now) for root in ("TXF", "TWN", "MTWN"))
+        if min(len(aa), len(bb)) < 2 or len(cc) < 2:
             return blocked("near_next_metadata_unavailable")
         result["candidates"] = [[c.code for c in aa], [c.code for c in bb]]
+        mtwn_by_month = {c.month: c for c in cc}
+        def mixed_ok(b):
+            c = mtwn_by_month.get(b.month)
+            return c is not None and valid(c) and liquid(c) and synchronized(b, c)
         pairs = [(a, b) for a in aa for b in bb if min(a.expiry, b.expiry) - now > ROLL_CUTOFF
-                 and valid(a) and valid(b) and liquid(a) and liquid(b) and synchronized(a, b)]
+                 and valid(a) and valid(b) and liquid(a) and liquid(b) and synchronized(a, b)
+                 and mixed_ok(b)]
         if not pairs:
             return blocked("no_liquid_synchronized_pair")
         # Same delivery month first; then nearer months, not the loudest Z-score.
@@ -139,6 +148,7 @@ def evaluate(contracts, books, baseline_stats, pos, fx, now, *, entry_z, exit_re
             if selected is None:
                 return blocked("replay_entry_filter")
             a, b = selected
+        c = mtwn_by_month[b.month]
         result["pair"] = [a.code, b.code]
         try:
             stats = baseline(baseline_stats, now)
@@ -151,13 +161,15 @@ def evaluate(contracts, books, baseline_stats, pos, fx, now, *, entry_z, exit_re
             return blocked("invalid_held_baseline")
     except (AttributeError, KeyError, TypeError, ValueError):
         return blocked("invalid_held_baseline")
-    x, y = books[a.code], books[b.code]
-    sides = {"buy": (x.ask, y.bid, x.ask_size, y.bid_size), "sell": (x.bid, y.ask, x.bid_size, y.ask_size)}
+    x, y, z = books[a.code], books[b.code], books[c.code]
+    sides = {"buy": (x.ask, y.bid, z.bid, x.ask_size, y.bid_size, z.bid_size),
+             "sell": (x.bid, y.ask, z.ask, x.bid_size, y.ask_size, z.ask_size)}
     result.update(baseline_asof=stats["asof"], quote_times=[x.ts.isoformat(), y.ts.isoformat()],
                   status="ready", reason=None)
-    for side, (txf, twn, txf_qty, twn_qty) in sides.items():
+    for side, (txf, twn, mtwn, txf_qty, twn_qty, mtwn_qty) in sides.items():
         sp, z = compute_spread(txf, twn, fx, mean, std)
-        result["sides"][side] = dict(txf=txf, twn=twn, spread=sp, z=z, txf_size=txf_qty, twn_size=twn_qty)
+        result["sides"][side] = dict(txf=txf, twn=twn, mtwn=mtwn, spread=sp, z=z,
+                                     txf_size=txf_qty, twn_size=twn_qty, mtwn_size=mtwn_qty)
     if held:
         side = "sell" if state == "long" else "buy"
     elif result["sides"]["buy"]["z"] < -entry_z:
@@ -167,7 +179,7 @@ def evaluate(contracts, books, baseline_stats, pos, fx, now, *, entry_z, exit_re
     else:
         return result, None
     prices = result["sides"][side]
-    if prices["txf_size"] < QTY["TXF"] or prices["twn_size"] < QTY["TWN"]:
+    if prices["txf_size"] < QTY["TXF"] or prices["twn_size"] < QTY["TWN"] or prices["mtwn_size"] < QTY["MTWN"]:
         return blocked("held_exit_depth_insufficient")
     decision = decide_signal(state, prices["z"], prices["spread"], entry_z=entry.get("z"),
                              entry_spread=entry.get("spread"), entry_z_thresh=entry_z,
@@ -177,5 +189,5 @@ def evaluate(contracts, books, baseline_stats, pos, fx, now, *, entry_z, exit_re
     if not decision.signal:
         return result, None
     result["action"] = side
-    return result, (decision, {**prices, "reason": decision.reason,
-                               "policy": POLICY, "txf_code": a.code, "twn_code": b.code, "baseline": stats})
+    return result, (decision, {**prices, "reason": decision.reason, "policy": POLICY,
+                               "txf_code": a.code, "twn_code": b.code, "mtwn_code": c.code, "baseline": stats})
