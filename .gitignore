@@ -75,3 +75,5 @@ dist/
 .tmp/
 .venv-old/
 pytest-of-*/
+
+tmp*/
