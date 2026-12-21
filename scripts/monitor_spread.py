@@ -61,6 +61,7 @@ TXF_NOTIONAL = 9_000_000  # 台指期 1 口名目（台股 45000 × 200），供
 ENTRY_Z = 2.0          # 盤中進場門檻（追求高報酬：全期 CAGR +10.4%/年、夏普 2.02；OOS +5256bp、年化 24.2%、MDD -3.22%）
 EXIT_REVERSION = 1.5   # 出場 = 進場 Z ± 1.5（錨定實際進場 Z，非固定水位）
 STOP_PCT = 0.03        # live 安全網：-3% 日內硬停損（寬到平常不觸發，只防結構性斷裂）
+PRE_ALERT_Z = 1.6      # 接近門檻預警：|Z| 超過此值但未達進場，就通知（接近但尚未觸發）
 WINDOW = 10
 W_COEF = 0.25     # 匯率加權係數（s(w) = ln(TXF) − ln(TWN) − w×ln(FX)）
 
@@ -311,9 +312,10 @@ def run_monitor(args) -> int:
     print(f"目前倉位：{pos['state']}")
 
     last_audit = None
+    pre_alerted = False  # 已在「接近門檻」狀態並通知過（debounce，跨回門檻下才重置）
 
     def step():
-        nonlocal last_audit, pos
+        nonlocal last_audit, pos, pre_alerted
         require_no_pending_position()
         now_dt = datetime.now(TAIPEI)
         if not in_monitor_window(now_dt.replace(tzinfo=None), trading_days):
@@ -349,6 +351,8 @@ def run_monitor(args) -> int:
                      if baseline and all(v and np.isfinite(v) and v > 0 for v in (txf_mid, twn_price, fx_now))
                      else (None, None))
 
+        near_threshold = (pos["state"] == "flat" and z is not None and abs(z) > PRE_ALERT_Z)
+
         signal = None
         if execution:
             decision, prices = execution
@@ -383,6 +387,13 @@ def run_monitor(args) -> int:
             send_telegram(f"{signal}\n{txf_side} {prices['txf_code']} {prices['txf']:g} ×1｜"
                           f"{mtwn_side} {prices['mtwn_code']} {prices['mtwn']:g} ×18")
 
+        # 接近門檻預警：|Z| 跨過 PRE_ALERT_Z 但尚未進場 → 通知一次（debounce）
+        if near_threshold and not pre_alerted:
+            send_telegram(f"🟡 接近門檻：Z={z:+.2f}（|Z|>{PRE_ALERT_Z}，未達進場 |Z|>{ENTRY_Z}）")
+            pre_alerted = True
+        elif not near_threshold:
+            pre_alerted = False
+
         # 寫最新狀態（含心跳，供 agent/watchdog 讀）
         res = {
             "ts": now, "heartbeat": now,
@@ -393,7 +404,7 @@ def run_monitor(args) -> int:
             "usdtwd": round(float(fx_now), 4) if fx_now else None,
             "spread": round(spread, 5) if spread is not None else None,
             "z": round(z, 3) if z is not None else None, "position": pos["state"], "signal": signal,
-            "pre_alert": False,
+            "pre_alert": near_threshold,
         }
         atomic_text(OUT_JSON, json.dumps({**res, "execution_check": check}, ensure_ascii=False, indent=2))
         if spread is None:
