@@ -1,0 +1,30 @@
+"""保證金口數邏輯測試（LIVE 口數，與 PAPER 分開）。"""
+from tw_futures.margin_sizing import size_position, unit_margin
+
+
+def test_unit_margin_includes_safety_buffer():
+    # 1 TXF(40萬) + 1 TWN(50萬) + 8 MTWN(5萬) = 130萬；50% 緩衝 → 195萬
+    assert unit_margin(400_000, 500_000, 50_000, 0.5) == 1_950_000
+
+
+def test_size_position_one_and_two_units():
+    # 195 萬 → 1 單位
+    r1 = size_position(1_956_000)
+    assert r1.units == 1
+    assert (r1.txf_qty, r1.twn_qty, r1.mtwn_qty) == (1, 1, 8)
+    # 390 萬 → 2 單位
+    r2 = size_position(3_900_000)
+    assert r2.units == 2
+    assert (r2.txf_qty, r2.twn_qty, r2.mtwn_qty) == (2, 2, 16)
+
+
+def test_insufficient_margin_gives_zero_units():
+    r = size_position(1_000_000)  # 少於 195 萬 → 0 單位
+    assert r.units == 0 and r.txf_qty == 0
+
+
+def test_lower_buffer_allows_more_units():
+    # 35% 緩衝（壓力下限）→ 每單位 175.5 萬，195 萬 → 1 單位（仍只 1）
+    r = size_position(1_956_000, safety_buffer=0.35)
+    assert r.unit_margin == 1_755_000
+    assert r.units == 1
