@@ -22,6 +22,7 @@
 | 執行腿（混合） | `executable.py`：1 TXF : 1 TWN + 8 MTWN（= 18 微等效）。PAPER 固定最小規模、假設保證金充足；動態保證金口數屬 LIVE 交易邏輯，與 PAPER 分開。`QTY={"TXF":1,"TWN":1,"MTWN":8}`。 |
 | 深度發布（雙根） | `spf-twn/mtwn_quote.py` 改雙根：同時發布 `twn_depth.json`＋`mtwn_depth.json`（近/次月最佳 bid/ask）。 |
 | 看板即時持倉 | `chart_live.py` JS 依 `spread_signal.json` 的 `position`＋`position_ts` 即時加「做空/做多」箭頭＋持倉陰影；`monitor_spread.py` 補 `position_ts` 欄位。 |
+| 委託/成交持久化（B2 起） | `execution/ledger.py`（唯一真實狀態 SQLite：WAL＋`orders/fills/system_state` 三表、outbox 先落盤、`INSERT OR IGNORE` 去重、`SUM(fill_qty)` 部位重算、`open_orders` 重啟停送）＋ `execution/reconcile.py`（啟動對帳三方核對：券商查無此單→ABORT、晚到成交→RECONCILE 補寫、部位不符→HALTED、無 UNKNOWN 且部位一致→RUNNING）。**未接券商 SDK**（屬實盤驗收 C）。 |
 
 ### 2026-12-18｜現行價差管線（以下舊表保留作架構基線）
 
