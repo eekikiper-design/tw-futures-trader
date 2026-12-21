@@ -26,6 +26,7 @@ FILLED = "FILLED"
 CANCELLED = "CANCELLED"
 REJECTED = "REJECTED"
 UNKNOWN = "UNKNOWN"
+ABORTED = "ABORTED"
 
 # 重啟時需向券商核對的未結案狀態
 OPEN_STATUSES = (PENDING_SUBMIT, SUBMITTED, PARTIAL_FILL, UNKNOWN)
@@ -135,6 +136,10 @@ class OrderLedger:
     def mark_cancelled(self, client_order_id: str, now: Optional[datetime] = None) -> None:
         self._transition(client_order_id, CANCELLED, now=now)
 
+    def mark_aborted(self, client_order_id: str, now: Optional[datetime] = None) -> None:
+        """券商端查無此單：標 ABORTED，不可盲目自動補送。"""
+        self._transition(client_order_id, ABORTED, now=now)
+
     # ---- 成交去重 ----
 
     def record_fill(self, *, client_order_id: str, broker_order_id: str, exec_id: str, symbol: str,
@@ -195,6 +200,13 @@ class OrderLedger:
                 OPEN_STATUSES,
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def find_by_broker_order_id(self, broker_order_id: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM orders WHERE broker_order_id = ?", (broker_order_id,)
+            ).fetchone()
+        return dict(row) if row else None
 
     def set_mode(self, mode: str, now: Optional[datetime] = None) -> None:
         ts = self._now(now)
