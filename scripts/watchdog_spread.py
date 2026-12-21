@@ -58,8 +58,10 @@ def health_issue(signal: dict, now: datetime) -> str | None:
         if not 0 <= (now - hb).total_seconds() <= STALE_MIN * 60:
             return "heartbeat_out_of_range"
         check = signal["execution_check"]
+        # 非 ready（如 blocked：缺 MTWN 深度）是「策略尚未可執行」的常態，
+        # 不是監控故障；只有在 ready 時才進一步檢查行情新鮮度。
         if check.get("status") != "ready":
-            return f"paper_not_ready:{check.get('reason') or 'unknown'}"
+            return None
         evaluated = _taipei_time(check["evaluated_at"])
         if not 0 <= (now - evaluated).total_seconds() <= STALE_MIN * 60:
             return "evaluation_out_of_range"
@@ -72,6 +74,21 @@ def health_issue(signal: dict, now: datetime) -> str | None:
     except (AttributeError, KeyError, TypeError, ValueError):
         return "missing_or_invalid_market_evidence"
     return None
+
+
+def write_health_snapshot(signal: dict, now: datetime, issue: str) -> None:
+    """告警時寫一份健康快照，供後續 AI／人工診斷根因。"""
+    snap = {
+        "at": now.isoformat(timespec="seconds"),
+        "issue": issue,
+        "signal_heartbeat": signal.get("heartbeat"),
+        "signal_ts": signal.get("ts"),
+        "execution_check": signal.get("execution_check"),
+    }
+    out = Path("data/sgx/health_snapshot.json")
+    tmp = out.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(snap, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, out)
 
 
 def main() -> int:
@@ -95,6 +112,7 @@ def main() -> int:
         sig = {}
     issue = health_issue(sig, now)
     if issue:
+        write_health_snapshot(sig, now, issue)
         msg = f"⚠️ 價差監控未通過健康檢查：{issue}"
         print(msg)
         send_telegram(msg)
