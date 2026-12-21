@@ -38,9 +38,14 @@ def load_baseline():
         twn = twn[~twn.index.duplicated(keep="last")].sort_index()
         m = ~((twn.index.hour < 5) | ((twn.index.hour == 5) & (twn.index.minute < 15)))
         twn = twn[m]
-        import yfinance as yf
-        fx = yf.Ticker("TWD=X").history(start="2023-06-01", timeout=15)["Close"]
-        fx.index = fx.index.tz_localize(None).normalize()
+        try:
+            fx = pd.read_csv("data/sgx/usdtwd_full.csv", index_col=0, parse_dates=True).squeeze()
+            fx = fx.iloc[:, 0] if fx.ndim == 2 else fx
+            fx.index = fx.index.tz_localize(None).normalize()
+        except Exception:
+            import yfinance as yf
+            fx = yf.Ticker("TWD=X").history(period="max")["Close"]
+            fx.index = fx.index.tz_localize(None).normalize()
         txf_d = txf.resample("D").last().dropna()
         twn_d = twn.resample("D").last().dropna()
         both = pd.concat([txf_d, twn_d], axis=1, join="inner").dropna()
