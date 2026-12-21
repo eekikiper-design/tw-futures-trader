@@ -10,8 +10,11 @@
 > **2026-12-21 增量**（新檔，未在本表行號基線內）：
 > - 唯讀採集 adapter：`src/tw_futures/monitor/live_capture.py`（Shioaji TXF bid-ask + MDC TWN/MTWN raw depth → `CaptureSession`）、`tests/test_live_capture.py`。
 > - 短窗採集 CLI：`scripts/capture_spread_live.py`（bounded 唯讀、登入→catalog→select→訂閱→observe→乾淨關閉；含 MDC `close()` 逾時守衛）。實測全三檔 1763 筆。
+> - MTWN 深度發布器：`spf-twn/mtwn_quote.py`（keep-alive 第 5 程序，寫 `data/sgx/mtwn_depth.json`，解除 `blocked:mtwn_exchange_depth_unavailable`）。
+> - 回放引擎：`scripts/replay_multi_leg.py`（走簿成交模型，比較 18 MTWN vs 1 TWN+8 MTWN 的成交率/滑價）。
+> - 採集器競態修復：`src/tw_futures/monitor/readonly_capture.py` 的 `ArchiveWriter` 加 `threading.Lock`（修 seq 重複）。
 > - 監控健康：`scripts/watchdog_spread.py` 的 `blocked`（缺 MTWN 深度）不再誤報健康檢查，真故障才告警＋寫 `data/sgx/health_snapshot.json`；`scripts/monitor_spread.py` 新增接近門檻預警（\|Z\|>1.6、debounce）。
-> - 常駐：監控 venv 已改獨立 Python 3.12；MDC 兩連線可並行。見[採集執行清單](../plan/READONLY_CAPTURE_CHECKLIST_2026-12-21.md)。
+> - 常駐：監控 venv 已改獨立 Python 3.12；MDC 兩連線可並行；`spf-twn/` 已 git-init（源碼納管、排除密鑰/DLL）。見[採集執行清單](../plan/READONLY_CAPTURE_CHECKLIST_2026-12-21.md)。
 
 ---
 

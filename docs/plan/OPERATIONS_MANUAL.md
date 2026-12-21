@@ -17,11 +17,12 @@
 
 ## 2. 常駐自動化架構（現況）
 
-### 2.1 價差監控 4 程序（全 PAPER，不下單）
+### 2.1 價差監控 5 程序（全 PAPER，不下單）
 
 | 程序 | 命令 | 產出 |
 |---|---|---|
 | MDC 富台指報價橋接 | `spf-twn\twn_quote.py --root TWN` | SGX 即時報價 |
+| MTWN 深度發布器 | `spf-twn\mtwn_quote.py` | `data/sgx/mtwn_depth.json`（解除 Paper 進場 blocked） |
 | 價差監控 daemon | `monitor_spread.py --daemon` | `reports/sgx/spread_signal.json`（每分心跳）、paper 倉位 |
 | 監控網頁 | `http.server 8791 -d reports` | `http://127.0.0.1:8791/sgx/txf_vs_twn_live.html` |
 | 看板歷史發布 | `publish_dashboard_history.py --watch` | `reports/sgx/dashboard_history.json` |
@@ -30,7 +31,7 @@
 
 | 機制 | 載體 | 頻率 | 作用 |
 |---|---|---|---|
-| 自動啟動 | Windows 排程 `tw-futures-monitor`（登入觸發） | 登入一次 | 開機後自動拉起 4 程序 |
+| 自動啟動 | Windows 排程 `tw-futures-monitor`（登入觸發） | 登入一次 | 開機後自動拉起 5 程序 |
 | keep-alive | 同上（重複觸發） | 每 5 分 | 掛掉 → 5 分鐘內自動重啟 |
 | watchdog 告警 | `scripts/watchdog_spread.py`（併入 autostart） | 每 5 分 | 交易時段心跳 stale → Telegram |
 | 接近門檻預警 | `monitor_spread.py`（\|Z\|>1.6 且 flat） | 每分 | 接近進場門檻 → Telegram（跨回才重發） |
@@ -42,7 +43,7 @@
 ### 2.3 啟動器
 
 - `scripts/run_monitor_autostart.cmd`（無 pause，**純 ASCII**，供排程）：watchdog 檢查 → **netstat 檢查 port 8791**（已聽就跳過）→ 掛掉重啟。
-- `scripts/run_monitor.cmd`（手動，有 pause）：一鍵啟動 4 程序（含沙箱 env 重導）。
+- `scripts/run_monitor.cmd`（手動，有 pause）：一鍵啟動 5 程序（含沙箱 env 重導）。
 
 > ⚠️ **batch 編碼坑（2026-12-20 實測）**：autostart 批次檔若含中文註解，在 DSH 沙箱的 cmd 編碼下會被解析壞掉（`set`／`start` 被截斷、Task Scheduler `LastTaskResult=255`）。**啟動器必須保持純 ASCII**（英文註解＋英文視窗名），守衛用 `netstat` 查 port 而非視窗標題（視窗標題比對不可靠）。
 
