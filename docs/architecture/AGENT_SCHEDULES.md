@@ -22,7 +22,8 @@ Telegram 未設定時在結論註明「未通知」，不得編造。
 | 重複 | 每 5 分 | keep-alive：跑 `scripts/run_monitor_autostart.cmd` |
 
 - 啟動器 `scripts/run_monitor_autostart.cmd`（無 pause）流程：`watchdog_spread.py` 健康檢查告警 →「價差監控已在跑就跳過」守衛 → 掛掉則重啟 4 程序。
-- watchdog `scripts/watchdog_spread.py`：心跳 >5 分鐘 stale（交易時段內）→ Telegram 告警。
+- watchdog `scripts/watchdog_spread.py`：心跳 >5 分鐘 stale（交易時段內）→ Telegram 告警。**2026-12-21 起**：`blocked`（缺 MTWN 深度）不再誤報，只有真故障才告警＋寫 `data/sgx/health_snapshot.json`。
+- 監控 `monitor_spread.py` 有接近門檻預警：\|Z\|>1.6 且 flat → Telegram（跨回門檻下才重發）。
 - 4 程序：MDC 富台指報價橋接（`spf-twn/twn_quote.py --root TWN`）、價差監控 daemon（`monitor_spread.py --daemon`）、監控網頁 8791（`http.server`）、看板歷史（`publish_dashboard_history.py --watch`）。
 - 監控網頁：`http://127.0.0.1:8791/sgx/txf_vs_twn_live.html`。
 - 重建方式（換主機）：`Register-ScheduledTask -TaskName tw-futures-monitor`（AtLogOn＋每 5 分重複，執行 `cmd /c scripts\run_monitor_autostart.cmd`，工作目錄 = repo 根）。

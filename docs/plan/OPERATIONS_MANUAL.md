@@ -33,8 +33,11 @@
 | 自動啟動 | Windows 排程 `tw-futures-monitor`（登入觸發） | 登入一次 | 開機後自動拉起 4 程序 |
 | keep-alive | 同上（重複觸發） | 每 5 分 | 掛掉 → 5 分鐘內自動重啟 |
 | watchdog 告警 | `scripts/watchdog_spread.py`（併入 autostart） | 每 5 分 | 交易時段心跳 stale → Telegram |
+| 接近門檻預警 | `monitor_spread.py`（\|Z\|>1.6 且 flat） | 每分 | 接近進場門檻 → Telegram（跨回才重發） |
 | 保證金檢核 | DSH 排程 | 每 30 分 | `margin_check.py --live`，權益偏低 → Telegram |
 | 日報複核 | DSH 排程 | 每天 08:05 | 產日報→`verify_report.py`→重建 `daily/index.html`→通知 |
+
+> **watchdog 告警語意（2026-12-21 修正）**：`blocked`（缺 MTWN 深度）是「策略尚未可執行」的**常態**，不再誤報健康檢查；只有真故障（心跳停滯 >5 分、行情 stale）才告警，並寫 `data/sgx/health_snapshot.json` 供診斷。
 
 ### 2.3 啟動器
 
@@ -49,7 +52,7 @@
 
 | 事件 | 價差監控會停嗎 | 恢復 |
 |---|---|---|
-| DSH 換模型／壓縮／關 GUI | **不一定**：由 Task Scheduler（走出沙箱）啟動的程序**不會停**；由 AI 從 DSH 沙箱 `Start-Process`／`cmd` 啟動的程序**可能被沙箱回收**（實測 17:11 整組掛掉） | keep-alive 每 5 分自癒（ASCII batch） |
+| DSH 換模型／壓縮／關 GUI／重啟 | **不會停**：監控 venv 已改**獨立 Python 3.12**（`C:\Users\User\AppData\Local\Programs\Python\Python312`），不再綁 DSH runtime；由 Task Scheduler 啟動的程序走出 DSH 沙箱 | （若仍掛）keep-alive 每 5 分自癒（ASCII batch） |
 | DSH 升級 | 進行中的程序**不會**停 | 下次重啟時用新 runtime（需確認依賴） |
 | 監控程式掛掉 | 是 | watchdog 告警＋5 分鐘內 keep-alive 自動重啟 |
 | 電腦重開機 | 是 | 登入觸發＋keep-alive 自動拉起 |
@@ -86,6 +89,8 @@
 ## 8. 關鍵檔案索引
 
 - 監控邏輯：`src/tw_futures/data/session.py`（時段判斷單一真相）、`scripts/monitor_spread.py`、`scripts/watchdog_spread.py`
+- 唯讀採集：`src/tw_futures/monitor/live_capture.py`（Shioaji TXF + MDC TWN/MTWN adapter）、`scripts/capture_spread_live.py`（短窗唯讀 CLI）、`docs/plan/READONLY_CAPTURE_CHECKLIST_2026-12-21.md`
+- 架構：`docs/architecture/PROJECT_MAP.md`、`docs/architecture/CODE_MAP.md`（含 12-21 增量）
 - 排程：Windows `tw-futures-monitor`、DSH 排程（保證金檢核、日報複核）→ `docs/architecture/AGENT_SCHEDULES.md`
 - 價差參數：`config/spread.yaml`
 - 帳密/金鑰：`.env`、`spf-twn/config.json`（**永不進 git／記憶**）
