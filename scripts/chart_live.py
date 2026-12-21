@@ -275,7 +275,7 @@ JS_TEMPLATE = r'''
         const s = signal.status === "fulfilled" ? signal.value : null;
         if (s && s.position && s.position !== "flat") {
           const ts = s.position_ts;
-          livePos = { dir: s.position, entryTs: ts ? Math.floor(Date.parse(ts.slice(0, 19) + "+08:00") / 1000) : null };
+          livePos = { dir: s.position, entryTs: ts ? Math.floor(Date.parse(ts.slice(0, 19) + "Z") / 1000) : null };
         } else {
           livePos = null;
         }
