@@ -3,6 +3,14 @@
 > 日期：2026-11-16 ｜ 版本：0.91.0
 > 這是目前端到端架構的單一入口；子系統細節見各 architecture 文件。
 
+### 2026-12-21｜採集線實測 + 常駐/watchdog 修正（以下 12-18 表保留作架構基線）
+
+| 路徑 | 目前程式與邊界 |
+|---|---|
+| 唯讀採集（已接線） | `monitor/live_capture.py`（Shioaji TXF bid-ask + MDC TWN/MTWN raw depth → `CaptureSession`）＋ `scripts/capture_spread_live.py`（bounded CLI，短窗唯讀）＋ `tests/test_live_capture.py`。**實測通過**：全三檔 1763 筆（TXF 1041 + MDC 722），MDC 時鐘保持 `raw_unparsed`。見[執行清單](../plan/READONLY_CAPTURE_CHECKLIST_2026-12-21.md)。 |
+| 監控健康 | `watchdog_spread.py`：`blocked`（缺 MTWN 深度）不再誤報健康檢查；真故障（心跳停滯/行情 stale）才告警＋寫 `data/sgx/health_snapshot.json`。`monitor_spread.py`：新增接近門檻預警（\|Z\|>1.6 → Telegram、debounce）。 |
+| 常駐 | 監控 venv 已改**獨立 Python 3.12**（不再綁 DSH runtime）；MDC 兩連線可並行（不需獨立帳號）；`mdck.close()` 加逾時守衛。 |
+
 ### 2026-12-18｜現行價差管線（以下舊表保留作架構基線）
 
 | 路徑 | 目前程式與邊界 |

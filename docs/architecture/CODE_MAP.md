@@ -7,6 +7,12 @@
 
 > **2026-12-18 增量**：下方檔案／行號仍對應歷史基線，不是最新版。新的 PAPER 選約／訊號見 [SPREAD_CONTRACT_POLICY_2026-12-18.md](SPREAD_CONTRACT_POLICY_2026-12-18.md)，看板發布見 [DASHBOARD_MARKET_DATA.md](DASHBOARD_MARKET_DATA.md)，採集與投影見 [READONLY_CAPTURE_V1.md](READONLY_CAPTURE_V1.md)。執行端已加模式、部分成交與未知狀態防護，但成對 LIVE 及持久化重啟對帳未接；見[離線保護與缺口](OPENAI_RED_TEAM_REVIEW_2026-12-18.md)。
 
+> **2026-12-21 增量**（新檔，未在本表行號基線內）：
+> - 唯讀採集 adapter：`src/tw_futures/monitor/live_capture.py`（Shioaji TXF bid-ask + MDC TWN/MTWN raw depth → `CaptureSession`）、`tests/test_live_capture.py`。
+> - 短窗採集 CLI：`scripts/capture_spread_live.py`（bounded 唯讀、登入→catalog→select→訂閱→observe→乾淨關閉；含 MDC `close()` 逾時守衛）。實測全三檔 1763 筆。
+> - 監控健康：`scripts/watchdog_spread.py` 的 `blocked`（缺 MTWN 深度）不再誤報健康檢查，真故障才告警＋寫 `data/sgx/health_snapshot.json`；`scripts/monitor_spread.py` 新增接近門檻預警（\|Z\|>1.6、debounce）。
+> - 常駐：監控 venv 已改獨立 Python 3.12；MDC 兩連線可並行。見[採集執行清單](../plan/READONLY_CAPTURE_CHECKLIST_2026-12-21.md)。
+
 ---
 
 ## 0. 結論
