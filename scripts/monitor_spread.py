@@ -53,7 +53,7 @@ POSITION = Path("data/sgx/position.json")
 PENDING_POSITION = Path("data/sgx/position.pending.json")
 TRADES = Path("reports/paper/paper_trades.csv")
 SUMMARY = Path("reports/paper/paper_summary.json")
-MTWN_DEPTH = Path(os.environ.get("SPREAD_MTWN_DEPTH_JSON", "data/sgx/mtwn_depth.json"))
+TWN_DEPTH = Path(os.environ.get("SPREAD_TWN_DEPTH_JSON", "data/sgx/twn_depth.json"))
 PAIR_BASELINES = Path("data/sgx/pair_baselines.json")
 CONTRACT_AUDIT = Path("data/sgx/contract_decisions.jsonl")
 TXF_NOTIONAL = 9_000_000  # 台指期 1 口名目（台股 45000 × 200），供台幣 P&L 換算
@@ -263,19 +263,17 @@ def touch_heartbeat(now: str, reason="market_closed") -> None:
     atomic_text(OUT_JSON, json.dumps(res, ensure_ascii=False, indent=2))
 
 
-def check_execution(quote, pos, now_dt):
+def check_execution(quote, pos, now_dt, baseline_stats):
+    if not baseline_stats:
+        return {"policy": POLICY, "mode": "PAPER", "status": "blocked", "pair": None,
+                "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "baseline_unavailable"}, None
     try:
-        sgx, books = sgx_inputs(json.loads(MTWN_DEPTH.read_text(encoding="utf-8")), now_dt)
+        sgx, books = sgx_inputs(json.loads(TWN_DEPTH.read_text(encoding="utf-8")), now_dt, root="TWN")
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return {"policy": POLICY, "mode": "PAPER", "status": "blocked", "pair": None,
-                "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "mtwn_exchange_depth_unavailable"}, None
-    try:
-        payload = json.loads(PAIR_BASELINES.read_text(encoding="utf-8"))
-        baselines = payload["pairs"] if payload["schema_version"] == 1 and isinstance(payload["pairs"], dict) else {}
-    except (OSError, ValueError, TypeError, KeyError):
-        baselines = {}
+                "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "twn_exchange_depth_unavailable"}, None
     fx = quote.fx_usdtwd if quote.fx_asof and 0 <= (now_dt.date() - quote.fx_asof).days <= 4 else None
-    return evaluate((*quote.txf_contracts, *sgx), {**quote.txf_books, **books}, baselines, pos,
+    return evaluate((*quote.txf_contracts, *sgx), {**quote.txf_books, **books}, baseline_stats, pos,
                     fx, now_dt, entry_z=ENTRY_Z, exit_reversion=EXIT_REVERSION, stop_pct=STOP_PCT)
 
 
@@ -327,7 +325,7 @@ def run_monitor(args) -> int:
         ask = quote.txf_ask
         now_dt = datetime.now(TAIPEI)
         now = now_dt.replace(tzinfo=None).isoformat(timespec="seconds")
-        check, execution = check_execution(quote, pos, now_dt)
+        check, execution = check_execution(quote, pos, now_dt, baseline)
         check["evaluated_at"] = now_dt.isoformat()
         summary = {k: v for k, v in check.items() if k not in ("sides", "quote_times", "evaluated_at")}
         if summary != last_audit or execution:
@@ -383,9 +381,9 @@ def run_monitor(args) -> int:
                     update_paper_summary()
                 save_position(updated)
             pos = updated
-            txf_side, mtwn_side = ("買", "賣") if check["action"] == "buy" else ("賣", "買")
+            txf_side, twn_side = ("買", "賣") if check["action"] == "buy" else ("賣", "買")
             send_telegram(f"{signal}\n{txf_side} {prices['txf_code']} {prices['txf']:g} ×1｜"
-                          f"{mtwn_side} {prices['mtwn_code']} {prices['mtwn']:g} ×18")
+                          f"{twn_side} {prices['twn_code']} {prices['twn']:g} ×2")
 
         # 接近門檻預警：|Z| 跨過 PRE_ALERT_Z 但尚未進場 → 通知一次（debounce）
         if near_threshold and not pre_alerted:

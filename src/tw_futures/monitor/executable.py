@@ -6,12 +6,12 @@ from math import isfinite
 from .signal import Decision, compute_spread, decide_signal
 
 TAIPEI = timezone(timedelta(hours=8))
-QTY = {"TXF": 1, "MTWN": 18}
-MAX_WIDTH_BP = {"TXF": 2.0, "MTWN": 5.0}
+QTY = {"TXF": 1, "TWN": 2, "MTWN": 18}
+MAX_WIDTH_BP = {"TXF": 2.0, "TWN": 5.0, "MTWN": 5.0}
 MAX_AGE_SEC = 10
 MAX_SKEW_SEC = 3
 ROLL_CUTOFF = timedelta(hours=24)
-BASELINE_METHOD = "exact_pair_daily_close_w10_shift1_fx025"
+BASELINE_METHOD = "exact_pair_daily_close_w10_shift1_fx025"  # 保留供舊 replay 測試引用
 POLICY = "exact_month_l1_v1"
 
 
@@ -47,45 +47,45 @@ def active_months(contracts, root, now):
     return items[:2]
 
 
-def sgx_inputs(bundle, now):
-    """Read verified upstream MTWN depth, never coerce the legacy TWN snapshot."""
+def sgx_inputs(bundle, now, root="MTWN"):
+    """Read verified upstream SGX depth for ``root`` (TWN or MTWN).  Defaults to
+    MTWN for the legacy L1 replay; the live signal passes ``root="TWN"``."""
     if bundle.get("schema_version") != 1 or bundle.get("source") != "sgx_mdc_exchange_depth":
-        raise ValueError("MTWN exchange depth unavailable")
+        raise ValueError(f"{root} exchange depth unavailable")
     if not 0 <= (now - aware(bundle["published_at"])).total_seconds() <= MAX_AGE_SEC:
-        raise ValueError("MTWN depth snapshot expired")
+        raise ValueError(f"{root} depth snapshot expired")
     contracts, books = [], {}
     for row in bundle["contracts"]:
         month, code = row["month"], row["code"]
         expiry = aware(row["expiry"])
         if (len(month) != 6 or date.fromisoformat(f"{month[:4]}-{month[4:]}-01").strftime("%Y%m") != month
-                or code != f"MTWN.{month[2:]}" or expiry.astimezone(TAIPEI).strftime("%Y%m") != month):
-            raise ValueError("invalid MTWN contract metadata")
-        contracts.append(Contract("MTWN", code, month, expiry))
+                or code != f"{root}.{month[2:]}" or expiry.astimezone(TAIPEI).strftime("%Y%m") != month):
+            raise ValueError(f"invalid {root} contract metadata")
+        contracts.append(Contract(root, code, month, expiry))
         b = row.get("depth")
         if b is not None:
             if type(b["bid_size"]) is not int or type(b["ask_size"]) is not int:
-                raise ValueError("invalid MTWN depth size")
+                raise ValueError(f"invalid {root} depth size")
             ts = aware(b["ts"])
             if ts > aware(bundle["published_at"]) or code in books:
                 raise ValueError("invalid depth timestamp or duplicate contract")
             books[code] = Book(ts, float(b["bid"]), float(b["ask"]), b["bid_size"], b["ask_size"])
-    active_months(contracts, "MTWN", now)  # reject duplicates even when managing a held pair
+    active_months(contracts, root, now)  # reject duplicates even when managing a held pair
     return contracts, books
 
 
-def baseline(row, now):
-    if row.get("method") != BASELINE_METHOD or row.get("sample_count") != 10:
-        raise ValueError("missing exact-pair baseline")
-    asof = date.fromisoformat(row["asof"])
+def baseline(stats, now):
+    """Validate the TXF×TWN display baseline (asof/mean/std)."""
+    asof = date.fromisoformat(stats["asof"])
     if not 1 <= (now.astimezone(TAIPEI).date() - asof).days <= 4:
         raise ValueError("baseline is stale or uses current/future data")
-    mean, std = float(row["mean"]), float(row["std"])
+    mean, std = float(stats["mean"]), float(stats["std"])
     if not isfinite(mean) or not isfinite(std) or std <= 0:
         raise ValueError("invalid baseline statistics")
-    return row
+    return stats
 
 
-def evaluate(contracts, books, baselines, pos, fx, now, *, entry_z, exit_reversion, stop_pct,
+def evaluate(contracts, books, baseline_stats, pos, fx, now, *, entry_z, exit_reversion, stop_pct,
              pair_selector=None, force_exit=False):
     result = {"policy": POLICY, "mode": "PAPER", "status": "blocked", "pair": None, "sides": {}}
 
@@ -111,16 +111,16 @@ def evaluate(contracts, books, baselines, pos, fx, now, *, entry_z, exit_reversi
         return abs((books[a.code].ts - books[b.code].ts).total_seconds()) <= MAX_SKEW_SEC
 
     if held:
-        if entry.get("policy") != POLICY or not all(entry.get(k) is not None for k in ("txf_code", "mtwn_code", "baseline", "z", "spread")):
+        if entry.get("policy") != POLICY or not all(entry.get(k) is not None for k in ("txf_code", "twn_code", "baseline", "z", "spread")):
             return blocked("legacy_position_requires_reconciliation")
-        result["pair"] = [entry["txf_code"], entry["mtwn_code"]]
+        result["pair"] = [entry["txf_code"], entry["twn_code"]]
         a, b = (next((c for c in contracts if c.root == root and c.code == code and c.expiry > now), None)
-                for root, code in zip(("TXF", "MTWN"), result["pair"]))
+                for root, code in zip(("TXF", "TWN"), result["pair"]))
         if a is None or b is None or not valid(a) or not valid(b) or not synchronized(a, b):
             return blocked("held_contract_depth_unavailable")
         stats = entry["baseline"]  # compare exit Z against the same scale as entry Z
     else:
-        aa, bb = (active_months(contracts, root, now) for root in ("TXF", "MTWN"))
+        aa, bb = (active_months(contracts, root, now) for root in ("TXF", "TWN"))
         if min(len(aa), len(bb)) < 2:
             return blocked("near_next_metadata_unavailable")
         result["candidates"] = [[c.code for c in aa], [c.code for c in bb]]
@@ -138,13 +138,13 @@ def evaluate(contracts, books, baselines, pos, fx, now, *, entry_z, exit_reversi
             a, b = selected
         result["pair"] = [a.code, b.code]
         try:
-            stats = baseline(baselines.get(f"{a.code}/{b.code}", {}), now)
+            stats = baseline(baseline_stats, now)
         except (TypeError, ValueError, KeyError):
             return blocked("exact_pair_baseline_unavailable")
 
     try:
         mean, std = float(stats["mean"]), float(stats["std"])
-        if not stats.get("asof") or stats.get("method") != BASELINE_METHOD or not isfinite(mean) or not isfinite(std) or std <= 0:
+        if not stats.get("asof") or not isfinite(mean) or not isfinite(std) or std <= 0:
             return blocked("invalid_held_baseline")
     except (AttributeError, KeyError, TypeError, ValueError):
         return blocked("invalid_held_baseline")
@@ -152,9 +152,9 @@ def evaluate(contracts, books, baselines, pos, fx, now, *, entry_z, exit_reversi
     sides = {"buy": (x.ask, y.bid, x.ask_size, y.bid_size), "sell": (x.bid, y.ask, x.bid_size, y.ask_size)}
     result.update(baseline_asof=stats["asof"], quote_times=[x.ts.isoformat(), y.ts.isoformat()],
                   status="ready", reason=None)
-    for side, (txf, mtwn, txf_qty, mtwn_qty) in sides.items():
-        sp, z = compute_spread(txf, mtwn, fx, mean, std)
-        result["sides"][side] = dict(txf=txf, mtwn=mtwn, spread=sp, z=z, txf_size=txf_qty, mtwn_size=mtwn_qty)
+    for side, (txf, twn, txf_qty, twn_qty) in sides.items():
+        sp, z = compute_spread(txf, twn, fx, mean, std)
+        result["sides"][side] = dict(txf=txf, twn=twn, spread=sp, z=z, txf_size=txf_qty, twn_size=twn_qty)
     if held:
         side = "sell" if state == "long" else "buy"
     elif result["sides"]["buy"]["z"] < -entry_z:
@@ -164,7 +164,7 @@ def evaluate(contracts, books, baselines, pos, fx, now, *, entry_z, exit_reversi
     else:
         return result, None
     prices = result["sides"][side]
-    if prices["txf_size"] < QTY["TXF"] or prices["mtwn_size"] < QTY["MTWN"]:
+    if prices["txf_size"] < QTY["TXF"] or prices["twn_size"] < QTY["TWN"]:
         return blocked("held_exit_depth_insufficient")
     decision = decide_signal(state, prices["z"], prices["spread"], entry_z=entry.get("z"),
                              entry_spread=entry.get("spread"), entry_z_thresh=entry_z,
@@ -174,5 +174,5 @@ def evaluate(contracts, books, baselines, pos, fx, now, *, entry_z, exit_reversi
     if not decision.signal:
         return result, None
     result["action"] = side
-    return result, (decision, {**prices, "twn": prices["mtwn"], "reason": decision.reason,
-                               "policy": POLICY, "txf_code": a.code, "mtwn_code": b.code, "baseline": stats})
+    return result, (decision, {**prices, "reason": decision.reason,
+                               "policy": POLICY, "txf_code": a.code, "twn_code": b.code, "baseline": stats})

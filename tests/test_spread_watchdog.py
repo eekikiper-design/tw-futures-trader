@@ -12,5 +12,5 @@ def test_healthy_heartbeat_cannot_hide_stale_leg():
     signal["execution_check"]["quote_times"][1] = "2026-12-18T22:03:00+08:00"
     assert health_issue(signal, now) == "leg_stale_at_evaluation"
     signal["execution_check"] = {"status": "blocked", "reason": "fx_unavailable"}
-    assert health_issue(signal, now) == "paper_not_ready:fx_unavailable"
+    assert health_issue(signal, now) is None  # blocked 是「策略尚未可執行」的常態，不告警
     assert health_issue({"heartbeat": signal["heartbeat"]}, now) == "missing_or_invalid_market_evidence"
