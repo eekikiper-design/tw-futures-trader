@@ -415,7 +415,9 @@ def run_monitor(args) -> int:
 
         OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
         # Preserve the historical CSV schema; it is a reference series only.
-        ref = {**res, "signal": None}
+        # position_ts 只供看板即時持倉（spread_signal.json），不進歷史 CSV（避免 header 漂移）。
+        ref = {k: v for k, v in res.items() if k != "position_ts"}
+        ref["signal"] = None
         header = ",".join(ref.keys())
         existing_header = ""
         if OUT_CSV.exists():
