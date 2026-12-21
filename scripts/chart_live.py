@@ -185,13 +185,28 @@ JS_TEMPLATE = r'''
       lastValueVisible: false, priceLineVisible: false,
     });
     c2.priceScale("hold").applyOptions({ scaleMargins: { top: 0.9, bottom: 0 }, visible: false });
+    let livePos = null;
     function renderSpread(points) {
       spread.setData(points);
-      holding.setData(points.map(({time}) => DATA.holdingPeriods.some(([start, end]) =>
+      const periods = [...DATA.holdingPeriods];
+      if (livePos && points.length) {
+        const last = points[points.length - 1].time;
+        periods.push([livePos.entryTs != null ? livePos.entryTs : last, last]);
+      }
+      holding.setData(points.map(({time}) => periods.some(([start, end]) =>
         start <= time && time <= end) ? {time, value: 1} : {time}));
+      const markers = [...DATA.markers];
+      if (livePos && livePos.entryTs != null) {
+        markers.push({
+          time: livePos.entryTs, position: livePos.dir === "long" ? "belowBar" : "aboveBar",
+          color: livePos.dir === "long" ? "#22C55E" : "#EF4444",
+          shape: livePos.dir === "long" ? "arrowUp" : "arrowDown",
+          text: livePos.dir === "long" ? "做多" : "做空",
+        });
+      }
+      spread.setMarkers(markers.sort((a, b) => a.time - b.time));
     }
     renderSpread(shiftSeries(DATA.spread));
-    spread.setMarkers(shiftMarkers(DATA.markers).sort((a, b) => a.time - b.time));
 
     const c3 = createPanel("c3", "20vh");
     const z = c3.addLineSeries({ color: THEME.series.z, ...trend });
@@ -256,6 +271,17 @@ JS_TEMPLATE = r'''
     }
     async function refresh() {
       const [history, signal] = await Promise.allSettled([getJson("dashboard_history.json"), getJson("spread_signal.json")]);
+      try {
+        const s = signal.status === "fulfilled" ? signal.value : null;
+        if (s && s.position && s.position !== "flat") {
+          const ts = s.position_ts;
+          livePos = { dir: s.position, entryTs: ts ? Math.floor(Date.parse(ts.slice(0, 19) + "+08:00") / 1000) : null };
+        } else {
+          livePos = null;
+        }
+      } catch (err) {
+        livePos = null;
+      }
       try {
         if (history.status !== "fulfilled") throw history.reason;
         renderHistory(history.value);

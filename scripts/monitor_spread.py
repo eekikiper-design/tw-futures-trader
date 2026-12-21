@@ -406,6 +406,7 @@ def run_monitor(args) -> int:
             "usdtwd": round(float(fx_now), 4) if fx_now else None,
             "spread": round(spread, 5) if spread is not None else None,
             "z": round(z, 3) if z is not None else None, "position": pos["state"], "signal": signal,
+            "position_ts": (pos.get("entry") or {}).get("ts"),
             "pre_alert": near_threshold,
         }
         atomic_text(OUT_JSON, json.dumps({**res, "execution_check": check}, ensure_ascii=False, indent=2))
