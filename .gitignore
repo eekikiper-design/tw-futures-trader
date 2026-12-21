@@ -77,3 +77,4 @@ dist/
 pytest-of-*/
 
 tmp*/
+.n.shioaji-data/
