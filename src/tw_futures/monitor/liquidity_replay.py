@@ -1,4 +1,8 @@
-"""Offline-only near/next liquidity replay; no broker, services or position files."""
+"""Offline-only near/next liquidity replay; no broker, services or position files.
+
+DEPRECATED (2026-12-21): `replay()` 由 `scripts/replay_multi_leg.py` 取代（走簿成交模型，
+比較全微型 vs 混合）。`decode_frame` 仍被 `tests/test_readonly_capture.py` 使用，保留。
+"""
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
