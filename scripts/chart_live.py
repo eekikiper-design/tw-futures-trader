@@ -279,6 +279,18 @@ JS_TEMPLATE = r'''
 '''
 
 
+def load_fx():
+    """匯率 USD/TWD：優先用快取 usdtwd_full.csv，失敗回退 yfinance。"""
+    try:
+        fx = pd.read_csv(BASE / "data/sgx/usdtwd_full.csv", index_col=0, parse_dates=True).squeeze()
+        fx = fx.iloc[:, 0] if fx.ndim == 2 else fx
+        fx.index = fx.index.tz_localize(None).normalize()
+    except Exception:
+        fx = yf.Ticker("TWD=X").history(period="max")["Close"]
+        fx.index = fx.index.tz_localize(None).normalize()
+    return fx
+
+
 def load_baseline():
     """六年日級 baseline（w=0.25，排除凌晨盤+換月日）。"""
     d = BASE
@@ -298,8 +310,7 @@ def load_baseline():
     fm = pd.read_csv(d / "data/sgx/twn/twn_frontmonth.csv", parse_dates=["date"]).set_index("date")["front_month"]
     roll = set(pd.Timestamp(x).normalize() for x in fm.index[fm != fm.shift(1)])
     both = both.drop(both.index[both.index.normalize().isin(roll)])
-    fx = yf.Ticker("TWD=X").history(start="2023-06-01", timeout=15)["Close"]
-    fx.index = fx.index.tz_localize(None).normalize()
+    fx = load_fx()
     fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
     fx_hist = both.index.normalize().map(fx_map).values
     spread = np.log(both.txf.values) - np.log(both.twn.values) - W_COEF * np.log(fx_hist)
@@ -323,8 +334,7 @@ def load_5min(mean, std):
     twn5 = twn.resample("5min").last().dropna()
     both = pd.concat([txf5, twn5], axis=1, join="inner").dropna()
     both.columns = ["txf", "twn"]
-    fx = yf.Ticker("TWD=X").history(start="2023-06-01", timeout=15)["Close"]
-    fx.index = fx.index.tz_localize(None).normalize()
+    fx = load_fx()
     fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
     fx_hist = both.index.normalize().map(fx_map).values
     spread = pd.Series(np.log(both.txf.values) - np.log(both.twn.values) - W_COEF * np.log(fx_hist), index=both.index)
