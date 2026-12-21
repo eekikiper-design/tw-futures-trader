@@ -352,6 +352,19 @@ def run_monitor(args) -> int:
                      if baseline and all(v and np.isfinite(v) and v > 0 for v in (txf_mid, twn_price, fx_now))
                      else (None, None))
 
+        # 看板主顯示「成交側 z」（與執行一致）：持倉用平倉側、空手用最接近進場門檻側。
+        sides = check.get("sides") or {}
+        if pos["state"] == "short":
+            active = sides.get("buy")      # 平倉 = 買回
+        elif pos["state"] == "long":
+            active = sides.get("sell")     # 平倉 = 賣出
+        else:
+            b, s = sides.get("buy"), sides.get("sell")
+            active = s if (s and s.get("z") is not None and
+                           (not b or b.get("z") is None or abs(s["z"]) >= abs(b["z"]))) else b
+        if active and active.get("z") is not None:
+            z, spread = active["z"], active["spread"]
+
         near_threshold = (pos["state"] == "flat" and z is not None and abs(z) > PRE_ALERT_Z)
 
         signal = None
