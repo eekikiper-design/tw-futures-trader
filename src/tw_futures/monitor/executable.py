@@ -75,9 +75,12 @@ def sgx_inputs(bundle, now, root="MTWN"):
 
 
 def baseline(stats, now):
-    """Validate the TXF×TWN display baseline (asof/mean/std)."""
+    """Validate the TXF×TWN display baseline (asof/mean/std).
+
+    The 6-year rolling mean/std is stable; allow up to 30 days so a short
+    backfill gap does not silently block the signal."""
     asof = date.fromisoformat(stats["asof"])
-    if not 1 <= (now.astimezone(TAIPEI).date() - asof).days <= 4:
+    if not 1 <= (now.astimezone(TAIPEI).date() - asof).days <= 30:
         raise ValueError("baseline is stale or uses current/future data")
     mean, std = float(stats["mean"]), float(stats["std"])
     if not isfinite(mean) or not isfinite(std) or std <= 0:
