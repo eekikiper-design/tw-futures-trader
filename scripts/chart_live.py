@@ -392,7 +392,7 @@ def load_paper():
     return pos, sig, summ, trades
 
 
-def paper_holding_periods(trades, pos, sig):
+def paper_holding_periods(trades):
     """Return chart-bucket intervals from PAPER records, never from prices."""
     def bucket(value):
         return int(pd.Timestamp(wall_time(value)).floor("5min").timestamp())
@@ -405,15 +405,6 @@ def paper_holding_periods(trades, pos, sig):
             continue
         if start <= end:
             periods.append((start, end))
-    if pos.get("state") in ("long", "short"):
-        entry = (pos.get("entry") or {}).get("ts")
-        if entry:
-            try:
-                start = bucket(entry)
-                end = bucket(sig["ts"]) if sig.get("position") == pos["state"] and sig.get("ts") else start
-                periods.append((start, max(start, end)))
-            except (TypeError, ValueError):
-                pass
     return periods
 
 
@@ -451,21 +442,6 @@ def main() -> int:
                         "shape": "arrowUp" if d_ == "long" else "arrowDown", "text": "做多" if d_ == "long" else "做空"})
         markers.append({"time": x, "position": "aboveBar" if d_ == "long" else "belowBar",
                         "color": "#94A3B8", "shape": "circle", "text": "平倉"})
-
-    # 未平倉持倉（position.json）也加「進場」標記
-    open_dir = pos.get("state", "flat")
-    if open_dir != "flat" and pos.get("entry", {}).get("ts"):
-        try:
-            e_ts = ts(pd.Timestamp(pos["entry"]["ts"]))
-            markers.append({
-                "time": e_ts,
-                "position": "belowBar" if open_dir == "long" else "aboveBar",
-                "color": "#22C55E" if open_dir == "long" else "#EF4444",
-                "shape": "arrowUp" if open_dir == "long" else "arrowDown",
-                "text": "做多" if open_dir == "long" else "做空",
-            })
-        except Exception:
-            pass
 
     # 停損價差線（若有持倉）
     stop_spread = None
@@ -517,7 +493,7 @@ def main() -> int:
 
     data = {
         "txf": txf_series, "twn": twn_series, "spread": spread_series, "ma": ma_series, "z": z_series,
-        "markers": markers, "holdingPeriods": paper_holding_periods(trades, pos, sig), "stopSpread": stop_spread,
+        "markers": markers, "holdingPeriods": paper_holding_periods(trades), "stopSpread": stop_spread,
         "entry": {"spread": entry_spread, "dir": direction, "txf": entry_txf, "twn": entry_twn},
         "trades": trades_js,
         "init": {"pos": pos_init, "entry": entry_ts or "", "spread": spread_init, "z": z_init,
