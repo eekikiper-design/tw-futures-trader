@@ -63,6 +63,7 @@ ENTRY_Z = 2.0          # 盤中進場門檻（追求高報酬：全期 CAGR +10.
 EXIT_REVERSION = 1.5   # 出場 = 進場 Z ± 1.5（錨定實際進場 Z，非固定水位）
 STOP_PCT = 0.03        # live 安全網：-3% 日內硬停損（寬到平常不觸發，只防結構性斷裂）
 PRE_ALERT_Z = 1.6      # 接近門檻預警：|Z| 超過此值但未達進場，就通知（接近但尚未觸發）
+PRE_EXIT_GAP = 0.4     # 接近平倉緩衝：平倉門檻前 0.4 就提醒
 WINDOW = 10
 W_COEF = 0.25     # 匯率加權係數（s(w) = ln(TXF) − ln(TWN) − w×ln(FX)）
 
@@ -314,9 +315,10 @@ def run_monitor(args) -> int:
 
     last_audit = None
     pre_alerted = False  # 已在「接近門檻」狀態並通知過（debounce，跨回門檻下才重置）
+    exit_alerted = False  # 接近平倉 debounce
 
     def step():
-        nonlocal last_audit, pos, pre_alerted
+        nonlocal last_audit, pos, pre_alerted, exit_alerted
         require_no_pending_position()
         now_dt = datetime.now(TAIPEI)
         if not in_monitor_window(now_dt.replace(tzinfo=None), trading_days):
@@ -365,6 +367,13 @@ def run_monitor(args) -> int:
         if active and active.get("z") is not None:
             z, spread = active["z"], active["spread"]
 
+        held_entry_z = (pos.get("entry") or {}).get("z")
+        near_exit = False
+        if pos["state"] == "short" and held_entry_z is not None and z is not None:
+            near_exit = z <= held_entry_z - (EXIT_REVERSION - PRE_EXIT_GAP)
+        elif pos["state"] == "long" and held_entry_z is not None and z is not None:
+            near_exit = z >= held_entry_z + (EXIT_REVERSION - PRE_EXIT_GAP)
+
         near_threshold = (pos["state"] == "flat" and z is not None and abs(z) > PRE_ALERT_Z)
 
         signal = None
@@ -408,6 +417,15 @@ def run_monitor(args) -> int:
             pre_alerted = True
         elif not near_threshold:
             pre_alerted = False
+
+        # 接近平倉預警：持倉中 Z 接近平倉門檻 → 通知一次（debounce）
+        if near_exit and not exit_alerted:
+            exit_target = (held_entry_z - EXIT_REVERSION) if pos["state"] == "short" else (held_entry_z + EXIT_REVERSION)
+            depth_warn = "；MTWN 深度不足，平倉恐被擋" if check.get("reason") == "held_exit_depth_insufficient" else ""
+            send_telegram(f"🟡 接近平倉：Z={z:+.2f}（平倉門檻 Z≈{exit_target:+.2f}{depth_warn}）")
+            exit_alerted = True
+        elif not near_exit:
+            exit_alerted = False
 
         # 寫最新狀態（含心跳，供 agent/watchdog 讀）
         res = {
