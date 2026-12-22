@@ -25,6 +25,7 @@ def test_insufficient_margin_gives_zero_units():
 
 def test_lower_buffer_allows_more_units():
     # 35% 緩衝（壓力下限）→ 每單位 175.5 萬，195 萬 → 1 單位（仍只 1）
-    r = size_position(1_956_000, safety_buffer=0.35)
+    r = size_position(1_956_000, txf_margin=400_000, twn_margin=500_000,
+                      mtwn_margin=50_000, safety_buffer=0.35)
     assert r.unit_margin == 1_755_000
     assert r.units == 1

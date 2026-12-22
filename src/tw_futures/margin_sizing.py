@@ -3,10 +3,10 @@
 - PAPER：固定最小規模 1 TXF : 1 TWN + 8 MTWN（假設保證金充足）。
 - LIVE：依「可用保證金 + 安全緩衝」動態決定可建倉單位數，再拆分 TWN + MTWN 混合。
 
-每契約保證金（TWD）以券商/交易所公告為準（預設為 2026-12 的規劃值，可覆寫）：
-- TXF 台指期 ~40 萬／口
-- TWN 富台指（大）~50 萬／口（= 10 × MTWN）
-- MTWN 富台指（微）~5 萬／口
+每契約保證金（TWD）以券商/交易所公告為準（官方 2026-03 查證，會變動，可覆寫）：
+- TXF 台指期 原始 41.2 萬／口（元大公告）
+- TWN 富台指（大）US$9,130 × FX ≈ 30.1 萬／口
+- MTWN 富台指（微）US$913 × FX ≈ 3.0 萬／口
 
 安全緩衝（safety_buffer）：契約保證金的百分比；回測壓力模擬 35% 為不觸發強平下限，
 規劃安全水位採 50%（可設定）。
@@ -38,8 +38,8 @@ def unit_margin(txf_margin: float, twn_margin: float, mtwn_margin: float,
     return base * (1 + safety_buffer)
 
 
-def size_position(available_margin: float, txf_margin: float = 400_000,
-                  twn_margin: float = 500_000, mtwn_margin: float = 50_000,
+def size_position(available_margin: float, txf_margin: float = 412_000,
+                  twn_margin: float = 301_290, mtwn_margin: float = 30_129,
                   safety_buffer: float = 0.5) -> SizingResult:
     """依可用保證金＋安全緩衝，算可建倉最大單位數並拆分 TWN+MTWN 混合。"""
     um = unit_margin(txf_margin, twn_margin, mtwn_margin, safety_buffer)
