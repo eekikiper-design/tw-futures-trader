@@ -99,13 +99,13 @@
 
 | # | 檔案:行 | 問題 | 狀態 |
 |---|---|---|---|
-| R1 | `spread_broker.py:70` | legging 只攔 `OrderRejected`，其他例外讓第一腿裸露 | ⬜ |
-| R2 | `spread_broker.py:73-75,90-102` | 回沖失敗被當成功、用「原始口數」而非「實際成交口數」 | ⬜ |
-| R3 | `shioaji.py:701-744` | 不驗證成交口數，部分成交破壞 1:18 對沖 | ⬜ |
-| R4 | `shioaji.py:616-637` | 逾時取消失敗未確認，留「幽靈單」 | ⬜ |
-| R5 | `shioaji.py:648-657` | 「最底層硬風控」形同虛設（只擋 kill switch + 口數） | ⬜ |
-| R6 | `shioaji.py:549-563` | 帳務失敗靜默回退錯誤權益（fail-open） | ⬜ |
-| R7 | 多處 | 時區混用 naive / tz-aware | ⬜ |
+| R1 | `spread_broker.py:70` | legging 只攔 `OrderRejected`，其他例外讓第一腿裸露 | ✅ `SpreadBroker3` 攔所有例外＋回沖 |
+| R2 | `spread_broker.py:73-75,90-102` | 回沖失敗被當成功、用「原始口數」而非「實際成交口數」 | ✅ `SpreadBroker3` 回沖用實際成交口數 |
+| R3 | `shioaji.py:701-744` | 不驗證成交口數，部分成交破壞 1:18 對沖 | ✅ 已有 `fill.qty` 驗證（738-740） |
+| R4 | `shioaji.py:616-637` | 逾時取消失敗未確認，留「幽靈單」 | ✅ 取消後 re-poll＋未終態標 unresolved |
+| R5 | `shioaji.py:648-657` | 「最底層硬風控」形同虛設（只擋 kill switch + 口數） | ✅ production 加帳務/追繳/可用保證金檢查 |
+| R6 | `shioaji.py:549-563` | 帳務失敗靜默回退錯誤權益（fail-open） | ✅ production stale → 拒單（fail-closed） |
+| R7 | 多處 | 時區混用 naive / tz-aware | ✅ `shioaji_quote.py` 改用 tz-aware TAIPEI |
 
 ### E2 建議（🟡，實盤前修或查證）
 

@@ -177,7 +177,9 @@ class ShioajiMdcQuoteSource(QuoteSource):
         if MDC_QUOTE_JSON.exists():
             try:
                 q = json.loads(MDC_QUOTE_JSON.read_text(encoding="utf-8"))
-                age = (datetime.now() - datetime.fromisoformat(q["ts"])).total_seconds()
+                q_ts = datetime.fromisoformat(q["ts"])
+                q_ts = q_ts.replace(tzinfo=TAIPEI) if q_ts.tzinfo is None else q_ts
+                age = (datetime.now(TAIPEI) - q_ts).total_seconds()
                 if 0 <= age < MDC_STALE_SEC and q.get("price"):
                     return {
                         "twn_sym": q.get("sym"),

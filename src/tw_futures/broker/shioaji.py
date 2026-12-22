@@ -667,6 +667,15 @@ class ShioajiBroker(Broker):
         hard_cap = getattr(self.config.risk, "max_order_contracts", 0)
         if hard_cap and qty > hard_cap:
             raise OrderRejected(f"單筆口數 {qty} 超過硬上限 {hard_cap}，拒絕下單")
+        # ── 帳務/保證金 fail-closed（R5+R6）：production 才強制；simulation/paper 略過 ──
+        if not self.config.shioaji_simulation:
+            snap = self.account_snapshot()
+            if snap.stale:
+                raise BrokerError("帳務查詢失敗（stale），拒絕下單以保護資金")
+            if snap.margin_call is not None and snap.margin_call > 0:
+                raise OrderRejected("保證金追繳（margin_call）未平，拒絕新倉")
+            if snap.available_margin is not None and snap.available_margin <= 0:
+                raise OrderRejected("可用保證金不足，拒絕下單")
         session = self.session
         api = session.api
         sj = session.sj
