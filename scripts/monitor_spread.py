@@ -366,6 +366,10 @@ def run_monitor(args) -> int:
                            (not b or b.get("z") is None or abs(s["z"]) >= abs(b["z"]))) else b
         if active and active.get("z") is not None:
             z, spread = active["z"], active["spread"]
+        else:
+            # 執行訊號 blocked（無合格配對，多半是壞報價被 liquid/valid 擋下）→
+            # 顯示/通知的 z 也應為 None，避免把未過濾的中價 z 誤傳成訊號。
+            z, spread = None, None
 
         held_entry_z = (pos.get("entry") or {}).get("z")
         near_exit = False
