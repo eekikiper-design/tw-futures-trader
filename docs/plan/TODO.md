@@ -59,7 +59,7 @@
 | B4 | `data/` 歷史資料（約 1 GB）＋ `journal.sqlite` | 回測、對帳 | ❌ 僅 repo 內 168 MB |
 | B5 | 既有回測的輸出/參數集（若在另一個 repo） | 對照 parity | ❌ 未取得 |
 | B6 | **CA 憑證啟動** | 上實盤前置 gate：`api.margin()` 查保證金、真實下單都需 `signed=true` | ✅ 完成：簽署已生效（`signed=true`）、production `margin`/`list_positions` 正常（equity=0 未入金）。**保證金採「下單後自動從銀行帳戶圈存」，故資金 gate = 銀行帳戶餘額 ≥ 安全水位 ≈ NT$194 萬（不需手動入金）** |
-| B7 | **海期（SGX）帳戶 + 下單 API** | 富台指（TWN/MTWN）下單，走永豐海期 SorAPI | ✅ 完成（2026-12-18）：海期帳戶已開立（`F002000-2205757`，mkt=10），SOR 下單主機 `210.59.255.56:6003` 連線成功。**另修了官方 `PySorClient.py` 帳戶名 BIG5 解碼 bug（UTF-8 → cp950）** |
+| B7 | **海期（SGX）帳戶 + 下單 API** | 富台指（TWN/MTWN）下單，走永豐海期 SorAPI | ✅ 完成（2026-12-18）：海期帳戶已開立（`F002000-2205757`，mkt=10），SOR 下單主機 `210.59.255.56:6003` 連線成功。**另修了官方 `PySorClient.py` 帳戶名 BIG5 解碼 bug（UTF-8 → cp950）**。⚠️ **2026-12-22 下單測試回「CA Invalid」：`sgnact=0`（簽署狀態未啟用）**，憑證 `cert` 與 Shioaji CA 相同（同一 DigiSign 憑證），待營業員啟用 sgnact。 |
 
 > **保證金帳戶澄清（2026-12-18，營業員告知）**：國內（TXF）/ 國外（MTWN）保證金**法定分開（不同專戶），但可自動互轉**，實務上等於一個資金池。所以**資金 gate = 銀行帳戶餘額 ≥ 安全水位（NT$195.6萬）**，不需另外查 SorAPI 的海期保證金 work_id（`QYOpnPosF` 查未平倉已夠）。
 
