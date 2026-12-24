@@ -88,6 +88,10 @@ client.send_task_request("QBal", [("bkno","F002000"),("ivac","2205757"),("MCODE"
 ## 5. 簽章（Cubic.CSTC）——目前的核心課題
 
 - 元件：`spf-twn/SinoPacSorApiCA.dll`（2016，x64），exports：`LoadCert(handle, certConfig, sgnact, &errno)`、`MakeDigSgn(handle, msg, position)`。
+- **官方語意（C# 範例 SorAcc.cs 的註解）**：
+  - `MakeDigSgn` 的 `position`：`=0` 簽章放最前方；`<0` 不簽章直接回傳 msg；`>strlen(msg)` 回傳 `"\nInvalid msg size or iDigSgnAtMsgPos"`；回傳第 1 碼為 `\n` = 失敗訊息，否則 = 插入簽章後的內容。
+  - `LoadCert` 的 caHandle **不是 thread safe**（每 thread 各建一個）。
+  - 錯誤碼：0=ERR_Success、1=ERR_CertConfigFormat、2=ERR_CertStore（無法開啟憑證儲存區）、3=ERR_NoAvailCert（找不到指定 Subjects 的憑證或過期）。
 - `certConfig` 格式：`任意字串:子字串1 /子字串2|子字串3`——冒號左邊忽略；右邊以 `/`、`|` 切、大寫後比對憑證 Subject。永豐用 `Cubic.CSTC.SorApi.SinoPac#DigSgnCreater:P120999583 / sinopac|84309615`。
 - `LoadCert` 硬編碼開 **"My" 憑證庫**（`CertOpenSystemStoreA(NULL,"My")`）——這台 Win11 用 CNG 庫（`%APPDATA%\Microsoft\SystemCertificates\My`），舊 DLL 只認登錄型（`HKCU\...\SystemCertificates\My`）→ **ERR_CertStore(2)**。
 - **替代方案（現行）**：`PySorCertHandler.py` 在 LoadCert 失敗時自動走 .NET 簽章：
