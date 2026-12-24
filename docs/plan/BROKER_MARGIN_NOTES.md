@@ -64,15 +64,38 @@
 
 ---
 
-## 4. SorAPI 查詢能力真相（2026-12-18 調查結論）
+## 4. SorAPI 查詢能力真相（2026-12-24 更新）
 
-> 避免下次又去亂猜 work_id。以下經 340 個候選實測 + DLL 逆向確認。
+> 2026-12-18 曾用 340 個候選實測，結論「保證金/權益 work_id 不公開」。
+> **2026-12-24 推翻**：SDK「參考範例_SorApiCSTester查詢.pdf」明列 QBal/QBalF 等 work_id，實測可用。
 
-| 能力 | 真相 |
+| work_id | 用途 | 參數 | 狀態 |
+|---|---|---|---|
+| **QBal** | 國內權益數查詢 | `bkno`、`ivac`、`MCODE`（NTX=約當台幣／USX=約當美金） | ✅ 實測可用 |
+| **QBalF** | 國外權益數查詢 | `bkno`、`ivac`、`CURRENCY`（ALL/USD/NTD/JPY/HKD） | ✅ 可用（目前回 0 筆＝海期帳戶未入金） |
+| QINV／QINVF | 國內／國外未平倉餘額 | `bkno`、`ivac` | ✅ |
+| QOpnPosF／QYOpnPosF | 國外未平倉明細／昨日部位 | `bkno`、`ivac` | ✅（唯一查詢 work_id 的舊結論已修正） |
+| QHOIF | 國外歷史沖銷 | `bkno`、`ivac`、`SDATE`、`EDATE` | ✅ |
+| QOIF | 國外當日沖銷 | 同上 | 未測 |
+
+### QBal 回傳欄位（SorApi_C.pdf §30-31）
+
+| 欄位 | 意義 |
 |---|---|
-| 查未平倉部位 | ✅ `QYOpnPosF`（**唯一**的查詢 work_id） |
-| 查委託/成交 | ❌ **不是查詢**，是回報 callback（`_client_on_report_impl` 自動填 `all_orders`，下單後券商主動 push） |
-| 查保證金/權益 | ❌ work_id **不公開**（340 候選全 Unknow TaskName）→ 但**不需**（同一資金池，Shioaji `api.margin()` 已涵蓋） |
+| `BALN` | 帳戶權益數（本日餘額＋期貨未平倉損益） |
+| `EXAMT` | **可動用餘額＝權益−原始保證金（下單可用）** |
+| `IMAMT`／`MMAMT`／`ADAMT` | 原始／維持／追繳保證金 |
+| `ACBAL` | 本日餘額 |
+| `UNPL`／`RPRL` | 期貨未平倉／平倉損益 |
+| `EXRATE` | 匯率（NTD 時為 NTD→USD） |
+
+### QBalF 回傳欄位（SorApi_C.pdf §33）
+
+`DBALN`（本日權益）、`DBALNE`（可委託額）、`DBALNC`（本日餘額）、`DLBALN`（昨餘）、`DTIMMRG`（部位保金）、`DTMMMRG`（維持保金）、`DWARN`（風險係數）、`DADAMT`（追繳金額）、`DERATE`（匯率）、`Outmoney`（可網路出金）——**等海期帳戶入金後會有值**。
+
+### margin_check 整合
+
+`scripts/margin_check.py --sor`：SOR QBal 直接查權益（不需簽章、只讀），BALN/EXAMT/IMAMT 對照安全水位與原始保證金判定 ✅/🟡/🔴。
 
 **框架真相**：`SorApi.dll` 是 Cubic/Kway（凱衛）CSTC SOR 框架，work_id 是伺服器端（QueryAgent）註冊的 TaskName，客戶端 DLL 與公開文件（PYTHON API_11506）都**沒有清單**。
 

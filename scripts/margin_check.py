@@ -12,6 +12,7 @@ API 保證金查詢：Shioaji 有 `api.margin(account=api.futopt_account)`，
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import sys
@@ -24,6 +25,86 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 MARGIN_STATUS = ROOT / "reports" / "paper" / "margin_status.txt"
+SOR_PROD_HOST = "210.59.255.56:6003"
+
+
+def _parse_task_result(text: str) -> list[dict]:
+    """解析 SOR task result（\x01 分隔表格）→ list[dict]（與 spf-twn/test_sor_query.py 同格式）。"""
+    if not text:
+        return []
+    header = None
+    rows: list[dict] = []
+    for raw in text.split("\n"):
+        ln = raw.strip("\r")
+        if not ln:
+            continue
+        if ln.startswith(("\x02", "big5", "records")):
+            continue
+        if header is None:
+            if "BKNO" in ln or "ACNO" in ln or "ACCT" in ln.upper():
+                header = [f for f in ln.lstrip("\x03").split("\x01") if f != ""]
+            continue
+        fields = ln.split("\x01")
+        if len(fields) >= len(header):
+            rows.append(dict(zip(header, fields[: len(header)])))
+    return rows
+
+
+def query_sor_balance() -> dict:
+    """SOR QBal（國內權益數查詢）——不需簽章、只讀。
+
+    回傳 BALN（帳戶權益）、EXAMT（可動用餘額）、IMAMT（原始保證金）、
+    MMAMT（維持保證金）、ACBAL（本日餘額）、UNPL（未平倉損益）。
+    2026-12-24 起用（work_id 出自 SDK「參考範例_SorApiCSTester查詢.pdf」）。
+    """
+    spf_dir = ROOT.parent / "spf-twn"
+    if not (spf_dir / "PySorClient.py").exists():
+        return {"error": "spf-twn/PySorClient.py 不存在"}
+    sys.path.insert(0, str(spf_dir))
+    try:
+        cfg = json.loads((spf_dir / "config.json").read_text(encoding="utf-8"))
+    except Exception as exc:
+        return {"error": f"spf-twn/config.json 讀取失敗：{exc}"}
+
+    async def _run():
+        import importlib
+        prev_cwd = os.getcwd()
+        os.chdir(str(spf_dir))  # PySorClient 從 CWD 載 SinoPacSorApiCA.dll/SorApi.dll
+        try:
+            sor = importlib.import_module("PySorClient")
+            client = sor.SorClient()
+            ok = await client.connect(SOR_PROD_HOST, cfg["user"], cfg["pwd"])
+        finally:
+            os.chdir(prev_cwd)
+        if not ok:
+            return {"error": "SOR 連線失敗"}
+        accs = client.get_accounts()
+        if not accs:
+            return {"error": "SOR 無可用帳戶"}
+        acc = accs[0]
+        client._last_task_result = ""
+        sent = client.send_task_request(
+            "QBal", [("bkno", acc.bkno), ("ivac", acc.ivac), ("MCODE", "NTX")])
+        await asyncio.sleep(4)
+        raw = client._last_task_result
+        rows = _parse_task_result(raw)
+        if not sent or not rows:
+            return {"error": f"QBal 無結果（raw {len(raw)} bytes）"}
+        row = rows[0]
+
+        def num(k):
+            try:
+                return float(row.get(k, "").strip())
+            except (ValueError, AttributeError):
+                return None
+        return {"baln": num("BALN"), "examt": num("EXAMT"), "imamt": num("IMAMT"),
+                "mmamt": num("MMAMT"), "acbal": num("ACBAL"), "unpl": num("UNPL"),
+                "acno": row.get("ACNO"), "time": row.get("QTIME")}
+
+    try:
+        return asyncio.run(_run())
+    except Exception as exc:
+        return {"error": f"SOR 查詢失敗：{exc}"}
 
 
 def _load_last_status() -> str:
@@ -145,6 +226,7 @@ def fmt(x, nd=0):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--live", action="store_true", help="Shioaji 登入查真實帳戶保證金")
+    ap.add_argument("--sor", action="store_true", help="SOR QBal 查國內權益數（不需簽章，只讀）")
     args = ap.parse_args()
 
     cfg = load_config()
@@ -168,6 +250,30 @@ def main() -> int:
     ]
 
     status = "估算（未查真實帳戶）"
+    if args.sor:
+        bal = query_sor_balance()
+        if "error" in bal:
+            lines.append("\n⚠️ SOR QBal 查詢失敗：" + bal["error"])
+            status = "查詢失敗"
+        else:
+            lines += [
+                "",
+                f"SOR 權益數（QBal {bal['acno']} @ {bal['time']}）：",
+                f"  帳戶權益 BALN：NT${fmt(bal['baln'])}",
+                f"  可動用餘額 EXAMT：NT${fmt(bal['examt'])}",
+                f"  原始保證金 IMAMT：NT${fmt(bal['imamt'])}",
+                f"  本日餘額 ACBAL：NT${fmt(bal['acbal'])}",
+            ]
+            if bal["baln"] is not None:
+                if bal["baln"] >= r["safety_level"]:
+                    lines.append(f"✅ 足夠（SOR 權益 − 安全水位 = +NT${fmt(bal['baln'] - r['safety_level'])}）")
+                    status = "足夠"
+                elif bal["baln"] >= r["initial_margin"]:
+                    lines.append(f"🟡 偏緊（SOR 權益低於安全水位，缺口 NT${fmt(r['safety_level'] - bal['baln'])}）")
+                    status = "偏緊"
+                else:
+                    lines.append(f"🔴 不足（SOR 權益低於原始保證金，缺口 NT${fmt(r['initial_margin'] - bal['baln'])}，禁止開倉）")
+                    status = "不足"
     if args.live:
         # 交易時段才查真實帳戶（非交易時段/週末略過，避免每 30 分打爆 Shioaji 額度）
         _now = datetime.now()
