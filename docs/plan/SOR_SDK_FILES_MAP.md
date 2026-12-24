@@ -1,22 +1,26 @@
 # SOR SDK 文件全覽 MAP（長期紀錄）
 
 > 建立：2026-12-24 ｜ 用途：把 SorAPI SDK 全部文件、查詢 work_id、保證金數字、簽章調查證據做成一張對照總表，供任何 session（含換模型）快速接續。
-> 位置：SDK 在 `C:\Users\Public\tw-futures-trader\SorAPI.20231025\`；簽章元件在 `spf-twn\`。
+> **文件副本已收進工作空間**：`docs/vendor/`（依類別分 sddor-protocol／sor-api／sor-query／sor-tables／sor-codes／mdc）。下方表格的「本地副本」欄指到這些路徑；原始出處列於「原始位置」。
+> 原始 SDK 在 `C:\Users\Public\tw-futures-trader\SorAPI.20231025\`；簽章元件在 `spf-twn\`。
 
 ---
 
 ## 一、SDK 文件 ↔ 內容 ↔ 發現（對照 MAP）
 
-| 文件（Doc-文件\） | 層級 | 內容 | 簽章相關 | 有用發現 |
-|---|---|---|---|---|
-| SORSAPISocketProtocol.pdf/.docx（14頁） | 傳輸封包 | 登入/下單/回補/查詢的封包格式（msgCode 0x80-0x84） | ✅ 僅一句「簽章後 BASE64 字串裡的 `\n` `\r` 拿掉」 | 下單 2 行格式（`ReqSeqNo␁ReqTableID␊`＋欄位行） |
-| SorAPI_FIX4.4 SPEC_V1R5（31頁） | FIX 訊息 | New Order(D)/Cancel(G,F)/Multileg(AB)/ExecReport(8) 的 tag 定義 | ❌（命中皆為 SenderCompID 等欄位名） | Side=1買/2賣、OrdType=2限價、TIF=0 DAY、PosEff=O/C/A/D |
-| SorApi_C.pdf（39頁） | C API | 用法＋欄位表＋**查詢作業定義** | sgnact＋`SinoPacSorApiCA.dll` 初始化 | **QBal/QBalF 完整欄位定義（§30-33）** |
-| 永豐期權交易SorApi_C.pdf（35頁） | C# API | 同上（C# 版） | 同上 | `MakeRequestString(flds, tableID, account, DigSgn欄位索引)` |
-| SorApi_20160216.xls | 表格定義 | 17 工作表（Index＋Twf/Frf 的 REQ/ORD/DDS/RPT） | DigSgn 欄位位置（FrfNew 索引 18） | **FrfNew = 19 欄位**、表格 ID=4、msgCode=0x81 |
-| 參考範例_SorApiCSTester查詢.pdf（2頁） | 查詢範例 | work_id 參數範例 | ❌ | **QBal/QBalF/QINV/QINVF/QHOIF/QOpnPosF 的 work_id 明列** |
-| 【API參考】選擇權下單對照範例.xlsx | 代碼 | 報價碼↔下單碼 | ❌ | 國內 `TXF.1808→TXFH8`（期交所規則）；國外同碼 |
-| 參考_代碼對照.xlsx | 代碼 | 24 交易所＋457 品種＋19.8萬 品種月份 | ❌ | SMX=新加坡交易所、TAIFEX、TWSE |
+| 文件（本地副本） | 原始位置 | 層級 | 內容 | 簽章相關 | 有用發現 |
+|---|---|---|---|---|---|
+| [SORSAPISocketProtocol.pdf](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/vendor/sor-protocol/SORSAPISocketProtocol.pdf>)（14頁，另有 .docx） | Doc-文件\ | 傳輸封包 | 登入/下單/回補/查詢的封包格式（msgCode 0x80-0x84） | ✅ 僅一句「簽章後 BASE64 字串裡的 `\n` `\r` 拿掉」 | 下單 2 行格式（`ReqSeqNo␁ReqTableID␊`＋欄位行） |
+| [SorAPI_FIX4.4 SPEC _V1R5.doc](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/vendor/sor-protocol/SorAPI_FIX4.4 SPEC _V1R5.doc>)（31頁） | Doc-文件\ | FIX 訊息 | New Order(D)/Cancel(G,F)/Multileg(AB)/ExecReport(8) 的 tag 定義 | ❌（命中皆為 SenderCompID 等欄位名） | Side=1買/2賣、OrdType=2限價、TIF=0 DAY、PosEff=O/C/A/D |
+| [SorApi_C.pdf](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/vendor/sor-api/SorApi_C.pdf>)（39頁） | Doc-文件\ | C API | 用法＋欄位表＋**查詢作業定義** | sgnact＋`SinoPacSorApiCA.dll` 初始化 | **QBal/QBalF 完整欄位定義（§30-33）** |
+| [SorApi_C#_V1R6.docx](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/vendor/sor-api/SorApi_C#_V1R6.docx>)（35頁） | Doc-文件\ | C# API | 同上（C# 版） | 同上 | `MakeRequestString(flds, tableID, account, DigSgn欄位索引)` |
+| [SorApi_20160216.xls](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/vendor/sor-tables/SorApi_20160216.xls>) | Doc-文件\ | 表格定義 | 17 工作表（Index＋Twf/Frf 的 REQ/ORD/DDS/RPT） | DigSgn 欄位位置（FrfNew 索引 18） | **FrfNew = 19 欄位**、表格 ID=4、msgCode=0x81 |
+| [參考範例_SorApiCSTester查詢.pdf](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/vendor/sor-query/參考範例_SorApiCSTester查詢.pdf>)（2頁） | Doc-文件\ | 查詢範例 | work_id 參數範例 | ❌ | **QBal/QBalF/QINV/QINVF/QHOIF/QOpnPosF 的 work_id 明列** |
+| [SorApiCSTester查詢使用範例.docx](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/vendor/sor-query/SorApiCSTester查詢使用範例.docx>) | Doc-文件\ | 查詢範例 | 同上（docx 版） | ❌ | 同上 |
+| [【API參考】選擇權下單對照範例.xlsx](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/vendor/sor-codes/【API參考】國內外選擇權下單對照範例.xlsx>) | Doc-文件\ | 代碼 | 報價碼↔下單碼 | ❌ | 國內 `TXF.1808→TXFH8`（期交所規則）；國外同碼 |
+| [參考_代碼對照 .xlsx](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/vendor/sor-codes/參考_代碼對照 .xlsx>) | Doc-文件\ | 代碼 | 24 交易所＋457 品種＋19.8萬 品種月份 | ❌ | SMX=新加坡交易所、TAIFEX、TWSE |
+| [台灣期交所複式單商品編碼規則.docx](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/vendor/sor-codes/台灣期交所複式單商品編碼規則.docx>) | Doc-文件\ | 代碼 | 複式單（價差單）編碼規則 | ❌ | 跨月價差單會用到 |
+| [MDC開發技術文件.pdf](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/vendor/mdc/MDC開發技術文件.pdf>)（75頁） | mdcapi_0.9.14.10\ | 行情 API | libMDCApi 訂閱/快照/深度 | ❌（行情層，無簽章） | 對應已使用的 twn_quote/mtwn_quote |
 
 **結論**：PKCS7 內部格式（版本／摘要／本文編碼／屬性）**在所有 SDK 文件裡都不存在**——是 DLL 與全景/Cubic 驗章端的私有約定。
 
