@@ -685,7 +685,7 @@ flowchart TB
 | 3 | **5 分鐘級價差回測** | `scripts/backtest_5min_spread.py`（161 行，含換月排除、凌晨排除、日線 W10 baseline shift(1)） | IS/OOS、成本 6–15bp、逐年穩定性都做過 |
 | 4 | 回測報告 | `docs/research/5min_spread_backtest_2026-12.md` | OOS entry 3.0 = +2723bp；15bp 成本仍正 |
 | 5 | **參數定案** | 進 2.5 / 錨定回歸 1.5 / -3% 停損 / 6bp | 已寫進 `monitor_spread.py:50-55` |
-| 6 | 即時監控（paper） | `scripts/monitor_spread.py`（daemon、pre_alert、position.json、paper_trades.csv、Telegram） | 目前日盤關閉（yfinance 凍結） |
+| 6 | 即時監控（paper） | `scripts/monitor_spread.py`（daemon、pre_alert、position.json、paper_trades.csv、Telegram） | 日盤已重開（2026-12-15，MDC 即時價；2026-12-24 起另有分批平倉） |
 | 7 | 執行監督 | `scripts/supervise_spread.py`、`watchdog_spread.py`、`compare_live_backtest.py` | |
 | 8 | 日報與圖表 | `scripts/daily_summary.py`、`chart_spread.py`、`chart_live.py` | |
 | 9 | Windows MDC 探路 | `tools/windows_mdc/`（x64 DLL 已驗） | 主線未接 |

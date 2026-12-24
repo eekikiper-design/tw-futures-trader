@@ -37,7 +37,7 @@ python tools/live_chart/feed.py --symbol MTWN-Z26.SI --symbol TWN-Z26.SI --inter
 | `shioaji` | ⛔ 接口已留、未實作 | `SJ_API_KEY` / `SJ_SEC_KEY` |
 | `spf` | ⛔ 接口已留、未實作 | 永豐期貨 host / user / pwd |
 
-> `yahoo` 的資料**不可作為交易決策依據**（延遲且偶爾凍結，這正是 `monitor_spread` 日盤關閉的原因）。
+> `yahoo` 的資料**不可作為交易決策依據**（延遲且偶爾凍結；`monitor_spread` 的日盤已於 2026-12-15 改 MDC 即時價，yfinance 僅留夜盤回退）。
 > 它的價值是：現在就能驗證整條管線與圖表；等 SPF 下來只換 adapter。
 
 ## 輸出格式

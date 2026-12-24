@@ -11,7 +11,7 @@
 | MTWN 深度發布器（解除進場 blocked） | `spf-twn/mtwn_quote.py`（keep-alive 第 5 程序）→ 寫 `data/sgx/mtwn_depth.json`，讓 `check_execution → sgx_inputs` 讀到 MTWN 深度 → `execution_check` 從 `blocked:mtwn_exchange_depth_unavailable` 變 `ready`。 |
 | 回放引擎（全微型 vs 混合） | `scripts/replay_multi_leg.py`：走簿成交模型（吃多檔、VWAP/滑價），比較 18 MTWN vs 1 TWN+8 MTWN 的整組成交率。初步（60s）混合滑價較低（+2.81bp vs +8.86bp）。 |
 | 採集器競態修復 | `readonly_capture.py` 的 `ArchiveWriter` 加 `threading.Lock`，修 seq 重複（Shioaji＋MDC 兩 callback 併發寫入競態）；實測 1000 併發 quote seq 連續。 |
-| 監控健康 | `watchdog_spread.py`：`blocked`（缺 MTWN 深度）不再誤報健康檢查；真故障（心跳停滯/行情 stale）才告警＋寫 `data/sgx/health_snapshot.json`。`monitor_spread.py`：新增接近門檻預警（\|Z\|>1.6 → Telegram、debounce）。 |
+| 監控健康 | `watchdog_spread.py`：reason ∈ {evaluation_failed, sgx_exchange_depth_unavailable, baseline_unavailable} → 告警 `evaluation_blocked:<reason>`（2026-12-24 起）；market_closed 不告警；真故障另寫 `data/sgx/health_snapshot.json`。`monitor_spread.py`：接近門檻預警（\|Z\|>1.6、debounce）＋分批平倉。 |
 | 常駐 | 監控 venv 已改**獨立 Python 3.12**（不再綁 DSH runtime）；MDC 兩連線可並行（不需獨立帳號）；`mdck.close()` 加逾時守衛。`spf-twn/` 已 git-init（源碼納管、排除密鑰/DLL/runtime）。 |
 
 ### 2026-12-21 傍晚｜訊號統一 TXF×TWN + 執行腿混合

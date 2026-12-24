@@ -38,7 +38,7 @@
 | 保證金檢核 | DSH 排程 | 每 30 分 | `margin_check.py --live`，權益偏低 → Telegram |
 | 日報複核 | DSH 排程 | 每天 08:05 | 產日報→`verify_report.py`→重建 `daily/index.html`→通知 |
 
-> **watchdog 告警語意（2026-12-21 修正）**：`blocked`（缺 MTWN 深度）是「策略尚未可執行」的**常態**，不再誤報健康檢查；只有真故障（心跳停滯 >5 分、行情 stale）才告警，並寫 `data/sgx/health_snapshot.json` 供診斷。
+> **watchdog 告警語意（2026-12-24 修正）**：`execution_check.reason` ∈ {evaluation_failed, sgx_exchange_depth_unavailable, baseline_unavailable} → 告警 `evaluation_blocked:<reason>`；`market_closed`（休市/換場）不告警。心跳停滯 >5 分仍告警；真故障另寫 `data/sgx/health_snapshot.json` 供診斷。
 
 ### 2.3 啟動器
 
