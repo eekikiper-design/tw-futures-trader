@@ -25,6 +25,20 @@
 
 **結論**：PKCS7 內部格式（版本／摘要／本文編碼／屬性）**在所有 SDK 文件裡都不存在**——是 DLL 與全景/Cubic 驗章端的私有約定。
 
+## 一之二、SDK 覆蓋狀態（2026-12-24 盤點，292 個檔案）
+
+| 類別 | 狀態 |
+|---|---|
+| Doc-文件 技術文件（~20 份） | ✅ 內文全讀；副本在 `docs/vendor/` |
+| 範例程式碼（簽章相關） | ✅ `SorAcc.cs` 已讀（MakeDigSgn 官方語意：position=0 最前／<0 不簽／>strlen 報錯；錯誤碼 0-3；caHandle 非 thread safe）；`SorApi.cs`、`SorApiTester_C.c` 確認無簽章呼叫 |
+| 權益數欄位對照（SorApi查詢權益數欄位中文意思_20190507.xlsx） | ✅ 已讀（QBal 中英欄位：Net=權益數、InitMargin=原始保證金、Cash=可動用、Balance=本日餘額…），副本在 `docs/vendor/sor-query/` |
+| 憑證管理（_ca_user_text.txt／SinopacCAUser.pdf） | ✅ 已讀（憑證申請/展期/註銷流程，無 PKCS7 規格），副本在 `docs/vendor/ca/` |
+| PySor.zip（官方 Python 範例） | ✅ = spf-twn 正在用的那套（16 檔） |
+| 法律文件（風險預告書/同意書 ×3） | ⬜ 未讀（無技術價值） |
+| 封存/資料（0_封存 46MB、28MB tar.gz） | ⬜ 未讀（歷史封存） |
+| MDC SDK 套件（.7z/.tar.gz） | ⬜ 未讀（二進位；技術文件已讀） |
+| 二進位 DLL | ✅ 已反組譯（LoadCert/MakeDigSgn 完整流程） |
+
 ---
 
 ## 二、查詢 work_id 總表（2026-12-24 實測）
