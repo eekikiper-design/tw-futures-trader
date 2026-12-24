@@ -1,6 +1,7 @@
 # SOR SDK 文件全覽 MAP（長期紀錄）
 
 > 建立：2026-12-24 ｜ 用途：把 SorAPI SDK 全部文件、查詢 work_id、保證金數字、簽章調查證據做成一張對照總表，供任何 session（含換模型）快速接續。
+> **要「實際調用 API」請看使用手冊**：[SOR_API_USAGE_MANUAL.md](</C:/Users/User/OneDrive/Documents/deepseek-harness/default-workspace/tw-futures-trader/docs/plan/SOR_API_USAGE_MANUAL.md>)（連線/登入/下單 19 欄位/查詢 work_id/簽章替代/保證金/測試入口，自含式）。本 MAP 是「文件級」對照，使用手冊是「呼叫級」規格。
 > **文件副本已收進工作空間**：`docs/vendor/`（依類別分 sddor-protocol／sor-api／sor-query／sor-tables／sor-codes／mdc）。下方表格的「本地副本」欄指到這些路徑；原始出處列於「原始位置」。
 > 原始 SDK 在 `C:\Users\Public\tw-futures-trader\SorAPI.20231025\`；簽章元件在 `spf-twn\`。
 
