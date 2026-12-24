@@ -98,6 +98,40 @@ def test_legacy_mtwn_bridge_cannot_masquerade_as_twn():
                     "published_at": NOW.isoformat(), "contracts": [row]}, NOW, root="TWN")
 
 
+def test_held_exit_batches_by_available_depth():
+    contracts, books, stats = data()
+    stats["mean"] += .0015
+    _, (_, fill) = run((contracts, books, stats))
+    pos = {"state": "short", "entry": fill, "remaining": {"txf": 1, "twn": 1, "mtwn": 8}}
+    # 做空平倉 = z <= entry_z - 1.5：壓低 TXF 使價差回歸
+    books["TXFA7"] = Book(NOW, 38600, 38601, 2, 2)
+    # MTWN 買方深度只有 3 → 本輪只平 3 口（分批，不再整筆 blocked）
+    books["MTWN.2701"] = Book(NOW, 3300, 3300.25, 3, 3)
+    check, (decision, close) = run((contracts, books, stats), pos)
+    assert decision.state == "flat" and decision.reason == "revert"
+    assert close["exec_qty"] == {"txf": 1, "twn": 1, "mtwn": 3}
+    assert close["remaining"] == {"txf": 1, "twn": 1, "mtwn": 8}
+    # 三腿深度全 0 → 仍 blocked（不出無米之炊）
+    for code in ("TXFA7", "TXFB7", "TWN.2612", "TWN.2701", "TWN.2702",
+                 "MTWN.2612", "MTWN.2701", "MTWN.2702"):
+        books[code] = Book(NOW, 3300, 3300.25, 0, 0)
+    check2, result2 = run((contracts, books, stats), pos)
+    assert check2["reason"] == "held_exit_depth_insufficient" and result2 is None
+
+
+def test_stop_exit_forces_at_least_one_per_leg():
+    contracts, books, stats = data()
+    stats["mean"] += .0015
+    _, (_, fill) = run((contracts, books, stats))
+    pos = {"state": "short", "entry": fill, "remaining": {"txf": 1, "twn": 1, "mtwn": 8}}
+    # 停損訊號：做空 = spread 漲超過 -3%（把 TXF 拉高、放大價差）
+    books["TXFA7"] = Book(NOW, 50000, 50001, 0, 1)   # 深度不足（ask 1）但停損輪次至少出 1
+    books["MTWN.2701"] = Book(NOW, 3300, 3300.25, 1, 1)
+    check, (decision, close) = run((contracts, books, stats), pos)
+    assert decision.reason == "stop"
+    assert close["exec_qty"]["txf"] == 1 and close["exec_qty"]["mtwn"] == 1
+
+
 def test_monitor_without_twn_depth_fail_closed(tmp_path, monkeypatch):
     from scripts import monitor_spread as monitor
 

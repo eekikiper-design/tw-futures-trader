@@ -52,6 +52,7 @@ OUT_JSON = Path("reports/sgx/spread_signal.json")
 POSITION = Path("data/sgx/position.json")
 PENDING_POSITION = Path("data/sgx/position.pending.json")
 TRADES = Path("reports/paper/paper_trades.csv")
+EXIT_BATCHES = Path("reports/paper/paper_exit_batches.csv")
 SUMMARY = Path("reports/paper/paper_summary.json")
 TWN_DEPTH = Path(os.environ.get("SPREAD_TWN_DEPTH_JSON", "data/sgx/twn_depth.json"))
 MTWN_DEPTH = Path(os.environ.get("SPREAD_MTWN_DEPTH_JSON", "data/sgx/mtwn_depth.json"))
@@ -141,6 +142,40 @@ def append_trade(entry_ts: str, exit_ts: str, direction: str, entry_spread: floa
                     f"{entry_spread:.5f}", f"{exit_spread:.5f}", f"{entry_z}", f"{exit_z}",
                     f"{entry_txf:.1f}", f"{entry_twn:.1f}", f"{exit_txf:.1f}", f"{exit_twn:.1f}",
                     f"{pnl:.5f}", f"{pnl * TXF_NOTIONAL:.0f}", reason])
+
+
+def append_exit_batch(entry: dict, ts: str, round_no: int, exec_qty: dict,
+                      prices: dict, reason: str) -> None:
+    """分批平倉的每輪明細（2026-12-24 定案：整批一筆在 paper_trades.csv，
+    這裡每輪一筆供複核/日報對帳）。"""
+    import csv
+    fields = ["entry_ts", "round", "ts", "txf", "txf_qty", "twn", "twn_qty",
+              "mtwn", "mtwn_qty", "spread", "z", "pnl", "cum_pnl", "reason"]
+    entry_sp = float(entry["spread"])
+    # 本輪 pnl：做空 = entry−本輪價差 × 本輪微權重 / 18（1 TWN = 10 微）
+    weight = (int(exec_qty["mtwn"]) + 10 * int(exec_qty["twn"])) / 18.0
+    direction = entry.get("dir") or "short"
+    pnl = ((entry_sp - prices["spread"]) if direction == "short"
+           else (prices["spread"] - entry_sp)) * weight
+    # cum_pnl：同一 entry_ts 的歷輪加總
+    cum = 0.0
+    if EXIT_BATCHES.exists():
+        with open(EXIT_BATCHES, encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                if row.get("entry_ts") == entry.get("ts", ""):
+                    cum += float(row["pnl"])
+    EXIT_BATCHES.parent.mkdir(parents=True, exist_ok=True)
+    first = not EXIT_BATCHES.exists()
+    with open(EXIT_BATCHES, "a", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        if first:
+            w.writerow(fields)
+        w.writerow([entry.get("ts", ""), round_no, ts,
+                    prices.get("txf"), exec_qty["txf"],
+                    prices.get("twn"), exec_qty["twn"],
+                    prices.get("mtwn"), exec_qty["mtwn"],
+                    f"{prices['spread']:.5f}", f"{prices['z']}",
+                    f"{pnl:.5f}", f"{cum + pnl:.5f}", reason])
 
 
 def update_paper_summary() -> None:
@@ -384,36 +419,66 @@ def run_monitor(args) -> int:
         if execution:
             decision, prices = execution
             state, signal, reason = decision.state, f"[PAPER] {decision.signal}", decision.reason
-            # 事件驅動 paper 記錄：出場時（state→flat）把「完整交易」直接寫入 paper_trades.csv
+            # 事件驅動 paper 記錄：出場時（state→flat）把「完整交易」直接寫入 paper_trades.csv；
+            # 分批平倉（2026-12-24）：每輪平 min(深度,剩餘)，剩餘>0 部位維持並記明細檔。
             old_state = pos["state"]
             old_entry = pos.get("entry") or {}
             cur_vals = {"ts": now, **prices}
             closing = state == "flat" and old_state in ("long", "short")
             if closing and old_entry.get("spread") is None:
                 raise ValueError("PAPER close lacks entry spread; reconcile before running")
-            updated = {**pos, "state": state, "ts": now,
-                       "entry": old_entry if closing else cur_vals,
-                       "exit": cur_vals if closing else None}
-            with paper_transition(pos, updated):
-                if closing:
+            if closing:
+                exec_qty = prices.get("exec_qty") or dict(QTY)
+                remaining = prices.get("remaining") or dict(QTY)
+                new_remaining = {k: int(remaining[k]) - int(exec_qty[k])
+                                 for k in ("txf", "twn", "mtwn")}
+                round_no = int(pos.get("rounds_done") or 0) + 1
+                append_exit_batch(old_entry, now, round_no, exec_qty, prices, reason)
+                if all(v <= 0 for v in new_remaining.values()):
+                    # 最後一輪 → flat：整批一筆 + 更新 summary
                     entry_sp = float(old_entry["spread"])
                     exit_sp = cur_vals["spread"]
                     pnl = (exit_sp - entry_sp) if old_state == "long" else (entry_sp - exit_sp)
-                    append_trade(
-                        entry_ts=old_entry.get("ts", ""), exit_ts=now, direction=old_state,
-                        entry_spread=entry_sp, exit_spread=exit_sp,
-                        entry_z=old_entry.get("z"), exit_z=cur_vals["z"],
-                        entry_txf=old_entry.get("txf"), entry_twn=old_entry.get("twn"),
-                        exit_txf=cur_vals.get("txf"), exit_twn=cur_vals.get("twn"),
-                        pnl=pnl, reason=reason,
-                    )
-                    update_paper_summary()
-                save_position(updated)
-            pos = updated
-            txf_side, twn_side = ("買", "賣") if check["action"] == "buy" else ("賣", "買")
-            send_telegram(f"{signal}\n{txf_side} {prices['txf_code']} {prices['txf']:g} ×1｜"
-                          f"{twn_side} {prices['twn_code']} {prices['twn']:g} ×1 + "
-                          f"{prices['mtwn_code']} {prices['mtwn']:g} ×8")
+                    updated = {**pos, "state": state, "ts": now,
+                               "entry": old_entry, "exit": cur_vals,
+                               "remaining": None, "rounds_done": round_no}
+                    with paper_transition(pos, updated):
+                        append_trade(
+                            entry_ts=old_entry.get("ts", ""), exit_ts=now, direction=old_state,
+                            entry_spread=entry_sp, exit_spread=exit_sp,
+                            entry_z=old_entry.get("z"), exit_z=cur_vals["z"],
+                            entry_txf=old_entry.get("txf"), entry_twn=old_entry.get("twn"),
+                            exit_txf=cur_vals.get("txf"), exit_twn=cur_vals.get("twn"),
+                            pnl=pnl,
+                            reason=(f"batched_exit(共{round_no}輪)" if round_no > 1 else reason),
+                        )
+                        update_paper_summary()
+                        save_position(updated)
+                    pos = updated
+                    txf_side, twn_side = ("買", "賣") if check["action"] == "buy" else ("賣", "買")
+                    send_telegram(f"{signal}\n{txf_side} {prices['txf_code']} {prices['txf']:g} ×1｜"
+                                  f"{twn_side} {prices['twn_code']} {prices['twn']:g} ×1 + "
+                                  f"{prices['mtwn_code']} {prices['mtwn']:g} ×8")
+                else:
+                    # 分批的一輪：部位維持、更新剩餘、記明細
+                    updated = {**pos, "remaining": new_remaining,
+                               "rounds_done": round_no, "ts": now}
+                    with paper_transition(pos, updated):
+                        save_position(updated)
+                    pos = updated
+                    send_telegram(f"📦 [PAPER] 分批平倉第{round_no}輪："
+                                  f"MTWN×{exec_qty['mtwn']}（剩 {new_remaining['mtwn']}）｜{reason}")
+            else:
+                updated = {**pos, "state": state, "ts": now,
+                           "entry": cur_vals, "exit": None,
+                           "remaining": dict(QTY), "rounds_done": 0}
+                with paper_transition(pos, updated):
+                    save_position(updated)
+                pos = updated
+                txf_side, twn_side = ("買", "賣") if check["action"] == "buy" else ("賣", "買")
+                send_telegram(f"{signal}\n{txf_side} {prices['txf_code']} {prices['txf']:g} ×1｜"
+                              f"{twn_side} {prices['twn_code']} {prices['twn']:g} ×1 + "
+                              f"{prices['mtwn_code']} {prices['mtwn']:g} ×8")
 
         # 接近門檻預警：|Z| 跨過 PRE_ALERT_Z 但尚未進場 → 通知一次（debounce）
         if near_threshold and not pre_alerted:

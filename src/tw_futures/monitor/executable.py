@@ -179,8 +179,6 @@ def evaluate(contracts, books, baseline_stats, pos, fx, now, *, entry_z, exit_re
     else:
         return result, None
     prices = result["sides"][side]
-    if prices["txf_size"] < QTY["TXF"] or prices["twn_size"] < QTY["TWN"] or prices["mtwn_size"] < QTY["MTWN"]:
-        return blocked("held_exit_depth_insufficient")
     decision = decide_signal(state, prices["z"], prices["spread"], entry_z=entry.get("z"),
                              entry_spread=entry.get("spread"), entry_z_thresh=entry_z,
                              exit_reversion=exit_reversion, stop_pct=stop_pct)
@@ -189,5 +187,22 @@ def evaluate(contracts, books, baseline_stats, pos, fx, now, *, entry_z, exit_re
     if not decision.signal:
         return result, None
     result["action"] = side
-    return result, (decision, {**prices, "reason": decision.reason, "policy": POLICY,
+    # 分批平倉（2026-12-24）：本輪可平量 = min(盤面深度, 剩餘部位)；
+    # 停損輪次至少出 1（能出多少先出多少）；三腿全 0 才算深度不足。
+    remaining = pos.get("remaining") or dict(QTY)
+    exec_qty = {
+        "txf": min(int(prices["txf_size"]), int(remaining.get("txf", QTY["TXF"]))),
+        "twn": min(int(prices["twn_size"]), int(remaining.get("twn", QTY["TWN"]))),
+        "mtwn": min(int(prices["mtwn_size"]), int(remaining.get("mtwn", QTY["MTWN"]))),
+    }
+    if decision.reason == "stop":
+        for leg, size, default in (("txf", prices["txf_size"], QTY["TXF"]),
+                                   ("twn", prices["twn_size"], QTY["TWN"]),
+                                   ("mtwn", prices["mtwn_size"], QTY["MTWN"])):
+            if int(remaining.get(leg, default)) > 0 and int(size) >= 1:
+                exec_qty[leg] = max(exec_qty[leg], 1)
+    if all(v <= 0 for v in exec_qty.values()):
+        return blocked("held_exit_depth_insufficient")
+    return result, (decision, {**prices, "exec_qty": exec_qty, "remaining": remaining,
+                               "reason": decision.reason, "policy": POLICY,
                                "txf_code": a.code, "twn_code": b.code, "mtwn_code": c.code, "baseline": stats})
