@@ -1,0 +1,70 @@
+# CURRENT_STATE.md——目前狀態基準（進場先讀）
+
+> 最後更新：2026-12-24 23:59 ｜ 用途：**任何 session（含換模型）進場先讀這一頁**，把「現在的正確數字」當基準；其他文件如有牴觸，以本頁＋下列單一真相來源為準。
+> 單一真相來源（數字以這些檔案為準）：`config/spread.yaml`、`data/sgx/position.json`、`reports/sgx/spread_signal.json`、`data/sgx/spread_monitor.csv`。
+
+---
+
+## 一、策略與持倉（PAPER）
+
+| 項目 | 現在值 |
+|---|---|
+| 策略 | TXF×TWN 價差；Z≥2 進、回歸進場 Z−1.5 出、-3% 停損、10 日窗 |
+| 執行腿 | 1 TXF : 1 TWN + 8 MTWN（=18 微等效） |
+| 目前持倉 | **做空**（2026-12-21 15:41 進場，進場 Z=2.0068、spread 1.5969） |
+| 最近 Z | ~4.0（極端區，12-22 盤中最高 4.35；出場條件未到） |
+| 分批平倉 | ✅ 已上線：每輪 `min(深度, 剩餘)`、停損輪次至少出 1、整批一筆＋明細檔（`paper_exit_batches.csv`） |
+| 實盤 | **NO-GO**（三道鎖＋L3 人核准；尚未觸發） |
+
+## 二、保證金與資金（2026-12-22 官方）
+
+| 商品 | 原始／維持 | 乘數 |
+|---|---|---|
+| TX 大台 | NT$701,000／538,000 | NTD 200/點 |
+| TWN 大富台 | US$12,210／11,100（SGX 12/21） | USD 40/點 |
+| MTWN 微富台 | US$1,210／1,100 | USD 4/點 |
+
+- 一單位原始保證金 ≈ **NT$142.3萬**。
+- **安全水位 ≈ NT$196.9萬**（原始＋MDD 3.44%×名目＋20% 緩衝；使用者定案）。
+- 帳戶現況：SOR QBal 權益 **NT$51,000**（約定轉帳已完成，**下周入金**）。
+- 檢核：`margin_check.py --sor`（QBal）／`--live`（Shioaji）。
+
+## 三、海期簽章（Cubic.CSTC）——最大待辦
+
+| 項目 | 狀態 |
+|---|---|
+| 根因 | 2016 DLL 只認舊式登錄型憑證庫；這台 Win11 用 CNG 庫 → LoadCert ERR_CertStore |
+| 解法 | ✅ .NET 簽章替代已上線（`spf-twn/sign_helper.exe`：CNG 憑證→UTF-16LE→CryptSignMessage（attached/MD5/憑證內嵌）→無換行 base64） |
+| 送單流 | ✅ 訂單到得了驗章端（FrfOrd 有回報） |
+| 剩餘 | ⛔ 驗章端回 **rcode=8042「錯誤的檔案(PKCS7)格式」**（簽章是合法 PKCS7，openssl 通過）→ **待券商/全景原廠給規格** |
+| 另一待問 | **99QB「超過交易額度上限」**（帳戶海期額度） |
+
+## 四、監控與自動化
+
+| 項目 | 狀態 |
+|---|---|
+| 監控程序 | ✅ 運行中（`monitor_spread.py --daemon`＋twn/mtwn_quote＋8791 看板；keep-alive 每 5 分逐程序守衛） |
+| watchdog | ✅ 新語意：evaluation_failed/深度缺檔/baseline 不可用 → 告警；market_closed 不告警 |
+| DSH 排程 | ✅ 3 個 active（保證金檢核 30 分／日報複核 08:05／匯率更新 17:00） |
+| 監控網頁 | `http://127.0.0.1:8791/sgx/txf_vs_twn_live.html` |
+
+## 五、SOR 查詢（work_id，不需簽章）
+
+`QBal`（國內權益）、`QBalF`（國外權益）、`QINV/QINVF`（未平倉餘額）、`QOpnPosF/QYOpnPosF`（未平倉明細/昨日）、`QHOIF`（歷史沖銷）、`QOIF`（當日沖銷）。呼叫級規格見 [SOR_API_USAGE_MANUAL.md](plan/SOR_API_USAGE_MANUAL.md)。
+
+## 六、待辦（依優先序）
+
+1. **問券商**：驗章 PKCS7 規格（8042）＋海期交易額度（99QB）——問法在 [海期簽章問題紀錄.md](plan/海期簽章問題紀錄.md) §六。
+2. 海期入金後：margin_check 加 QBalF 國外腿；資金對照 196.9萬水位。
+3. 分批平倉的紅隊複核（上線前）。
+4. 拿到驗章規格 → 調整 `sign_helper.cs` 收尾海期下單。
+
+## 七、入口文件速查
+
+| 要什麼 | 看哪裡 |
+|---|---|
+| API 怎麼呼叫 | `docs/plan/SOR_API_USAGE_MANUAL.md` |
+| SDK 文件對照 | `docs/plan/SOR_SDK_FILES_MAP.md` |
+| 簽章調查全程 | `docs/plan/海期簽章問題紀錄.md` |
+| 程式碼對應 | `docs/architecture/CODE_MAP.md` |
+| 券商原始文件 | `docs/vendor/` |
