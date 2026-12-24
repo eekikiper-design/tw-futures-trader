@@ -42,7 +42,7 @@
 
 ### 2.3 啟動器
 
-- `scripts/run_monitor_autostart.cmd`（無 pause，**純 ASCII**，供排程）：watchdog 檢查 → **netstat 檢查 port 8791**（已聽就跳過）→ 掛掉重啟。
+- `scripts/run_monitor_autostart.cmd`（無 pause，**純 ASCII**，供排程）：watchdog 檢查 → **逐程序守衛**（twn_quote/mtwn_quote/monitor_spread/dashboard/8791 各自 tasklist/netstat 檢查，缺誰起誰）→ 不再只賭 port 8791（2026-12-24 起）。
 - `scripts/run_monitor.cmd`（手動，有 pause）：一鍵啟動 5 程序（含沙箱 env 重導）。
 
 > ⚠️ **batch 編碼坑（2026-12-20 實測）**：autostart 批次檔若含中文註解，在 DSH 沙箱的 cmd 編碼下會被解析壞掉（`set`／`start` 被截斷、Task Scheduler `LastTaskResult=255`）。**啟動器必須保持純 ASCII**（英文註解＋英文視窗名），守衛用 `netstat` 查 port 而非視窗標題（視窗標題比對不可靠）。

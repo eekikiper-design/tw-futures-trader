@@ -58,9 +58,15 @@ def health_issue(signal: dict, now: datetime) -> str | None:
         if not 0 <= (now - hb).total_seconds() <= STALE_MIN * 60:
             return "heartbeat_out_of_range"
         check = signal["execution_check"]
-        # 非 ready（如 blocked：缺 MTWN 深度）是「策略尚未可執行」的常態，
-        # 不是監控故障；只有在 ready 時才進一步檢查行情新鮮度。
+        # 非 ready 要分兩種：休市/換場（market_closed）是常態，不告警；
+        # 評估失敗（evaluation_failed／深度缺檔／baseline 不可用）是監控故障 → 告警。
+        # 2026-12-23 夜盤中斷教訓：monitor 錯誤路徑會刷新心跳但 signal=None，
+        # 舊邏輯把 status!=ready 一律當常態，導致整夜斷線沒告警。
         if check.get("status") != "ready":
+            reason = check.get("reason", "")
+            if reason in ("evaluation_failed", "sgx_exchange_depth_unavailable",
+                          "baseline_unavailable"):
+                return f"evaluation_blocked:{reason}"
             return None
         evaluated = _taipei_time(check["evaluated_at"])
         if not 0 <= (now - evaluated).total_seconds() <= STALE_MIN * 60:

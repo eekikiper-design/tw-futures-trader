@@ -14,3 +14,14 @@ def test_healthy_heartbeat_cannot_hide_stale_leg():
     signal["execution_check"] = {"status": "blocked", "reason": "fx_unavailable"}
     assert health_issue(signal, now) is None  # blocked 是「策略尚未可執行」的常態，不告警
     assert health_issue({"heartbeat": signal["heartbeat"]}, now) == "missing_or_invalid_market_evidence"
+
+
+def test_evaluation_failure_is_alerted():
+    """2026-12-23 夜盤中斷教訓：monitor 錯誤路徑會刷新心跳但 evaluation_failed，
+    必須告警，不能當成 blocked 常態。"""
+    now = datetime.fromisoformat("2026-12-23T14:05:00+00:00")
+    signal = {"heartbeat": "2026-12-23T22:05:00", "ts": "2026-12-23T13:45:11",
+              "execution_check": {"status": "blocked", "reason": "evaluation_failed"}}
+    assert health_issue(signal, now) == "evaluation_blocked:evaluation_failed"
+    signal["execution_check"]["reason"] = "market_closed"
+    assert health_issue(signal, now) is None  # 休市仍屬常態，不告警

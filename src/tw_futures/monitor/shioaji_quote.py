@@ -129,10 +129,32 @@ class ShioajiMdcQuoteSource(QuoteSource):
             self._api = None
 
     # ------------------------------------------------------------------ 內部
+    def _relogin(self) -> bool:
+        """Shioaji 會話斷線（contracts 查詢 NotReady 等）後重新登入一次。"""
+        try:
+            self._api.logout()
+        except Exception:
+            pass
+        try:
+            self._api.login(
+                api_key=os.environ["SJ_API_KEY"].strip(),
+                secret_key=os.environ["SJ_SEC_KEY"].strip(),
+            )
+            return True
+        except Exception:
+            return False
+
     def _update_subscriptions(self, now_dt):
         import shioaji as sj
 
-        self._catalog.update(monthly_txf(self._api.contracts.futures("TXF")))
+        # 2026-12-23 夜盤中斷根因：MDC 會話 NotReady 後無重連，fetch 每分鐘拋例外、
+        # 心跳照刷但永遠評估失敗。這裡在 contracts 查詢失敗時重登一次再試。
+        try:
+            self._catalog.update(monthly_txf(self._api.contracts.futures("TXF")))
+        except Exception:
+            if not self._relogin():
+                raise
+            self._catalog.update(monthly_txf(self._api.contracts.futures("TXF")))
         candidates = active_months([item[0] for item in self._catalog.values()], "TXF", now_dt)
         wanted = {c.code for c in candidates}
         for code in self._subscribed - wanted:
