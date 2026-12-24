@@ -18,6 +18,14 @@
 > - 訊號統一＋執行腿混合（傍晚）：`executable.py` 的 `evaluate`/`sgx_inputs` 改用 **TXF×TWN**（移除 `pair_baselines.json`，讀 `load_baseline()`）；執行腿 1 TXF:1 TWN+8 MTWN（`QTY`）；`mtwn_quote.py` 改雙根（`twn_depth.json`＋`mtwn_depth.json`）；`chart_live.py` JS 依 `position_ts` 即時標「做空/做多」；`monitor_spread.py` 補 `position_ts`。
 > - 委託/成交持久化（B2）：`execution/ledger.py`（唯一真實狀態 SQLite，outbox＋去重＋部位重算＋重啟停送）、`execution/reconcile.py`（啟動對帳三方核對）；測試 `tests/test_ledger.py`、`tests/test_reconcile.py`。
 
+> **2026-12-24 增量**（新檔＋改動，未在本表行號基線內）：
+> - 夜盤監控中斷修復：`scripts/watchdog_spread.py` 的 `health_issue` 新增 `evaluation_blocked:<reason>` 告警（evaluation_failed／深度缺檔／baseline 不可用；market_closed 不告警）；`src/tw_futures/monitor/shioaji_quote.py` 新增 `_relogin()`（contracts 查詢失敗重登）；`scripts/run_monitor_autostart.cmd` 改逐程序守衛（缺誰起誰，不再只賭 8791）；`spf-twn/mtwn_quote.py` 的 `publish` 對 PermissionError 重試。事件紀錄 [NIGHT_MONITOR_OUTAGE_2026-12-23.md](../plan/NIGHT_MONITOR_OUTAGE_2026-12-23.md)。
+> - 分批平倉（PAPER）：`src/tw_futures/monitor/executable.py` 的 `evaluate` 平倉側改分批（`exec_qty = min(盤面深度, remaining)`、停損輪次至少出 1、三腿全 0 才 blocked）；`scripts/monitor_spread.py` 分批狀態機（`position.json` 加 `remaining`/`rounds_done`；整批一筆 `paper_trades.csv`＋每輪明細 `reports/paper/paper_exit_batches.csv`）。方案 [BATCH_EXIT_PLAN.md](../plan/BATCH_EXIT_PLAN.md)。
+> - 保證金更新：`config/spread.yaml` margin 段改官方 2026-12 數字（TX 701,000／TWN US$12,210／MTWN US$1,210）；`src/tw_futures/margin_sizing.py` 預設同步；安全水位 ≈196.9萬（20% 緩衝）。
+> - SOR 權益查詢：`scripts/margin_check.py` 新增 `--sor`（QBal 直接查權益，不需簽章）；work_id 總表見 [SOR_SDK_FILES_MAP.md](../plan/SOR_SDK_FILES_MAP.md)、呼叫級規格見 [SOR_API_USAGE_MANUAL.md](../plan/SOR_API_USAGE_MANUAL.md)。
+> - 海期簽章 .NET 替代：`spf-twn/sign_helper.cs`→`sign_helper.exe`（CNG 憑證→UTF-16LE→CryptSignMessage→無換行 base64）；`PySorCertHandler.py` 的 LoadCert 失敗自動走 .NET。完整調查 [海期簽章問題紀錄.md](../plan/海期簽章問題紀錄.md)。
+> - SDK 文件收錄：`docs/vendor/`（15 份，含 SorAcc.cs 官方語意）。
+
 ---
 
 ## 0. 結論
