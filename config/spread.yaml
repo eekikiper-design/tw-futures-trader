@@ -73,7 +73,7 @@ margin:
   mtwn_initial_usd: 1210                  # 微型富台指原始保證金（SGX 2026/12/21 生效）
   mtwn_initial_twd: 40087                 # 微型富台指原始保證金 = US$1,210 × FX（≈33.13）
   maintenance_ratio: 0.84                 # 混合腿維持≈原始×0.84（TX 0.768、TWN/MTWN 0.909 加權）
-  safety_buffer_ratio: 0.3                # 追繳/跳空緩衝 = 原始保證金 × 0.3
+  safety_buffer_ratio: 0.2                # 追繳/跳空緩衝 = 原始保證金 × 0.2
   mdd_pct: 0.0344                         # 歷史最大回撤（回測），用於安全水位
   # 名目（隨指數變動）：
   #   TXF 腿 = txf_price × 200（TWD）
