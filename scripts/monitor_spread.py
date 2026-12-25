@@ -120,6 +120,27 @@ def paper_transition(previous: dict, updated: dict):
     PENDING_POSITION.unlink()
 
 
+def append_entry(ts: str, direction: str, spread: float, z, txf, twn,
+                 reason: str = "entry") -> None:
+    """開倉事件：進場時 append 一筆「未平倉」紀錄（exit 欄位留空），
+    供複核第二軌獨立核對目前部位（2026-12-25 起）。平倉時由 append_trade 另寫完整一筆。"""
+    import csv
+    fields = ["entry_ts", "exit_ts", "dir", "txf_qty", "mtwn_qty",
+              "entry_spread", "exit_spread", "entry_z", "exit_z",
+              "entry_txf", "entry_twn", "exit_txf", "exit_twn",
+              "pnl", "pnl_twd", "reason"]
+    TRADES.parent.mkdir(parents=True, exist_ok=True)
+    first = not TRADES.exists()
+    with open(TRADES, "a", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        if first:
+            w.writerow(fields)
+        w.writerow([ts, "", direction, 1, 18,
+                    f"{spread:.5f}", "", f"{z}", "",
+                    f"{txf:.1f}", f"{twn:.1f}", "", "",
+                    "", "", reason])
+
+
 def append_trade(entry_ts: str, exit_ts: str, direction: str, entry_spread: float,
                  exit_spread: float, entry_z, exit_z, entry_txf, entry_twn,
                  exit_txf, exit_twn, pnl: float, reason: str) -> None:
@@ -469,10 +490,15 @@ def run_monitor(args) -> int:
                     send_telegram(f"📦 [PAPER] 分批平倉第{round_no}輪："
                                   f"MTWN×{exec_qty['mtwn']}（剩 {new_remaining['mtwn']}）｜{reason}")
             else:
+                opening = old_state == "flat" and state in ("long", "short")
                 updated = {**pos, "state": state, "ts": now,
                            "entry": cur_vals, "exit": None,
                            "remaining": dict(QTY), "rounds_done": 0}
                 with paper_transition(pos, updated):
+                    if opening:
+                        # 開倉事件：先寫一筆未平倉紀錄（供複核第二軌獨立核對部位）
+                        append_entry(now, state, cur_vals["spread"], cur_vals["z"],
+                                     cur_vals["txf"], cur_vals["twn"])
                     save_position(updated)
                 pos = updated
                 txf_side, twn_side = ("買", "賣") if check["action"] == "buy" else ("賣", "買")

@@ -43,6 +43,7 @@ TOL = {
     "win_rate": (0.03, 0.08),        # 勝率 ±3pp warn、±8pp fail
     "cum_pnl": (0.005, 0.015),       # 累計 P&L ±0.5% warn、±1.5% fail
     "z": (0.5, 1.5),                 # Z ±0.5 warn、±1.5 fail
+    "spread": (0.005, 0.02),         # log 價差 ±0.5% warn、±2% fail
     "position": ("exact", "exact"),  # 部位必須一致
     "quote_age": (120, 3600),        # quote.json 秒數
 }
@@ -79,14 +80,16 @@ def load_signal() -> dict:
 
 # ---------------------------------------------------------------- ground truth
 def recompute_summary(trades: list[dict]) -> dict:
-    if not trades:
+    # 只算「已平倉」的交易（開倉事件 exit_ts 為空，2026-12-25 起存在）
+    closed = [t for t in trades if t.get("exit_ts")]
+    if not closed:
         return {"trades": 0, "win_rate": None, "cum_pnl": 0.0}
-    pnls = [float(t["pnl"]) for t in trades if t.get("pnl") not in (None, "")]
+    pnls = [float(t["pnl"]) for t in closed if t.get("pnl") not in (None, "")]
     if not pnls:
-        return {"trades": len(trades), "win_rate": None, "cum_pnl": 0.0}
+        return {"trades": len(closed), "win_rate": None, "cum_pnl": 0.0}
     wins = [p for p in pnls if p > 0]
     return {
-        "trades": len(trades),
+        "trades": len(closed),
         "win_rate": len(wins) / len(pnls),
         "cum_pnl": sum(pnls),
     }
@@ -201,14 +204,44 @@ def _unknown(name: str, reported, truth, reason: str) -> dict:
             "delta": None, "result": "unknown", "note": reason}
 
 
-def _replay_checks(position: dict, signal: dict, reference: dict) -> list[dict]:
-    return [
-        _unknown("position", position.get("state"), None,
-                 "已完成交易 CSV 不含開倉事件，無法獨立核對目前部位"),
-        *(_unknown(name, signal.get(name), reference.get(name),
-                   "缺少同時點、同合約及同策略版本的輸入；K 線僅為參考")
-          for name in ("z", "spread")),
-    ]
+def _replay_checks(position: dict, signal: dict, reference: dict, trades: list[dict]) -> list[dict]:
+    checks: list[dict] = []
+
+    # position：paper_trades.csv 的開倉事件（exit_ts 空）vs position.json
+    open_entries = [t for t in trades if t.get("entry_ts") and not t.get("exit_ts")]
+    reported_state = position.get("state")
+    if open_entries:
+        last_open = max(open_entries, key=lambda t: t["entry_ts"])
+        recomputed = f"open:{last_open['dir']}"
+        ok = reported_state == last_open["dir"]
+        checks.append({
+            "item": "position", "report": reported_state, "recomputed": recomputed,
+            "delta": 0 if ok else 1, "result": "pass" if ok else "fail",
+            "note": f"開倉事件 {last_open['entry_ts']} dir={last_open['dir']}"
+                   f"（{'一致' if ok else '與 position.json 不一致'}）",
+        })
+    elif reported_state in ("flat", None):
+        checks.append({"item": "position", "report": reported_state, "recomputed": "flat",
+                       "delta": 0, "result": "pass",
+                       "note": "無開倉事件且 position.json 為 flat"})
+    else:
+        checks.append(_unknown("position", reported_state, None,
+                               f"無開倉事件紀錄（paper_trades.csv 缺 entry）"))
+
+    # z / spread：第二軌 asof 與 signal ts 同一天才比對；否則如實標 unknown
+    signal_day = (signal.get("ts") or "")[:10]
+    ref_day = (reference.get("asof") or "")[:10]
+    for name in ("z", "spread"):
+        rep, ref = signal.get(name), reference.get(name)
+        if rep is None or ref is None:
+            checks.append(_unknown(name, rep, ref, "signal 或第二軌無值"))
+        elif ref_day and ref_day == signal_day:
+            checks.append(_grade(name, rep, ref, TOL[name][0], TOL[name][1]))
+        else:
+            checks.append(_unknown(name, rep, ref,
+                                   f"第二軌 asof={ref_day or '?'} 與 signal {signal_day or '?'} 不同日"
+                                   f"（1 分 K 停更或時區差異）"))
+    return checks
 
 
 def _overall_status(checks: list[dict]) -> str:
@@ -254,8 +287,8 @@ def main() -> int:
     checks.append(_grade("cum_pnl", summary.get("cum_pnl"), truth_sum["cum_pnl"],
                          TOL["cum_pnl"][0], TOL["cum_pnl"][1]))
 
-    # 2–3) 既有來源無法獨立核對開倉狀態或重播同一筆訊號。
-    checks.extend(_replay_checks(position, signal, truth_z))
+    # 2–3) 部位由開倉事件獨立核對；z/spread 同日才比對（2026-12-25 起）
+    checks.extend(_replay_checks(position, signal, truth_z, trades))
 
     # 4) 資料品質（quote.json 新鮮度）
     #    盤中：>120s warn、>3600s fail；盤前/盤後休市報價本就靜止 → skip（避免 08:00 系統性誤報）
