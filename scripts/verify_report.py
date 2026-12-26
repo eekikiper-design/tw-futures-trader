@@ -252,8 +252,22 @@ def _overall_status(checks: list[dict]) -> str:
     return "unknown"
 
 
+def _load_trading_days() -> set:
+    """TAIFEX×SGX 交集交易日（data/market_trading_dates.csv，單欄 date）。"""
+    p = ROOT / "data/market_trading_dates.csv"
+    days: set = set()
+    if p.exists():
+        with open(p, encoding="utf-8") as f:
+            next(f, None)
+            days = {line.strip() for line in f if line.strip()}
+    return days
+
+
 def _in_session(now: datetime) -> bool:
-    """是否在交易時段（日盤 08:45–13:45 / 夜盤 15:00–05:00）。"""
+    """是否在交易時段：今天必須是交易日（曆），且時鐘在日盤 08:45–13:45 / 夜盤 15:00–05:00。
+    2026-12-26 起加曆判斷：週末/假日報價靜止不再誤報（只看時鐘會把週六當交易時段）。"""
+    if now.strftime("%Y-%m-%d") not in _load_trading_days():
+        return False
     hm = now.hour * 100 + now.minute
     return (845 <= hm <= 1345) or (hm >= 1500) or (hm < 500)
 
