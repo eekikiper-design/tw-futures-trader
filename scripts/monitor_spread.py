@@ -311,13 +311,14 @@ def load_day_closes():
 
 
 def touch_heartbeat(now: str, reason="market_closed") -> None:
-    """無法評估時不可沿用上一輪訊號；保留舊參考點位。"""
+    """無法評估時不可沿用上一輪訊號；保留舊參考點位。
+    休市/評估失敗時把 spread/z 也寫 None，避免圖表顯示過期的階梯狀假訊號（2026-12-28）。"""
     try:
         res = json.loads(OUT_JSON.read_text(encoding="utf-8")) if OUT_JSON.exists() else {}
     except Exception:
         res = {}
     res["heartbeat"] = now
-    res.update(signal=None, pre_alert=False,
+    res.update(signal=None, pre_alert=False, spread=None, z=None,
                execution_check={"policy": POLICY, "mode": "PAPER", "status": "blocked", "reason": reason})
     atomic_text(OUT_JSON, json.dumps(res, ensure_ascii=False, indent=2))
 

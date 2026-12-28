@@ -147,7 +147,8 @@ def test_monitor_without_twn_depth_fail_closed(tmp_path, monkeypatch):
     monkeypatch.setattr(monitor, "OUT_JSON", path)
     monitor.touch_heartbeat(NOW.isoformat(), "evaluation_failed")
     actual = json.loads(path.read_text(encoding="utf-8"))
-    assert actual["signal"] is None and not actual["pre_alert"] and actual["z"] == 3.2
+    # 2026-12-28 起：評估失敗/休市時 spread/z 也寫 None，避免圖表顯示過期訊號
+    assert actual["signal"] is None and not actual["pre_alert"] and actual["z"] is None
     assert actual["execution_check"]["reason"] == "evaluation_failed"
 
 
