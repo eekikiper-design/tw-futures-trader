@@ -274,10 +274,11 @@ def load_baseline() -> dict:
     fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
     fx_hist = both.index.normalize().map(fx_map).values
     spread = np.log(both.txf) - np.log(both.twn) - W_COEF * np.log(fx_hist)
+    # shift(1)：baseline 排除當天收盤，與回測（backtest_*spread.py）一致，避免 look-ahead（2026-12-28）
     return {
         "asof": str(both.index[-1].date()),
-        "mean": float(spread.rolling(WINDOW).mean().iloc[-1]),
-        "std": float(spread.rolling(WINDOW).std().iloc[-1]),
+        "mean": float(spread.rolling(WINDOW).mean().shift(1).iloc[-1]),
+        "std": float(spread.rolling(WINDOW).std().shift(1).iloc[-1]),
     }
 
 
