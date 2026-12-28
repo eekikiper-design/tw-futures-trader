@@ -129,16 +129,16 @@ def query_sor_balance() -> dict:
         return {"error": f"SOR 查詢失敗：{exc}"}
 
 
-def _load_last_status() -> str:
+def _load_state() -> dict:
     try:
-        return MARGIN_STATUS.read_text(encoding="utf-8").strip()
+        return json.loads(MARGIN_STATUS.read_text(encoding="utf-8"))
     except Exception:
-        return ""
+        return {}
 
 
-def _save_last_status(status: str) -> None:
+def _save_state(state: dict) -> None:
     MARGIN_STATUS.parent.mkdir(parents=True, exist_ok=True)
-    MARGIN_STATUS.write_text(status, encoding="utf-8")
+    MARGIN_STATUS.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
 
 
 # ---------------------------------------------------------------- 載入
@@ -288,6 +288,7 @@ def main() -> int:
     ]
 
     status = "估算（未查真實帳戶）"
+    notify = {"dom_baln": None, "frn_dbaln": None, "margin_call": None}
     if args.sor:
         bal = query_sor_balance()
         if "error" in bal:
@@ -295,6 +296,8 @@ def main() -> int:
             status = "查詢失敗"
         else:
             dom, frn = bal.get("domestic", {}), bal.get("foreign", {})
+            notify["dom_baln"] = dom.get("baln")
+            notify["frn_dbaln"] = frn.get("dbaln")
             lines += [
                 "",
                 "── 雙腿分開檢核（2026-12-28 起：QBal 國內 ＋ QBalF 國外）──",
@@ -371,6 +374,8 @@ def main() -> int:
                 status = "查詢失敗"
             else:
                 eq = real["equity"]
+                notify["margin_call"] = real.get("margin_call")
+                notify["dom_baln"] = eq  # Shioaji 的國內權益（若有，覆蓋 QBal）
                 # Shioaji api.margin() 只反映「國內腿 TXF」→ 比對 txf_leg，不再用合併水位（2026-12-28）
                 gap_s = eq - r["txf_leg"]["safety"]
                 gap_i = eq - r["txf_leg"]["initial"]
@@ -399,18 +404,57 @@ def main() -> int:
     text = "\n".join(lines)
     print(text)
 
-    # 去重：狀態沒變就不重複發 Telegram（避免每 30 分發一次相同的「🔴 不足」）
-    if args.live and status in ("偏緊", "不足"):
-        last = _load_last_status()
-        if last == status:
-            print(f"\n（狀態與上次同為 {status}，略過 Telegram 避免重複）")
+    # ---- Telegram 通知（2026-12-28 擴充：A 追繳 / B 每日摘要 / C 臨界預警 / 原狀態變化）----
+    state = _load_state()
+    today = datetime.now().strftime("%Y-%m-%d")
+    msgs = []
+    queried = args.sor or args.live
+
+    # 原狀態變化（偏緊/不足 且狀態有變 → 發整份）
+    if queried and status in ("偏緊", "不足"):
+        if state.get("status") != status:
+            msgs.append(text)
+        state["status"] = status
+    elif queried and status == "足夠":
+        state["status"] = "足夠"
+
+    # A 追繳告警（margin_call > 0 → 立即發）
+    mc = notify.get("margin_call")
+    if mc is not None:
+        try:
+            mc_v = float(mc)
+        except (TypeError, ValueError):
+            mc_v = 0.0
+        if mc_v > 0:
+            if state.get("margin_call") != "yes":
+                msgs.append(f"🚨 追繳告警：margin_call = NT${fmt(mc_v)}（帳戶被追繳，請立即處理）")
+                state["margin_call"] = "yes"
         else:
-            ok = send_telegram(text)
-            print("\n已送 Telegram" if ok else "\nTelegram 未送出（無憑證）")
-            if ok:
-                _save_last_status(status)
-    elif args.live and status == "足夠":
-        _save_last_status("足夠")  # 恢復足夠後重置，未來再不足會重新通知
+            state.pop("margin_call", None)
+
+    # C 臨界預警（任一腿權益 < 原始保證金 × 1.2）
+    for leg_key, bal_key, label in (("txf_leg", "dom_baln", "國內腿 TXF"),
+                                     ("mtwn_leg", "frn_dbaln", "國外腿 TWN/MTWN")):
+        bal = notify.get(bal_key)
+        threshold = r[leg_key]["initial"] * 1.2
+        if bal is not None and bal < threshold:
+            if state.get(f"warn_{leg_key}") != "yes":
+                msgs.append(f"⚠️ 臨界預警：{label}權益 NT${fmt(bal)} 低於原始保證金×1.2（NT${fmt(threshold)}）")
+                state[f"warn_{leg_key}"] = "yes"
+        else:
+            state.pop(f"warn_{leg_key}", None)
+
+    # B 每日摘要（每天一次，08:30 後第一次執行時發整份）
+    _hm = datetime.now().hour * 60 + datetime.now().minute
+    if queried and state.get("daily") != today and _hm >= 8 * 60 + 30:
+        if text not in msgs:
+            msgs.append(text)
+        state["daily"] = today
+
+    _save_state(state)
+    for m in msgs:
+        ok = send_telegram(m)
+        print("已送 Telegram" if ok else "Telegram 未送出（無憑證）")
     return 0
 
 
