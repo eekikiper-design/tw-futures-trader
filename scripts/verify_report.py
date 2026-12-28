@@ -251,14 +251,28 @@ def _replay_checks(position: dict, signal: dict, reference: dict, trades: list[d
         checks.append(_unknown("position", reported_state, None,
                                f"無開倉事件紀錄（paper_trades.csv 缺 entry）"))
 
-    # z / spread：第二軌 asof 與 signal ts 同一天才比對；否則如實標 unknown
+    # spread / z：第二軌（1 分 K 重算）asof 與 signal ts 同一天才比對
     signal_day = (signal.get("ts") or "")[:10]
     ref_day = (reference.get("asof") or "")[:10]
-    for name in ("z", "spread"):
-        rep, ref = signal.get(name), reference.get(name)
+    same_day = bool(ref_day) and ref_day == signal_day
+    rep_sp, ref_sp = signal.get("spread"), reference.get("spread")
+    # z 的語意要跟 monitor 一致：用「進場時錨定的 baseline」（position.json entry.baseline），
+    # 而不是滾動 W10——否則換月把 std 撐大、z 被壓低（2026-12-28 對齊）。
+    entry = position.get("entry") or {}
+    eb = entry.get("baseline") or {}
+    ref_z = None
+    if ref_sp is not None and eb.get("mean") is not None and eb.get("std") is not None:
+        try:
+            ref_z = (float(ref_sp) - float(eb["mean"])) / float(eb["std"])
+        except (TypeError, ValueError, ZeroDivisionError):
+            ref_z = None
+    if ref_z is None:
+        ref_z = reference.get("z")
+
+    for name, rep, ref in (("spread", rep_sp, ref_sp), ("z", signal.get("z"), ref_z)):
         if rep is None or ref is None:
             checks.append(_unknown(name, rep, ref, "signal 或第二軌無值"))
-        elif ref_day and ref_day == signal_day:
+        elif same_day:
             checks.append(_grade(name, rep, ref, TOL[name][0], TOL[name][1]))
         else:
             checks.append(_unknown(name, rep, ref,
