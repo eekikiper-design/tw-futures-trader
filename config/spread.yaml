@@ -47,20 +47,21 @@ conversion:
   bp_to_notional: 0.0001                 # 1 bp ≈ 0.01% 名目報酬
   tracking_error_pct: "3–4%/年"           # 1:18 MTWN 對沖 vs 回測 Δs 的追蹤誤差（CODE_MAP §8.3）
 
-# ---- 回測基準（2026-12-15，換月排除 + 假 tick 清潔後，entry 2.0）------------
+# ---- 回測基準（2026-12-28 重跑，entry 2.0，shift1 baseline；12/22-24 資料已補）----
 backtest:
   entry_z: 2.0
-  full_cagr_pct: 8.37                    # 全期年化（名目，清潔後）
-  full_sharpe: 1.59
-  full_mdd_pct: -3.44                    # 最大回撤（日淨值曲線）
+  full_cagr_pct: 8.64                    # 全期年化（名目，356 筆、勝率 85%）
+  full_sharpe: 1.65
+  full_mdd_pct: -3.44                    # 最大回撤（日淨值曲線；= 保證金安全水位採用的 MDD）
   oos_start: "2025-01-01"
-  oos_bp: 2932                           # OOS 累計
-  oos_cagr_pct: 14.1
-  oos_sharpe: 2.21
-  oos_pf: 3.56
+  oos_bp: 3208                           # OOS 累計（112 筆）
+  oos_cagr_pct: 15.1
+  oos_sharpe: 2.34
+  oos_pf: 3.80
   note: >-
     換月跳空 + 近月假 tick 已清潔（detect_roll_days.py + twn_clean.py）。
-    2026 PF 4.18、2024 PF 7.02（已回到正常區間）。扣追蹤誤差後合理預期 ≈ 年化 4–5%、夏普 ~1.2。
+    2021–2026 逐年皆正報酬（PF 2.68~7.02，2026 4.83）。OOS 優於 IS（15.1% vs 7.2%），無過度擬合。
+    扣追蹤誤差後合理預期 ≈ 年化 4–5%、夏普 ~1.2。
 
 # ---- 保證金 / 資金（官方數字，2026-12-22 查證；會變動，實盤前再核對）--------
 # 來源：凱基期貨 2026/12/22 TAIFEX 一覽表、富邦期貨 2026/12/23 國外期貨一覽表
