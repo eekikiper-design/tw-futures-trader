@@ -64,9 +64,25 @@ cd tw-futures-trader
 
 ---
 
-## 五、相關檔案
+## 五、成交難易度（2026-12-28 夜盤實測）
 
-- 下單：`spf-twn/test_sor_order.py`（國外）、`scripts/txf_sell_1.py`（國內）。
+| 商品 | bid 深度 | 平倉難易 |
+|---|---|---|
+| **TWN.2701（大合約）** | **bid ×1**（僅 1 口） | ⚠️ 賣 2 口會部分成交，第 2 口要往下追價＝滑價 |
+| MTWN.2701（微合約） | bid ×10 | ✅ 深，8 口易成交 |
+| TXFA7（台指期） | 流動佳 | ✅ 1 口易成交 |
+
+**結論**：大合約 TWN 是流動性瓶頸——夜盤深度極薄。**策略可行性啟示**：對沖腿優先考慮「MTWN 微合約（1:18）」而非「大合約 TWN（1:2）」，因為微合約深度更好、滑價更小；但微合約口數多、手續費累計較高，需兩相權衡。這個要帶回回測的「成交率/滑價」模型（`replay_multi_leg.py`）驗證。
+
+## 六、對帳帳本
+
+- `reports/paper/live_hedge_journal.json`：記錄進場（2 TWN @3164＋1 TXF @37828）、出場、P&L、滑價、費用，供策略可行性回饋。
+- 平倉後由 `live_hedge_auto_exit.py` 補出場資訊＋算 P&L。
+
+## 七、相關檔案
+
+- 下單：`spf-twn/test_sor_order.py`（國外）、`spf-twn/close_twn.py`（國外平倉，部分成交補單）、`scripts/txf_sell_1.py`/`txf_buy_1.py`（國內）。
+- 自動出場：`scripts/live_hedge_auto_exit.py`（L1，已授權）。
 - 監控：`scripts/monitor_spread.py`（Z/spread）、`margin_check.py --sor`（雙腿保證金）。
 - 憑證：`.env` 的 `SJ_CA_PATH`/`SJ_CA_PASSWD`（國內）、`spf-twn/config.json`（國外）。
 - 完整 API 規格：`docs/plan/SOR_API_USAGE_MANUAL.md`。

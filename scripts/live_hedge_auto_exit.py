@@ -60,13 +60,15 @@ def _twn_bid() -> float:
     return 0.0
 
 
-def _close_foreign(bid: float) -> bool:
+def _close_foreign() -> bool:
+    """賣 2 TWN.2701（close_twn.py：吃 bid、部分成交自動補單）。"""
     r = subprocess.run(
-        [str(VENV), "test_sor_order.py", "--env", "prod", "--side", "S",
-         "--contract", "TWN.2701", "--price", f"{bid:.2f}", "--qty", "2", "--confirm"],
-        cwd=str(SPF), capture_output=True, text=True, timeout=180,
+        [str(VENV), "close_twn.py"],
+        cwd=str(SPF), capture_output=True, text=True, timeout=300,
     )
-    return "send_order 結果: True" in (r.stdout or "")
+    out = r.stdout or ""
+    print(out.strip())
+    return "CLOSE_OK" in out
 
 
 def _close_domestic() -> bool:
@@ -96,17 +98,13 @@ def main() -> int:
         return 0
 
     print(f"觸發：{reason} → 自動平倉")
-    bid = _twn_bid()
-    if bid <= 0:
-        send_telegram("⚠️ 實盤對沖自動出場觸發，但 TWN.2701 無 bid，請人工平倉！")
-        return 2
-    ok_foreign = _close_foreign(bid)
+    ok_foreign = _close_foreign()
     ok_domestic = _close_domestic()
 
     if ok_foreign and ok_domestic:
         DONE.parent.mkdir(parents=True, exist_ok=True)
         DONE.write_text(reason, encoding="utf-8")
-        send_telegram(f"✅ 實盤對沖已自動平倉（{reason}）\n賣 2 TWN.2701 @{bid:.2f}＋買 1 TXFA7")
+        send_telegram(f"✅ 實盤對沖已自動平倉（{reason}）\n賣 2 TWN.2701＋買 1 TXFA7（吃盤面）")
         print("已平倉並寫入 done 旗標")
         return 0
     send_telegram(f"⚠️ 實盤對沖自動出場部分失敗（{reason}）：foreign={ok_foreign} domestic={ok_domestic}，請人工確認！")
