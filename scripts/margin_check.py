@@ -371,22 +371,30 @@ def main() -> int:
                 status = "查詢失敗"
             else:
                 eq = real["equity"]
-                gap = r["safety_level"] - eq
+                # Shioaji api.margin() 只反映「國內腿 TXF」→ 比對 txf_leg，不再用合併水位（2026-12-28）
+                gap_s = eq - r["txf_leg"]["safety"]
+                gap_i = eq - r["txf_leg"]["initial"]
                 lines += [
                     "",
-                    f"帳戶權益：NT${fmt(eq)}",
-                    f"可用保證金：NT${fmt(real['available'])}",
-                    f"margin_call：{fmt(real['margin_call'])}",
+                    f"🇹🇼 國內腿 TXF（Shioaji 真實帳戶）：",
+                    f"  帳戶權益：NT${fmt(eq)}",
+                    f"  可用保證金：NT${fmt(real['available'])}",
+                    f"  margin_call：{fmt(real['margin_call'])}",
+                    f"  需原始保證金：NT${fmt(r['txf_leg']['initial'])}｜安全水位：NT${fmt(r['txf_leg']['safety'])}",
                 ]
-                if eq >= r["safety_level"]:
-                    lines.append(f"✅ 足夠（權益 − 安全水位 = +NT${fmt(eq - r['safety_level'])}）")
-                    status = "足夠"
-                elif eq >= r["initial_margin"]:
-                    lines.append(f"🟡 偏緊（低於安全水位，缺口 NT${fmt(gap)}；夠開倉但建議補充）")
-                    status = "偏緊"
+                if gap_s >= 0:
+                    lines.append(f"  ✅ 國內足夠（+NT${fmt(gap_s)}）")
+                    live_status = "足夠"
+                elif gap_i >= 0:
+                    lines.append(f"  🟡 國內偏緊（低於安全水位 NT${fmt(-gap_s)}，夠開倉）")
+                    live_status = "偏緊"
                 else:
-                    lines.append(f"🔴 不足（低於原始保證金，缺口 NT${fmt(gap)}，禁止開倉／需補充）")
-                    status = "不足"
+                    lines.append(f"  🔴 國內不足（低於原始保證金 NT${fmt(-gap_i)}，禁止開倉）")
+                    live_status = "不足"
+                # 與 --sor 的雙腿結果取「較差」的（不足 > 偏緊 > 足夠）
+                rank = {"足夠": 0, "偏緊": 1, "不足": 2}
+                if rank.get(live_status, 0) > rank.get(status, 0):
+                    status = live_status
 
     text = "\n".join(lines)
     print(text)
