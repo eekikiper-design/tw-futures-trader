@@ -74,7 +74,24 @@ def load_position() -> dict:
     return _load_json(ROOT / "data/sgx/position.json")
 
 
-def load_signal() -> dict:
+def load_signal(date: str | None = None) -> dict:
+    """報告日期的 signal（z/spread）。歷史報告（有 date）讀 spread_monitor.csv 該日末筆；
+    無 date（即時檢核）讀 signal.json。2026-12-28 起：避免用「今天的 signal」去對照歷史報告。"""
+    if date:
+        mon = ROOT / "data/sgx/spread_monitor.csv"
+        if mon.exists():
+            with open(mon, encoding="utf-8") as f:
+                rows = [r for r in csv.DictReader(f) if (r.get("ts") or "").startswith(date)]
+            if rows:
+                last = rows[-1]
+
+                def _f(x):
+                    try:
+                        return float(x)
+                    except (TypeError, ValueError):
+                        return None
+                return {"ts": last.get("ts", ""), "z": _f(last.get("z")),
+                        "spread": _f(last.get("spread"))}
     return _load_json(ROOT / "reports/sgx/spread_signal.json")
 
 
@@ -107,8 +124,9 @@ def _read_1min(files: list[Path], col: str) -> pd.Series:
     return out[~out.index.duplicated(keep="last")].sort_index()
 
 
-def recompute_z() -> dict:
-    """從原始 1 分 K 重算最新 Z / 價差（第二軌，不走 spread_monitor.csv）。"""
+def recompute_z(asof_date: str | None = None) -> dict:
+    """從原始 1 分 K 重算 Z / 價差（第二軌，不走 spread_monitor.csv）。
+    asof_date 給定時只取到該日 23:59，重算那天的收盤 Z（供歷史報告同日比對）。"""
     try:
         txf = _read_1min([ROOT / "data/intraday/TXF_1min_ext.csv",
                           ROOT / "data/intraday/TXF_1min.csv"], "time")
@@ -123,6 +141,11 @@ def recompute_z() -> dict:
     # 排除凌晨盤（TWN 00:00–05:15 屬前一日夜盤）
     m = ~((twn.index.hour < 5) | ((twn.index.hour == 5) & (twn.index.minute < 15)))
     twn = twn[m]
+
+    if asof_date:
+        cutoff = pd.Timestamp(asof_date + " 23:59:59")
+        txf = txf[txf.index <= cutoff]
+        twn = twn[twn.index <= cutoff]
 
     # 換月日排除
     fm_path = ROOT / "data/sgx/twn/twn_frontmonth.csv"
@@ -284,10 +307,10 @@ def main() -> int:
     trades = load_trades()
     summary = load_summary()
     position = load_position()
-    signal = load_signal()
+    signal = load_signal(args.date)
     truth_sum = recompute_summary(trades)
     try:
-        truth_z = recompute_z()
+        truth_z = recompute_z(args.date)
     except (IndexError, KeyError, TypeError, ValueError):
         truth_z = {}
     quality = recompute_quality()

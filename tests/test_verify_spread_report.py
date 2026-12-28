@@ -12,10 +12,10 @@ def test_report_cannot_pass_without_entry_exit_and_same_input_replay(tmp_path, m
     monkeypatch.setattr(verify_report, "load_trades", lambda: [])
     monkeypatch.setattr(verify_report, "load_summary", lambda: {"trades": 0, "cum_pnl": 0})
     monkeypatch.setattr(verify_report, "load_position", lambda: {"state": "long"})
-    monkeypatch.setattr(verify_report, "load_signal", lambda: {
+    monkeypatch.setattr(verify_report, "load_signal", lambda d=None: {
         "ts": "2026-12-18T22:32:00", "z": 2, "spread": .1,
     })
-    monkeypatch.setattr(verify_report, "recompute_z", lambda: {
+    monkeypatch.setattr(verify_report, "recompute_z", lambda d=None: {
         "asof": "2026-12-18T22:25:00", "z": 2, "spread": .1,
     })
     monkeypatch.setattr(verify_report, "recompute_quality", lambda: {
@@ -42,10 +42,10 @@ def test_position_passes_with_matching_entry_event(tmp_path, monkeypatch):
     ])
     monkeypatch.setattr(verify_report, "load_summary", lambda: {"trades": 0, "cum_pnl": 0})
     monkeypatch.setattr(verify_report, "load_position", lambda: {"state": "short"})
-    monkeypatch.setattr(verify_report, "load_signal", lambda: {
+    monkeypatch.setattr(verify_report, "load_signal", lambda d=None: {
         "ts": "2026-12-18T22:32:00", "z": None, "spread": None,
     })
-    monkeypatch.setattr(verify_report, "recompute_z", lambda: {})
+    monkeypatch.setattr(verify_report, "recompute_z", lambda d=None: {})
     monkeypatch.setattr(verify_report, "recompute_quality", lambda: {
         "quote_age_sec": None, "log_errors": 0,
     })
@@ -66,8 +66,8 @@ def test_position_fails_when_entry_event_mismatches(tmp_path, monkeypatch):
     ])
     monkeypatch.setattr(verify_report, "load_summary", lambda: {"trades": 0, "cum_pnl": 0})
     monkeypatch.setattr(verify_report, "load_position", lambda: {"state": "long"})
-    monkeypatch.setattr(verify_report, "load_signal", lambda: {"ts": "", "z": None, "spread": None})
-    monkeypatch.setattr(verify_report, "recompute_z", lambda: {})
+    monkeypatch.setattr(verify_report, "load_signal", lambda d=None: {"ts": "", "z": None, "spread": None})
+    monkeypatch.setattr(verify_report, "recompute_z", lambda d=None: {})
     monkeypatch.setattr(verify_report, "recompute_quality", lambda: {
         "quote_age_sec": None, "log_errors": 0,
     })
