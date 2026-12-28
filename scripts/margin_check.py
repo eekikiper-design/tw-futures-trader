@@ -51,11 +51,13 @@ def _parse_task_result(text: str) -> list[dict]:
 
 
 def query_sor_balance() -> dict:
-    """SOR QBal（國內權益數查詢）——不需簽章、只讀。
+    """SOR 雙腿權益查詢（不需簽章、只讀）——2026-12-28 起分開查：
 
-    回傳 BALN（帳戶權益）、EXAMT（可動用餘額）、IMAMT（原始保證金）、
-    MMAMT（維持保證金）、ACBAL（本日餘額）、UNPL（未平倉損益）。
-    2026-12-24 起用（work_id 出自 SDK「參考範例_SorApiCSTester查詢.pdf」）。
+    - QBal（國內）：BALN 帳戶權益／EXAMT 可動用餘額／IMAMT 原始保證金／ACBAL 本日餘額
+    - QBalF（國外）：DBALN 本日權益／DBALNE 可委託額／DTIMMRG 部位保金／DWARN 風險係數
+
+    回傳 {"domestic": {...}, "foreign": {...}} 或 {"error": ...}。
+    work_id 出自 SDK「參考範例_SorApiCSTester查詢.pdf」。
     """
     spf_dir = ROOT.parent / "spf-twn"
     if not (spf_dir / "PySorClient.py").exists():
@@ -82,6 +84,9 @@ def query_sor_balance() -> dict:
         if not accs:
             return {"error": "SOR 無可用帳戶"}
         acc = accs[0]
+        out = {}
+
+        # 1) QBal 國內權益數
         client._last_task_result = ""
         sent = client.send_task_request(
             "QBal", [("bkno", acc.bkno), ("ivac", acc.ivac), ("MCODE", "NTX")])
@@ -92,14 +97,31 @@ def query_sor_balance() -> dict:
             return {"error": f"QBal 無結果（raw {len(raw)} bytes）"}
         row = rows[0]
 
-        def num(k):
+        def num(row_, k):
             try:
-                return float(row.get(k, "").strip())
+                return float(row_.get(k, "").strip())
             except (ValueError, AttributeError):
                 return None
-        return {"baln": num("BALN"), "examt": num("EXAMT"), "imamt": num("IMAMT"),
-                "mmamt": num("MMAMT"), "acbal": num("ACBAL"), "unpl": num("UNPL"),
-                "acno": row.get("ACNO"), "time": row.get("QTIME")}
+        out["domestic"] = {"baln": num(row, "BALN"), "examt": num(row, "EXAMT"),
+                           "imamt": num(row, "IMAMT"), "mmamt": num(row, "MMAMT"),
+                           "acbal": num(row, "ACBAL"), "unpl": num(row, "UNPL"),
+                           "acno": row.get("ACNO"), "time": row.get("QTIME")}
+
+        # 2) QBalF 國外權益數（取 NTD 列；空幣別列為約當台幣彙整）
+        client._last_task_result = ""
+        sent = client.send_task_request(
+            "QBalF", [("bkno", acc.bkno), ("ivac", acc.ivac), ("CURRENCY", "ALL")])
+        await asyncio.sleep(4)
+        raw = client._last_task_result
+        rows = _parse_task_result(raw)
+        if not sent or not rows:
+            return {**out, "foreign": {"note": "QBalF 無結果（海期帳戶未入金？）"}}
+        row = next((r for r in rows if r.get("CURRENCY") == "NTD"), rows[0])
+        out["foreign"] = {"dbaln": num(row, "DBALN"), "dbalne": num(row, "DBALNE"),
+                          "dbalnc": num(row, "DBALNC"), "dtimmrg": num(row, "DTIMMRG"),
+                          "dwarn": num(row, "DWARN"), "dadamt": num(row, "DADAMT"),
+                          "acno": row.get("ACNO"), "time": row.get("QTIME")}
+        return out
 
     try:
         return asyncio.run(_run())
@@ -157,16 +179,29 @@ def compute(cfg: dict, prices: dict) -> dict | None:
         return None
     txf_notional = float(txf) * inst["txf_multiplier_twd"]
     mtwn_notional = float(mtwn) * inst["mtwn_multiplier_usd"] * float(fx) * 18
-    initial_margin = mg["txf_initial_twd"] + mg["mtwn_initial_twd"] * 18
-    maintenance = initial_margin * mg["maintenance_ratio"]
-    mdd_amount = mg["mdd_pct"] * txf_notional
-    buffer = initial_margin * mg["safety_buffer_ratio"]
-    safety_level = initial_margin + mdd_amount + buffer
+    # 雙腿分拆（2026-12-28）：國內 TXF 腿與國外 MTWN 腿各自算保證金＋MDD＋緩衝。
+    # MDD 總額維持原定義（mdd_pct × TXF 名目），依兩腿名目比例分拆，總水位與舊版一致。
+    mdd_total = mg["mdd_pct"] * txf_notional
+    txf_share = txf_notional / (txf_notional + mtwn_notional)
+    txf_initial = mg["txf_initial_twd"]
+    mtwn_initial = mg["mtwn_initial_twd"] * 18
+    txf_mdd = mdd_total * txf_share
+    mtwn_mdd = mdd_total * (1 - txf_share)
+    txf_buffer = txf_initial * mg["safety_buffer_ratio"]
+    mtwn_buffer = mtwn_initial * mg["safety_buffer_ratio"]
+    initial_margin = txf_initial + mtwn_initial
     return {
         "txf": float(txf), "mtwn": float(mtwn), "fx": float(fx),
         "txf_notional": txf_notional, "mtwn_notional": mtwn_notional,
-        "initial_margin": initial_margin, "maintenance": maintenance,
-        "mdd_amount": mdd_amount, "buffer": buffer, "safety_level": safety_level,
+        "initial_margin": initial_margin,
+        "maintenance": initial_margin * mg["maintenance_ratio"],
+        "mdd_amount": txf_mdd + mtwn_mdd,
+        "buffer": txf_buffer + mtwn_buffer,
+        "safety_level": initial_margin + txf_mdd + mtwn_mdd + txf_buffer + mtwn_buffer,
+        "txf_leg": {"initial": txf_initial, "mdd": txf_mdd, "buffer": txf_buffer,
+                     "safety": txf_initial + txf_mdd + txf_buffer},
+        "mtwn_leg": {"initial": mtwn_initial, "mdd": mtwn_mdd, "buffer": mtwn_buffer,
+                      "safety": mtwn_initial + mtwn_mdd + mtwn_buffer},
     }
 
 
@@ -226,7 +261,7 @@ def fmt(x, nd=0):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--live", action="store_true", help="Shioaji 登入查真實帳戶保證金")
-    ap.add_argument("--sor", action="store_true", help="SOR QBal 查國內權益數（不需簽章，只讀）")
+    ap.add_argument("--sor", action="store_true", help="SOR QBal+QBalF 雙腿分開查權益（不需簽章，只讀）")
     args = ap.parse_args()
 
     cfg = load_config()
@@ -247,33 +282,78 @@ def main() -> int:
         f"最大回撤金額：NT${fmt(r['mdd_amount'])}（MDD {cfg['margin']['mdd_pct']*100:.2f}% × 名目）",
         f"追繳/跳空緩衝：NT${fmt(r['buffer'])}",
         f"── 安全水位：NT${fmt(r['safety_level'])} ──",
+        "",
+        f"分腿：TXF 原始 NT${fmt(r['txf_leg']['initial'])}／水位 NT${fmt(r['txf_leg']['safety'])}｜"
+        f"MTWN×18 原始 NT${fmt(r['mtwn_leg']['initial'])}／水位 NT${fmt(r['mtwn_leg']['safety'])}",
     ]
 
     status = "估算（未查真實帳戶）"
     if args.sor:
         bal = query_sor_balance()
         if "error" in bal:
-            lines.append("\n⚠️ SOR QBal 查詢失敗：" + bal["error"])
+            lines.append("\n⚠️ SOR 查詢失敗：" + bal["error"])
             status = "查詢失敗"
         else:
+            dom, frn = bal.get("domestic", {}), bal.get("foreign", {})
             lines += [
                 "",
-                f"SOR 權益數（QBal {bal['acno']} @ {bal['time']}）：",
-                f"  帳戶權益 BALN：NT${fmt(bal['baln'])}",
-                f"  可動用餘額 EXAMT：NT${fmt(bal['examt'])}",
-                f"  原始保證金 IMAMT：NT${fmt(bal['imamt'])}",
-                f"  本日餘額 ACBAL：NT${fmt(bal['acbal'])}",
+                "── 雙腿分開檢核（2026-12-28 起：QBal 國內 ＋ QBalF 國外）──",
             ]
-            if bal["baln"] is not None:
-                if bal["baln"] >= r["safety_level"]:
-                    lines.append(f"✅ 足夠（SOR 權益 − 安全水位 = +NT${fmt(bal['baln'] - r['safety_level'])}）")
-                    status = "足夠"
-                elif bal["baln"] >= r["initial_margin"]:
-                    lines.append(f"🟡 偏緊（SOR 權益低於安全水位，缺口 NT${fmt(r['safety_level'] - bal['baln'])}）")
-                    status = "偏緊"
+            verdicts = []
+            # 國內腿（TXF）：BALN vs txf_leg
+            if dom.get("baln") is None:
+                lines.append("⚠️ 國內 QBal 無資料")
+            else:
+                gap_s = dom["baln"] - r["txf_leg"]["safety"]
+                gap_i = dom["baln"] - r["txf_leg"]["initial"]
+                lines += [
+                    "",
+                    f"🇹🇼 國內腿 TXF（QBal {dom.get('acno')} @ {dom.get('time')}）：",
+                    f"  帳戶權益 BALN：NT${fmt(dom['baln'])}｜可動用 EXAMT：NT${fmt(dom['examt'])}",
+                    f"  需原始保證金：NT${fmt(r['txf_leg']['initial'])}｜安全水位：NT${fmt(r['txf_leg']['safety'])}",
+                ]
+                if gap_s >= 0:
+                    lines.append(f"  ✅ 國內足夠（+NT${fmt(gap_s)}）")
+                    verdicts.append("pass")
+                elif gap_i >= 0:
+                    lines.append(f"  🟡 國內偏緊（低於安全水位 NT${fmt(-gap_s)}，夠開倉）")
+                    verdicts.append("warn")
                 else:
-                    lines.append(f"🔴 不足（SOR 權益低於原始保證金，缺口 NT${fmt(r['initial_margin'] - bal['baln'])}，禁止開倉）")
-                    status = "不足"
+                    lines.append(f"  🔴 國內不足（低於原始保證金 NT${fmt(-gap_i)}，禁止開倉）")
+                    verdicts.append("fail")
+            # 國外腿（MTWN）：DBALN vs mtwn_leg
+            if frn.get("dbaln") is None:
+                note = frn.get("note") or "QBalF 無資料（海期帳戶未入金？）"
+                lines.append(f"\n🌏 國外腿 TWN/MTWN：⚠️ {note}")
+                verdicts.append("fail")
+            else:
+                gap_s = frn["dbaln"] - r["mtwn_leg"]["safety"]
+                gap_i = frn["dbaln"] - r["mtwn_leg"]["initial"]
+                lines += [
+                    "",
+                    f"🌏 國外腿 TWN/MTWN（QBalF {frn.get('acno')} @ {frn.get('time')}）：",
+                    f"  本日權益 DBALN：NT${fmt(frn['dbaln'])}｜可委託額 DBALNE：NT${fmt(frn['dbalne'])}｜部位保金 DTIMMRG：NT${fmt(frn['dtimmrg'])}",
+                    f"  需原始保證金：NT${fmt(r['mtwn_leg']['initial'])}（US$1,210×18×FX）｜安全水位：NT${fmt(r['mtwn_leg']['safety'])}",
+                ]
+                if gap_s >= 0:
+                    lines.append(f"  ✅ 國外足夠（+NT${fmt(gap_s)}）")
+                    verdicts.append("pass")
+                elif gap_i >= 0:
+                    lines.append(f"  🟡 國外偏緊（低於安全水位 NT${fmt(-gap_s)}，夠開倉）")
+                    verdicts.append("warn")
+                else:
+                    lines.append(f"  🔴 國外不足（低於原始保證金 NT${fmt(-gap_i)}，禁止開倉）")
+                    verdicts.append("fail")
+            lines.append("")
+            if "fail" in verdicts:
+                lines.append("🔴 整體：至少一腿不足（禁止開倉／需補足）")
+                status = "不足"
+            elif "warn" in verdicts:
+                lines.append("🟡 整體：有腿偏緊（夠開倉但建議補充）")
+                status = "偏緊"
+            else:
+                lines.append("✅ 整體：雙腿都足夠")
+                status = "足夠"
     if args.live:
         # 交易時段才查真實帳戶（非交易時段/週末略過，避免每 30 分打爆 Shioaji 額度）
         _now = datetime.now()
