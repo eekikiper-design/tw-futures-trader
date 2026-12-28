@@ -24,10 +24,12 @@
 | TWN 大富台 | US$12,210／11,100（SGX 12/21） | USD 40/點 |
 | MTWN 微富台 | US$1,210／1,100 | USD 4/點 |
 
-- 一單位原始保證金 ≈ **NT$142.3萬**。
+- 一單位原始保證金 ≈ **NT$142.3萬**（TXF 70.1萬 ＋ MTWN×18 72.2萬）。
 - **安全水位 ≈ NT$196.9萬**（原始＋MDD 3.44%×名目＋20% 緩衝；使用者定案）。
-- 帳戶現況：SOR QBal 權益 **NT$51,000**（約定轉帳已完成，**下周入金**）。
-- 檢核：`margin_check.py --sor`（QBal）／`--live`（Shioaji）。
+- **雙腿分開檢核（2026-12-28 起）**：QBal 國內 95.1萬 ✅；QBalF 國外 **60萬 ⚠️ 低於原始 72.2萬 → 海期腿開不了倉**。
+- 檢核：`margin_check.py --sor`（QBal＋QBalF 雙腿）／`--live`（Shioaji）。
+
+> 回測基準（2026-12-28 重跑）：全期 CAGR 8.64%／Sharpe 1.65／MDD -3.44%；OOS 15.1%／2.34／PF 3.80。baseline 已修 shift1（除 look-ahead）。詳見 [CHANGELOG_2026-12-28.md](plan/CHANGELOG_2026-12-28.md)。
 
 ## 三、海期簽章（Cubic.CSTC）——最大待辦
 
