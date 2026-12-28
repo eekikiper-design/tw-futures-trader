@@ -64,8 +64,10 @@ def health_issue(signal: dict, now: datetime) -> str | None:
         # 舊邏輯把 status!=ready 一律當常態，導致整夜斷線沒告警。
         if check.get("status") != "ready":
             reason = check.get("reason", "")
-            if reason in ("evaluation_failed", "sgx_exchange_depth_unavailable",
-                          "baseline_unavailable"):
+            # 只有 market_closed（休市/換場）是常態；其餘 blocked 原因都是監控故障 → 告警。
+            # 2026-12-28 教訓：held_contract_depth_unavailable 持續整天沒告警，
+            # 導致 signal 無價 → 保證金檢核「未能完成」。
+            if reason and reason != "market_closed":
                 return f"evaluation_blocked:{reason}"
             return None
         evaluated = _taipei_time(check["evaluated_at"])
