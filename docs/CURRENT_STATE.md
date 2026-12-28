@@ -31,15 +31,17 @@
 
 > 回測基準（2026-12-28 重跑）：全期 CAGR 8.64%／Sharpe 1.65／MDD -3.44%；OOS 15.1%／2.34／PF 3.80。baseline 已修 shift1（除 look-ahead）。詳見 [CHANGELOG_2026-12-28.md](plan/CHANGELOG_2026-12-28.md)。
 
-## 三、海期簽章（Cubic.CSTC）——最大待辦
+## 三、海期簽章（Cubic.CSTC）——✅ 已解決（2026-12-28）
 
 | 項目 | 狀態 |
 |---|---|
 | 根因 | 2016 DLL 只認舊式登錄型憑證庫；這台 Win11 用 CNG 庫 → LoadCert ERR_CertStore |
-| 解法 | ✅ .NET 簽章替代已上線（`spf-twn/sign_helper.exe`：CNG 憑證→UTF-16LE→CryptSignMessage（attached/MD5/憑證內嵌）→無換行 base64） |
-| 送單流 | ✅ 訂單到得了驗章端（FrfOrd 有回報） |
-| 剩餘 | ⛔ 驗章端回 **rcode=8042「錯誤的檔案(PKCS7)格式」**（簽章是合法 PKCS7，openssl 通過）→ **待券商/全景原廠給規格** |
-| 另一待問 | **99QB「超過交易額度上限」**（帳戶海期額度） |
+| 解法 | ✅ .NET 簽章替代（`spf-twn/sign_helper.exe`：CNG 憑證→UTF-16LE→CryptSignMessage（attached/MD5/憑證內嵌）→無換行 base64） |
+| 8042 簽章 | ✅ **已過**：新單回「新單 1 口OK」、委託書號 940040（2026-12-28 實測） |
+| 99QB 額度 | ✅ **已解**：台/海各 100 萬（使用者調整後不再拒） |
+| 全鏈路 | ✅ 新單（FrfNew）＋刪單（FrfChgQty）＋簽章＋額度 全通；測試單 940040 已刪除（「刪 1 口成功」） |
+
+> 剩餘實盤關卡：國外保證金 60 萬 < 原始 72.2 萬（待入金）＋L3 人核准首筆。
 
 ## 四、監控與自動化
 
