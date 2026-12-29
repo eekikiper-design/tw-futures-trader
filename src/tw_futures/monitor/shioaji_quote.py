@@ -21,6 +21,7 @@ from .executable import Book, Contract, TAIPEI, active_months
 # 與 monitor_spread.py 一致的常數
 BID_STALE_SEC = 60          # TXF bid/ask 停滯秒數 → 重新訂閱
 MDC_STALE_SEC = 60          # quote.json 過期秒數 → yfinance 回退
+STALE_RELOGIN_SEC = 300     # TXF 報價連續停滯 > 5 分鐘 → 整會話重登（自癒半死會話）
 
 # MDC 橋接檔（spf-twn/twn_quote.py 寫入）；預設 workspace/spf-twn/quote.json
 # 注意：本檔在 src/tw_futures/monitor/，要往上 4 層才到 workspace（default-workspace）。
@@ -62,6 +63,7 @@ class ShioajiMdcQuoteSource(QuoteSource):
         self._fx_daily = None
         self._fx_attempted = None
         self._last_resub = {}
+        self._stale_since = None  # TXF 報價開始停滯的時間（自癒用）
 
     # ------------------------------------------------------------------ 啟動
     def start(self) -> None:
@@ -105,6 +107,22 @@ class ShioajiMdcQuoteSource(QuoteSource):
         b = books.get(front)
         if b and not (0 <= (now_dt - b.ts).total_seconds() <= BID_STALE_SEC and 0 < b.bid <= b.ask):
             b = None
+
+        # 自癒（2026-12-29）：TXF 報價連續停滯 > STALE_RELOGIN_SEC → 整會話重登。
+        # 修「訂閱仍在但資料不進來」的半死會話（重複發生：12/28×2、12/29）。
+        if b is None:
+            if self._stale_since is None:
+                self._stale_since = now_dt
+            elif (now_dt - self._stale_since).total_seconds() >= STALE_RELOGIN_SEC:
+                print(f"TXF 報價停滯 {(now_dt - self._stale_since).total_seconds():.0f}s → 重登",
+                      file=sys.stderr)
+                if self._relogin():
+                    self._subscribed.clear()
+                    self._txf_latest.clear()
+                    self._update_subscriptions(now_dt)
+                self._stale_since = None
+        else:
+            self._stale_since = None
 
         return Quote(
             txf_bid=b.bid if b else None,
