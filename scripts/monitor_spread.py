@@ -559,7 +559,10 @@ def run_monitor(args) -> int:
         with open(OUT_CSV, "a", encoding="utf-8") as f:
             f.write(",".join("" if v is None else str(v) for v in ref.values()) + "\n")
 
-        print(f"[{now}] 參考 TXF={txf_mid:.0f} TWN={twn_price:.1f} Z={z:+.2f}｜PAPER {check['status']}")
+        txfs = "—" if txf_mid is None else f"{txf_mid:.0f}"
+        twns = "—" if twn_price is None else f"{twn_price:.1f}"
+        zs = "—" if z is None else f"{z:+.2f}"
+        print(f"[{now}] 參考 TXF={txfs} TWN={twns} Z={zs}｜PAPER {check['status']}")
 
     if args.once:
         step()
