@@ -419,9 +419,15 @@ def paper_holding_periods(trades):
 
 
 def main() -> int:
-    mean, std = load_baseline()
-    both, spread, z, ma_5min, txf_n, twn_n, txf_base, twn_twd_base = load_5min(mean, std)
     pos, sig, summ, trades = load_paper()
+    mean, std = load_baseline()
+    # A（2026-12-30）：有持倉時，Z 用「進場錨定 baseline」，與 monitor 平倉判準一致；
+    # 否則沿用歷史滾動 W10 baseline。避免圖表 Z 與持倉 Z 兩把尺。
+    entry = pos.get("entry") or {}
+    eb = entry.get("baseline") or {}
+    if pos.get("state") != "flat" and eb.get("mean") is not None and eb.get("std") is not None:
+        mean, std = float(eb["mean"]), float(eb["std"])
+    both, spread, z, ma_5min, txf_n, twn_n, txf_base, twn_twd_base = load_5min(mean, std)
 
     # 序列轉 lightweight-charts 格式（分鐘級需用 UNIX 時間戳「秒」，不能用字串）
     # 固定顯示「交易所時間（Asia/Taipei）」：把台灣牆鐘「當成 UTC」存 epoch，
