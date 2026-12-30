@@ -120,10 +120,22 @@ def evaluate(contracts, books, baseline_stats, pos, fx, now, *, entry_z, exit_re
         if entry.get("policy") != POLICY or not all(entry.get(k) is not None for k in ("txf_code", "twn_code", "baseline", "z", "spread")):
             return blocked("legacy_position_requires_reconciliation")
         result["pair"] = [entry["txf_code"], entry["twn_code"]]
-        a, b = (next((c for c in contracts if c.root == root and c.code == code and c.expiry > now), None)
-                for root, code in zip(("TXF", "TWN"), result["pair"]))
+        a = next((c for c in contracts if c.root == "TXF" and c.code == entry["txf_code"] and c.expiry > now), None)
+        b = next((c for c in contracts if c.root == "TWN" and c.code == entry["twn_code"] and c.expiry > now), None)
+        # 換月（2026-12-30）：entry 契約已到期 → 改找該根的 active 近月，避免 b=None 崩潰
+        if a is None or b is None:
+            if a is None:
+                aa = active_months(contracts, "TXF", now)
+                a = aa[0] if aa else None
+            if b is None:
+                bb = active_months(contracts, "TWN", now)
+                b = bb[0] if bb else None
+            if a is not None and b is not None:
+                result["pair"] = [a.code, b.code]
+        if a is None or b is None:
+            return blocked("held_contract_depth_unavailable")
         c = next((c for c in contracts if c.root == "MTWN" and c.month == b.month and c.expiry > now), None)
-        if a is None or b is None or c is None or not valid(a) or not valid(b) or not valid(c) or not synchronized(a, b):
+        if c is None or not valid(a) or not valid(b) or not valid(c) or not synchronized(a, b):
             return blocked("held_contract_depth_unavailable")
         stats = entry["baseline"]  # compare exit Z against the same scale as entry Z
     else:
