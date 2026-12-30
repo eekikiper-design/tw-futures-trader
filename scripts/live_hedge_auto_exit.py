@@ -19,7 +19,7 @@ SPF = ROOT.parent / "spf-twn"
 SIGNAL = ROOT / "reports/sgx/spread_signal.json"
 TWN_DEPTH = ROOT / "data/sgx/twn_depth.json"
 DONE = ROOT / "reports/paper/live_hedge_exit_done.txt"
-EXIT_Z = 2.0
+EXIT_Z = 2.5            # 出場：Z ≤ 2.5 平倉（2026-12-30 改：極端事件提前鎖利）
 STOP_SPREAD = 1.6367
 VENV = ROOT / ".venv" / "Scripts" / "python.exe"
 
