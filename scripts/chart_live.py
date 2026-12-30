@@ -344,41 +344,30 @@ def load_baseline():
 
 
 def load_5min(mean, std):
-    """載入 5 分鐘價差 + Z（近 2 週）。"""
+    """載入 5 分鐘價差 + Z（近 2 週）——改讀 spread_monitor.csv（即時、與監控同源）。
+
+    2026-12-30：原讀「每日批次抓的 1 分 K」導致 5 分線停在昨天（twn_1min 只到 12/29）。
+    改用監控每分鐘寫的 spread_monitor.csv，線才能畫到現在，且 spread/z 與監控完全一致。
+    """
     d = BASE
-    txf = pd.concat([
-        pd.read_csv(d / "data/intraday/TXF_1min_ext.csv", parse_dates=["time"]).set_index("time")["close"],
-        pd.read_csv(d / "data/intraday/TXF_1min.csv", parse_dates=["time"]).set_index("time")["close"],
-    ]); txf = txf[~txf.index.duplicated(keep="last")].sort_index()
-    twn = pd.concat([
-        pd.read_csv(d / "data/sgx/twn/twn_1min_ext.csv", parse_dates=["ts"]).set_index("ts")["close"],
-        pd.read_csv(d / "data/sgx/twn/twn_1min.csv", parse_dates=["ts"]).set_index("ts")["close"],
-    ]); twn = twn[~twn.index.duplicated(keep="last")].sort_index()
-    m = ~((twn.index.hour < 5) | ((twn.index.hour == 5) & (twn.index.minute < 15)))
-    twn = twn[m]
-    txf5 = txf.resample("5min").last().dropna()
-    twn5 = twn.resample("5min").last().dropna()
-    both = pd.concat([txf5, twn5], axis=1, join="inner").dropna()
-    both.columns = ["txf", "twn"]
-    fx = load_fx()
-    fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
-    fx_hist = both.index.normalize().map(fx_map).values
-    spread = pd.Series(np.log(both.txf.values) - np.log(both.twn.values) - W_COEF * np.log(fx_hist), index=both.index)
-    # 10 日均線（用「全期日級」滾動，非 2 週窗；shift(1) 同回測/舊圖）
+    df = pd.read_csv(d / "data/sgx/spread_monitor.csv", parse_dates=["ts"]).set_index("ts")
+    df = df[~df.index.duplicated(keep="last")].sort_index()
+    g = df.resample("5min").last().dropna(subset=["txf_mid", "twn_price", "spread", "z"])
+    cut = g.index[-1] - pd.Timedelta(weeks=WEEKS)
+    g = g[g.index >= cut]
+    both = pd.DataFrame({"txf": g["txf_mid"].astype(float), "twn": g["twn_price"].astype(float)},
+                        index=g.index)
+    spread = g["spread"].astype(float)
+    z = g["z"].astype(float)
+    fx = g["usdtwd"].astype(float)
+    # 10 日均線（日級 rolling，shift 1）
     daily_ma = spread.resample("D").last().dropna().rolling(10).mean().shift(1)
     ma_by_day = daily_ma.to_dict()
-    # 近 2 週
-    cut = both.index[-1] - pd.Timedelta(weeks=WEEKS)
-    both = both[both.index >= cut]
-    spread = spread[spread.index >= cut]
     ma_5min = np.array([ma_by_day.get(t.normalize(), np.nan) for t in both.index])
-    z = (spread.values - mean) / std
-    # 正規化走勢（換台幣 + 重定基到 2 週窗起點）：讓 TXF / TWN 尺度可比
-    fx_hist_cut = both.index.normalize().map(fx_map).values
-    twn_twd = both.twn.values * fx_hist_cut
+    twn_twd = both.twn.values * fx.values
     txf_n = both.txf.values / both.txf.values[0]
     twn_n = twn_twd / twn_twd[0]
-    return both, spread.values, z, ma_5min, txf_n, twn_n, float(both.txf.values[0]), float(twn_twd[0])
+    return both, spread.values, z.values, ma_5min, txf_n, twn_n, float(both.txf.values[0]), float(twn_twd[0])
 
 
 def load_paper():
