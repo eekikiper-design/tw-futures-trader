@@ -1,10 +1,11 @@
 """SorBroker 單元測試：mock PySorClient，不碰真單。"""
+import json
 from types import SimpleNamespace
 
 import pytest
 
 from tw_futures.broker.base import BrokerError, OrderRejected
-from tw_futures.broker.sor import SorBroker
+from tw_futures.broker.sor import SOR_HOSTS, SorBroker
 from tw_futures.contracts import ContractSpec
 from tw_futures.models import Side
 
@@ -101,3 +102,28 @@ def test_buy_then_sell_flattens_position():
     assert broker.positions["MTWN.2701"].qty == 1
     broker.place_market_order(spec(), Side.SELL, 1, 3305.75, reduce_only=True)
     assert "MTWN.2701" not in broker.positions
+
+
+def test_sor_hosts_are_order_hosts_not_mdc():
+    # config.json 的 host（203.66.91.31:443）是 MDC 行情主機；下單主機必須是 port 6003
+    assert SOR_HOSTS["test"] == "218.32.76.112:6003"
+    assert SOR_HOSTS["prod"] == "210.59.255.56:6003"
+    assert SOR_HOSTS["prod"] != "203.66.91.31:443"
+
+
+def _cfg(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"host": "203.66.91.31:443", "user": "u", "pwd": "p"}),
+                 encoding="utf-8")
+    return str(p)
+
+
+def test_unknown_env_raises(tmp_path):
+    with pytest.raises(BrokerError, match="env 未知"):
+        SorBroker(_cfg(tmp_path), env="bogus")
+
+
+def test_prod_requires_live_flag(tmp_path, monkeypatch):
+    monkeypatch.delenv("ENABLE_LIVE_TRADING", raising=False)
+    with pytest.raises(BrokerError, match="ENABLE_LIVE_TRADING"):
+        SorBroker(_cfg(tmp_path), env="prod")

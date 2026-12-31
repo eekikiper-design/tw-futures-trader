@@ -26,11 +26,19 @@ from .base import Broker, BrokerError, OrderRejected
 FILLED_ORDER_ST = {"111"}
 REJECT_KEYWORDS = ("8042", "99qb")
 
+# SOR「下單」主機（與 test_sor_order.py 的 HOSTS 一致，port 6003）。
+# 注意：spf-twn/config.json 的 "host"（203.66.91.31:443）是 MDC 行情主機，不是下單主機；
+# 下單務必用這裡的 test/prod，勿拿 config.json 的 host 送單。
+SOR_HOSTS = {
+    "test": "218.32.76.112:6003",
+    "prod": "210.59.255.56:6003",
+}
+
 
 class SorBroker(Broker):
-    def __init__(self, config_path: str, host: Optional[str] = None,
-                 user: Optional[str] = None, pwd: Optional[str] = None,
-                 poll_timeout: float = 15.0) -> None:
+    def __init__(self, config_path: str, *, env: str = "test",
+                 host: Optional[str] = None, user: Optional[str] = None,
+                 pwd: Optional[str] = None, poll_timeout: float = 15.0) -> None:
         super().__init__()
         self._positions: Dict[str, Position] = {}
         self._poll_timeout = poll_timeout
@@ -38,11 +46,16 @@ class SorBroker(Broker):
         cfg_path = Path(config_path)
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
         spf_dir = str(cfg_path.parent)
-        host = host or cfg.get("host")
+        # 下單主機由 env 決定（config.json 的 host 是 MDC 行情主機，非下單主機）
+        host = host or SOR_HOSTS.get(env)
+        if not host:
+            raise BrokerError(f"SOR 下單 env 未知：{env}（可選 {sorted(SOR_HOSTS)}）")
+        if env == "prod" and os.environ.get("ENABLE_LIVE_TRADING", "").lower() != "true":
+            raise BrokerError("SOR 正式環境需 ENABLE_LIVE_TRADING=true（與 TXF 三道鎖對齊）")
         user = user or cfg.get("user")
         pwd = pwd or cfg.get("pwd")
-        if not host or not user or not pwd:
-            raise BrokerError("SOR config 缺 host/user/pwd")
+        if not user or not pwd:
+            raise BrokerError("SOR config 缺 user/pwd")
 
         # PySorClient 需從 spf-twn 載 DLL，且 import 需 spf-twn 在 sys.path
         sys.path.insert(0, spf_dir)

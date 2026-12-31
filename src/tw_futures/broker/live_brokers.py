@@ -21,8 +21,11 @@ def build_live_brokers(shioaji_config_path: str, sor_config_path: str) -> Tuple[
     """
     config = Config.load(shioaji_config_path)
     config.mode = "live"
+    # fail-closed：production 未開就拒絕，避免「TXF 模擬 + TWN/MTWN 真單」的單腿曝險
+    if config.shioaji_simulation:
+        raise BrokerError("LIVE 需 shioaji.production=true；否則 TXF 模擬而 TWN/MTWN 真單，會形成單腿曝險")
     session = ShioajiSession(config).connect(confirm_live=True)
     txf = ShioajiBroker(session, config)
-    twn = SorBroker(sor_config_path)
-    mtwn = SorBroker(sor_config_path)
+    twn = SorBroker(sor_config_path, env="prod")
+    mtwn = SorBroker(sor_config_path, env="prod")
     return txf, twn, mtwn
