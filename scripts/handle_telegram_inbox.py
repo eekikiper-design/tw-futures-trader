@@ -82,6 +82,7 @@ def _status_text() -> str:
 def main() -> int:
     rows = _read_jsonl(INBOX)
     outbox_dirty = False
+    processed_any = False
     new_rows = []
     for r in rows:
         if r.get("processed"):
@@ -107,8 +108,11 @@ def main() -> int:
             outbox_dirty = True
         r["processed"] = True
         r["processed_ts"] = datetime.now().isoformat()
+        processed_any = True
         new_rows.append(r)
-    if new_rows != rows:
+    # 修正：原 `if new_rows != rows` 因 dict 原地修改永遠為 False，導致 processed 從不寫回、
+    # 每 5 分鐘重複處理同一批訊息。改以 processed_any 判斷是否需寫回。
+    if processed_any:
         _write_jsonl(INBOX, new_rows)
     if outbox_dirty:
         print("已處理新指令並寫入 outbox")

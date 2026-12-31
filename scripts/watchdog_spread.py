@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -31,6 +32,8 @@ from tw_futures.monitor.executable import MAX_AGE_SEC, TAIPEI  # noqa: E402
 SIGNAL = Path("reports/sgx/spread_signal.json")
 STALE_MIN = 5  # 心跳超過 5 分鐘視為 stale
 SESSION_START_GRACE_MIN = 3  # 開盤後 3 分鐘內，容許 monitor 還沒寫出第一筆心跳
+ALERT_COOLDOWN_SEC = 1800  # 同一 issue 30 分鐘內不重複告警（止住每 5 分鐘洗版）
+ALERT_STATE = Path("data/sgx/watchdog_alert_state.json")
 
 
 def send_telegram(text: str) -> bool:
@@ -45,6 +48,20 @@ def send_telegram(text: str) -> bool:
     data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
     with urllib.request.urlopen(url, data=data, timeout=10):
         return True
+
+
+def _load_alert_state() -> dict:
+    try:
+        return json.loads(ALERT_STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_alert_state(state: dict) -> None:
+    ALERT_STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ALERT_STATE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, ALERT_STATE)
 
 
 def _taipei_time(value: str) -> datetime:
@@ -120,11 +137,21 @@ def main() -> int:
         sig = {}
     issue = health_issue(sig, now)
     if issue:
+        # 冷卻去重：同一 issue 在 ALERT_COOLDOWN_SEC 內不重複告警
+        st = _load_alert_state()
+        now_ts = time.time()
+        if issue == st.get("issue") and now_ts - st.get("last_alert", 0) < ALERT_COOLDOWN_SEC:
+            print(f"⚠️ 健康檢查未過（冷卻中，略過重複告警）：{issue}")
+            return 1
         write_health_snapshot(sig, now, issue)
         msg = f"⚠️ 價差監控未通過健康檢查：{issue}"
         print(msg)
         send_telegram(msg)
+        _save_alert_state({"issue": issue, "last_alert": now_ts})
         return 1
+    # 恢復：清除告警狀態（下次再出問題時視為「新發生」，立即告警）
+    if _load_alert_state().get("issue"):
+        _save_alert_state({})
     print("✅ 心跳及最近一次 PAPER 雙腿行情檢查通過")
     return 0
 
