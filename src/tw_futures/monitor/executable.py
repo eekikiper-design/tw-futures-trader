@@ -117,7 +117,7 @@ def evaluate(contracts, books, baseline_stats, pos, fx, now, *, entry_z, exit_re
         return abs((books[a.code].ts - books[b.code].ts).total_seconds()) <= MAX_SKEW_SEC
 
     if held:
-        if entry.get("policy") != POLICY or not all(entry.get(k) is not None for k in ("txf_code", "twn_code", "baseline", "z", "spread")):
+        if entry.get("policy") != POLICY or not all(entry.get(k) is not None for k in ("txf_code", "twn_code", "z", "spread")):
             return blocked("legacy_position_requires_reconciliation")
         result["pair"] = [entry["txf_code"], entry["twn_code"]]
         a = next((c for c in contracts if c.root == "TXF" and c.code == entry["txf_code"] and c.expiry > now), None)
@@ -137,7 +137,11 @@ def evaluate(contracts, books, baseline_stats, pos, fx, now, *, entry_z, exit_re
         c = next((c for c in contracts if c.root == "MTWN" and c.month == b.month and c.expiry > now), None)
         if c is None or not valid(a) or not valid(b) or not valid(c) or not synchronized(a, b):
             return blocked("held_contract_depth_unavailable")
-        stats = entry["baseline"]  # compare exit Z against the same scale as entry Z
+        # 出場用「即時 Z」（load_baseline 滾動），與回測一致、快進快出（2026-12-31 定案）
+        try:
+            stats = baseline(baseline_stats, now)
+        except (TypeError, ValueError, KeyError):
+            return blocked("exact_pair_baseline_unavailable")
     else:
         aa, bb, cc = (active_months(contracts, root, now) for root in ("TXF", "TWN", "MTWN"))
         if min(len(aa), len(bb)) < 2 or len(cc) < 2:
