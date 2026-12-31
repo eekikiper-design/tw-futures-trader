@@ -34,6 +34,8 @@ STALE_MIN = 5  # 心跳超過 5 分鐘視為 stale
 SESSION_START_GRACE_MIN = 3  # 開盤後 3 分鐘內，容許 monitor 還沒寫出第一筆心跳
 ALERT_COOLDOWN_SEC = 1800  # 同一 issue 30 分鐘內不重複告警（止住每 5 分鐘洗版）
 ALERT_STATE = Path("data/sgx/watchdog_alert_state.json")
+# 常態 blocked（不告警）：休市／夜盤流動性不足／換月近月資料不足
+NORMAL_BLOCKED_REASONS = {"market_closed", "no_liquid_synchronized_pair", "near_next_metadata_unavailable"}
 
 
 def send_telegram(text: str) -> bool:
@@ -81,10 +83,11 @@ def health_issue(signal: dict, now: datetime) -> str | None:
         # 舊邏輯把 status!=ready 一律當常態，導致整夜斷線沒告警。
         if check.get("status") != "ready":
             reason = check.get("reason", "")
-            # 只有 market_closed（休市/換場）是常態；其餘 blocked 原因都是監控故障 → 告警。
-            # 2026-12-28 教訓：held_contract_depth_unavailable 持續整天沒告警，
-            # 導致 signal 無價 → 保證金檢核「未能完成」。
-            if reason and reason != "market_closed":
+            # 常態（不告警）：market_closed（休市/換場）、no_liquid_synchronized_pair（夜盤流動性不足）、
+            # near_next_metadata_unavailable（換月近月資料不足）。
+            # 監控故障（告警）：evaluation_failed／深度缺檔／baseline 不可用等（2026-12-28 教訓：
+            # held_contract_depth_unavailable 持續整天沒告警會導致保證金檢核失敗）。
+            if reason and reason not in NORMAL_BLOCKED_REASONS:
                 return f"evaluation_blocked:{reason}"
             return None
         evaluated = _taipei_time(check["evaluated_at"])
