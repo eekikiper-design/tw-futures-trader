@@ -186,6 +186,28 @@ def section_2(monitor: pd.DataFrame, trades: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _live_txt() -> str:
+    """讀 live_hedge_journal.json，回傳實盤對沖狀態（取代硬編「未啟用」）。"""
+    j = _load_json(ROOT / "reports/paper/live_hedge_journal.json")
+    if not j:
+        return "未啟用（無實盤對沖紀錄）"
+    st = j.get("status", "?")
+    if st == "open":
+        d = j.get("direction", "")
+        ez = (j.get("entry") or {}).get("z")
+        return f"🔴 持倉中（{d}，進場 Z={ez}）" if ez is not None else f"🔴 持倉中（{d}）"
+    if st == "closed":
+        ex = j.get("exit") or {}
+        pnl = ex.get("pnl_est_ntd")
+        if isinstance(pnl, (int, float)):
+            sign = "+" if pnl >= 0 else "-"
+            pnl_s = f"，約 {sign}NT${abs(pnl)/10000:.1f}萬"
+        else:
+            pnl_s = ""
+        return f"⚪ 已平倉（{ex.get('reason', '')}{pnl_s}）"
+    return f"狀態：{st}"
+
+
 def section_3(position: dict, summary: dict, trades: list[dict]) -> str:
     pos = position.get("state", "flat")
     pos_txt = {"long": "🟢 做多價差（買台指期、賣富台指）",
@@ -195,7 +217,7 @@ def section_3(position: dict, summary: dict, trades: list[dict]) -> str:
     if pos != "flat" and position.get("entry"):
         e = position["entry"]
         lines.append(f"  - 進場：價差 {e.get('spread','-')}、Z={e.get('z','-')}、{e.get('ts','-')}")
-    lines.append("- 真實持倉（live）：未啟用（ENABLE_LIVE_TRADING=false）")
+    lines.append(f"- 真實持倉（live）：{_live_txt()}")
     lines.append("")
     cum = summary.get("cum_pnl")
     wr = summary.get("win_rate")
