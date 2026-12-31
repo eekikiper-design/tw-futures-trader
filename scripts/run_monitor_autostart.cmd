@@ -39,7 +39,7 @@ if errorlevel 1 start "spread-monitor" /min cmd /c "%PY% scripts\monitor_spread.
 tasklist /fi "imagename eq python.exe" 2>nul | findstr /i "publish_dashboard_history" >nul
 if errorlevel 1 start "dashboard-history" /min cmd /c "%PY% scripts\publish_dashboard_history.py --watch >logs\dashboard_history.log 2>&1"
 
-rem --- 2b) live chart HTML refresh（one-shot，每次 keep-alive 重畫 5 分系列）---
+rem --- 2b) live chart HTML refresh (one-shot, redraw 5-min series each keep-alive) ---
 "%PY%" scripts\chart_live.py >nul 2>&1
 
 netstat -ano 2>nul | findstr /c:":8791" | findstr /c:"LISTENING" >nul
