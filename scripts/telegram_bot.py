@@ -27,6 +27,7 @@ CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
 DIR = Path("data/telegram")
 INBOX = DIR / "inbox.jsonl"
 OUTBOX = DIR / "outbox.jsonl"
+KILL_PATH = Path("KILL_SWITCH")
 
 
 def api(method: str, **params):
@@ -88,7 +89,12 @@ def main() -> int:
                     "id": msg["message_id"], "chat_id": chat, "text": text,
                     "ts": datetime.now().isoformat(), "processed": False,
                 })
-                send("✅ 已收到，處理中…")
+                # 緊急中止：立即建 KILL_SWITCH（秒級，不等排程處理）
+                if any(w in text.lower() for w in ("kill", "stop", "停止", "平倉", "中止", "紧急", "緊急")):
+                    KILL_PATH.write_text(f"telegram: {text}", encoding="utf-8")
+                    send("🛑 已建 KILL_SWITCH，L1 引擎將「只平倉、不開新倉」並停機")
+                else:
+                    send("✅ 已收到，處理中…")
         except Exception as e:
             print(f"getUpdates error: {e}")
         # 2) 發回應（outbox 未送出的）→ Telegram

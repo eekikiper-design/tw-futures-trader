@@ -39,8 +39,14 @@ if errorlevel 1 start "spread-monitor" /min cmd /c "%PY% scripts\monitor_spread.
 tasklist /fi "imagename eq python.exe" 2>nul | findstr /i "publish_dashboard_history" >nul
 if errorlevel 1 start "dashboard-history" /min cmd /c "%PY% scripts\publish_dashboard_history.py --watch >logs\dashboard_history.log 2>&1"
 
+tasklist /fi "imagename eq python.exe" 2>nul | findstr /i "telegram_bot" >nul
+if errorlevel 1 start "telegram-bot" /min cmd /c "%PY% scripts\telegram_bot.py >logs\telegram_bot.log 2>&1"
+
 rem --- 2b) live chart HTML refresh (one-shot, redraw 5-min series each keep-alive) ---
 "%PY%" scripts\chart_live.py >nul 2>&1
+
+rem --- 2c) handle Telegram inbox commands (status/help; KILL handled by bot instantly) ---
+"%PY%" scripts\handle_telegram_inbox.py >nul 2>&1
 
 netstat -ano 2>nul | findstr /c:":8791" | findstr /c:"LISTENING" >nul
 if errorlevel 1 start "monitor-web-8791" /min cmd /c "%PY% -m http.server 8791 -d reports >logs\web.log 2>&1"
