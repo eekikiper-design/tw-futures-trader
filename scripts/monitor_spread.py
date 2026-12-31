@@ -445,9 +445,12 @@ def run_monitor(args) -> int:
                            (not b or b.get("z") is None or abs(s["z"]) >= abs(b["z"]))) else b
         if active and active.get("z") is not None:
             z, spread = active["z"], active["spread"]
+        elif check.get("reason") == "no_liquid_synchronized_pair":
+            # 夜盤流動性不足（無合格配對）但報價正常 → 保留中價 z/spread 供看板/CSV，
+            # 不誤傳成訊號（signal 仍為 None、不下單）。
+            pass
         else:
-            # 執行訊號 blocked（無合格配對，多半是壞報價被 liquid/valid 擋下）→
-            # 顯示/通知的 z 也應為 None，避免把未過濾的中價 z 誤傳成訊號。
+            # 其他 blocked（壞報價/缺深度）→ 中價 z 不準，設 None 避免誤傳成訊號。
             z, spread = None, None
 
         held_entry_z = (pos.get("entry") or {}).get("z")
