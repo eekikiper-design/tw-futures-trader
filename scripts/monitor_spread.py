@@ -340,9 +340,11 @@ def check_execution(quote, pos, now_dt, baseline_stats, entry_z=ENTRY_Z, exit_re
                 "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "sgx_exchange_depth_unavailable"}, None, None
     fx = quote.fx_usdtwd if quote.fx_asof and 0 <= (now_dt.date() - quote.fx_asof).days <= 4 else None
     books = {**quote.txf_books, **twn_books, **mtwn_books}
-    return evaluate((*quote.txf_contracts, *twn_cts, *mtwn_cts),
-                    books, baseline_stats, pos,
-                    fx, now_dt, entry_z=entry_z, exit_reversion=exit_reversion, stop_pct=STOP_PCT), books
+    check, execution = evaluate((*quote.txf_contracts, *twn_cts, *mtwn_cts),
+                                books, baseline_stats, pos,
+                                fx, now_dt, entry_z=entry_z, exit_reversion=exit_reversion,
+                                stop_pct=STOP_PCT)
+    return check, execution, books
 
 
 def main() -> int:
@@ -380,12 +382,12 @@ def run_monitor(args) -> int:
     if os.environ.get("ENABLE_LIVE_TRADING", "").lower() == "true":
         try:
             live_brokers = build_live_brokers("config/config.yaml", "../spf-twn/config.json")
-            print("LIVE 模式：3 腿 broker 已建立（TXF Shioaji + TWN/MTWN SOR）")
+            print("LIVE 模式：3 腿 broker 已建立（TXF Shioaji + TWN/MTWN SOR）", flush=True)
         except Exception as exc:
             print(f"LIVE broker 建立失敗：{type(exc).__name__}: {exc}", file=sys.stderr)
             live_brokers = None
 
-    print(f"目前倉位：{pos['state']}")
+    print(f"目前倉位：{pos['state']}", flush=True)
 
     last_audit = None
     pre_alerted = False  # 已在「接近門檻」狀態並通知過（debounce，跨回門檻下才重置）
