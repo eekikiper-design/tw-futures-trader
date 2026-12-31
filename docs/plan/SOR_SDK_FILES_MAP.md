@@ -47,7 +47,7 @@
 
 | work_id | 用途 | 參數 | 實測 |
 |---|---|---|---|
-| **QBal** | 國內權益數查詢 | `bkno`、`ivac`、`MCODE`（NTX=約當台幣/USX=約當美金） | ✅ 可用 |
+| **QBal** | 國內權益數查詢 | `bkno`、`ivac`、`MCODE`（NTX=台幣本位/USD=美金本位/USX=約當美金） | ✅ 可用 |
 | **QBalF** | 國外權益數查詢 | `bkno`、`ivac`、`CURRENCY`（ALL/USD/NTD/JPY/HKD） | ✅ 可用（海期未入金前回 0 筆） |
 | QINV／QINVF | 國內／國外未平倉餘額 | `bkno`、`ivac` | ✅ |
 | QOpnPosF／QYOpnPosF | 國外未平倉明細／昨日部位 | `bkno`、`ivac` | ✅ |
