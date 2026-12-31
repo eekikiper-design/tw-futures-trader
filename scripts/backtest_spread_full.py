@@ -26,7 +26,7 @@ TRADING_DAYS = 252
 def run_trades(spread: pd.Series, z: np.ndarray, entry_z: float,
                exit_reversion: float = EXIT_REVERSION, cost: float = COST_BP / 1e4,
                stop: float = STOP_PCT) -> list[dict]:
-    """盤中觸發回測（出場錨定實際進場 Z ± exit_reversion，與 monitor_spread 一致）。"""
+    """盤中觸發回測（出場即時 Z 收斂實際進場 Z ± exit_reversion，與 monitor_spread 一致）。"""
     z = np.asarray(z)
     n = len(z)
     trades = []
@@ -117,7 +117,7 @@ def main() -> int:
 
     both, spread, z, _ = load_5min()
     print(f"資料：{spread.index.min()} ~ {spread.index.max()}，{len(spread)} 根 5 分鐘")
-    print(f"成本 {COST_BP}bp / 停損 {STOP_PCT*100:.0f}% / 出場 錨定進場Z±{args.exit_reversion} / "
+    print(f"成本 {COST_BP}bp / 停損 {STOP_PCT*100:.0f}% / 出場 即時Z收斂進場Z±{args.exit_reversion} / "
           f"換算 1bp≈0.01% 名目（名目 NT${NOTIONAL_TWD/1e6:.0f}M）\n")
 
     # 全期（不分 IS/OOS）逐年

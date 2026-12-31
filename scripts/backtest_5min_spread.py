@@ -22,7 +22,7 @@ W_COEF = 0.25      # 匯率加權（同 monitor / chart_spread）
 WINDOW = 10        # baseline 滾動窗（日）
 COST_BP = 6        # 來回成本（bp）
 STOP_PCT = 0.03    # 安全網停損（-3%）
-EXIT_REVERSION = 1.5  # 出場：錨定「實際進場 Z ± 1.5」（與 monitor_spread.py 一致）
+EXIT_REVERSION = 1.5  # 出場：即時 Z 收斂「實際進場 Z ± 1.5」（與 monitor_spread.py 一致）
 
 
 def load_5min() -> tuple[pd.DataFrame, pd.Series, pd.Series, np.ndarray]:
@@ -86,9 +86,9 @@ def load_5min() -> tuple[pd.DataFrame, pd.Series, pd.Series, np.ndarray]:
 def run_backtest(spread: pd.Series, z: np.ndarray, entry_z: float,
                  exit_reversion: float = EXIT_REVERSION,
                  cost: float = COST_BP / 1e4, stop: float = STOP_PCT) -> dict:
-    """盤中觸發回測：Z 破 ±entry_z 進場，錨定實際進場 Z ± exit_reversion 出場，或 -3% 停損。
+    """盤中觸發回測：Z 破 ±entry_z 進場，即時 Z 收斂實際進場 Z ± exit_reversion 出場，或 -3% 停損。
 
-    出場規則與 `monitor_spread.py` 一致（錨定實際進場 Z，非固定水位）。
+    出場規則與 `monitor_spread.py` 一致（即時 Z 收斂進場 Z，非固定水位）。
     """
     z = np.asarray(z)
     n = len(z)
