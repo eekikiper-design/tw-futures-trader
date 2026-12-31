@@ -1,20 +1,20 @@
 # CURRENT_STATE.md——目前狀態基準（進場先讀）
 
-> 最後更新：2026-12-31 09:00 ｜ 用途：**任何 session（含換模型）進場先讀這一頁**，把「現在的正確數字」當基準；其他文件如有牴觸，以本頁＋下列單一真相來源為準。
+> 最後更新：2026-12-31 18:15（LIVE 第一版已啟動）｜ 用途：**任何 session（含換模型）進場先讀這一頁**，把「現在的正確數字」當基準；其他文件如有牴觸，以本頁＋下列單一真相來源為準。
 > 單一真相來源（數字以這些檔案為準）：`config/spread.yaml`、`data/sgx/position.json`、`reports/sgx/spread_signal.json`、`data/sgx/spread_monitor.csv`。
 
 ---
 
-## 一、策略與持倉（PAPER）
+## 一、策略與持倉（LIVE 第一版，待命）
 
 | 項目 | 現在值 |
 |---|---|
 | 策略 | TXF×TWN 價差；Z≥2 進、回歸進場 Z−1.5 出、-3% 停損、10 日窗 |
 | 執行腿 | 1 TXF : 1 TWN + 8 MTWN（=18 微等效） |
-| 目前持倉 | **做空**（2026-12-21 15:41 進場，進場 Z=2.0068、spread 1.5969） |
-| 最近 Z | ~4.0（極端區，12-22 盤中最高 4.35；出場條件未到） |
+| 目前持倉 | **flat 無持倉**（假倉位 2026-12-31 已平；進 LIVE 後 position.json=flat） |
+| 最近 Z | -0.249（2026-12-31 夜盤，遠離進場門檻） |
 | 分批平倉 | ✅ 已上線：每輪 `min(深度, 剩餘)`、停損輪次至少出 1、整批一筆＋明細檔（`paper_exit_batches.csv`） |
-| 實盤 | **NO-GO**（三道鎖＋L3 人核准；尚未觸發） |
+| 實盤 | ✅ **LIVE 第一版已啟動**（2026-12-31 18:05；三道鎖全開，live broker 已接 production，待命） |
 
 ## 二、保證金與資金（2026-12-22 官方；2026-12-31 多幣別檢核）
 
@@ -43,7 +43,7 @@
 | 全鏈路 | ✅ 新單（FrfNew）＋刪單（FrfChgQty）＋簽章＋額度 全通；測試單 940040 已刪除（「刪 1 口成功」） |
 | 1 口實單來回 | ✅ 2026-12-31 通過：買 MTWN.2701 @3305.50 → 賣 @3305.75，兩筆 OrderSt=111 無 8042/99QB，P&L +US$1 |
 
-> 剩餘實盤關卡：三道鎖開啟（`production`/`mode=live`/`ENABLE_LIVE_TRADING`）＋ L3 核准啟動實盤自動交易（L1 引擎 24/7）。
+> 實盤關卡已過（2026-12-31）：三道鎖全開＋L1 引擎 24/7 已進 LIVE。發布紀錄見 [LIVE_V1_RELEASE_2026-12-31.md](plan/LIVE_V1_RELEASE_2026-12-31.md)。
 
 ## 四、監控與自動化
 
@@ -72,5 +72,7 @@
 | API 怎麼呼叫 | `docs/plan/SOR_API_USAGE_MANUAL.md` |
 | SDK 文件對照 | `docs/plan/SOR_SDK_FILES_MAP.md` |
 | 簽章調查全程 | `docs/plan/海期簽章問題紀錄.md` |
+| LIVE 第一版發布 | `docs/plan/LIVE_V1_RELEASE_2026-12-31.md` |
+| SOR 下單/刪單坑 | `docs/broker/SOR_ORDER_OPERATIONS_GOTCHAS.md` |
 | 程式碼對應 | `docs/architecture/CODE_MAP.md` |
 | 券商原始文件 | `docs/vendor/` |

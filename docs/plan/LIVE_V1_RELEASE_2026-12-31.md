@@ -1,0 +1,68 @@
+# LIVE 第一版發布紀錄 — 2026-12-31
+
+> 用途：紀錄「自動化實盤（第一條線）」第一次進 LIVE 的完整狀態，供後續 session／換模型／稽核查閱。
+
+## 一、發布摘要
+
+| 項目 | 值 |
+|---|---|
+| 版本 | LIVE 第一版（v1） |
+| 發布時間 | 2026-12-31 18:05（daemon 重啟進 LIVE） |
+| 三道鎖 | ✅ 全開：`config.yaml` production=true＋simulation=false、`.env` ENABLE_LIVE_TRADING=true |
+| 進 LIVE 標誌 | `logs/monitor.log` 出現「LIVE 模式：3 腿 broker 已建立（TXF Shioaji + TWN/MTWN SOR）」 |
+
+## 二、本次組裝（E1–E5＋接線）
+
+| 模組 | 檔案 | 角色 |
+|---|---|---|
+| 3 腿下單映射 | `broker/spread_orders.py` | evaluate → LegOrder/LegDepth |
+| 3 腿執行器 | `execution/spread_executor.py` | SpreadExecutor（SpreadBroker3） |
+| 模式 B 參數 | `monitor/manual_mode.py` | 自訂進場/平倉 Z |
+| 平倉同步 | `monitor/position_sync.py` | 本地 vs 交易所比對 |
+| 執行前 gate | `execution/gate.py` | KILL_SWITCH／保證金／口數 |
+| live 下單入口 | `execution/live_order.py` | gate＋SpreadExecutor 封裝 |
+| 3 腿 broker 建立 | `broker/live_brokers.py` | TXF Shioaji＋TWN/MTWN SOR |
+| 組裝 | `monitor_spread.py` | 訊號層（books 回傳）＋下單層（LIVE 分支） |
+| SOR 下單介面 | `broker/sor.py` | SorBroker（SOR prod/test 主機＋閘門） |
+
+## 三、三腿遠價單測試＋清理（全通過）
+
+| 腿 | 遠價單 | 結果 |
+|---|---|---|
+| TXFA7 買 1 @37788 | cd49fc3d | ✅ 掛出未成交 → 已取消 |
+| TWN.2701 賣 1 @3400 | 012135 | ✅ 掛出未成交 → 「刪 1 口成功」 |
+| MTWN.2701 賣 8 @3400 | 012158 | ✅ 掛出未成交 → 「刪 8 口成功」 |
+
+- 遠價單用「遠離市價」驗證三腿下單鏈路，不成交、零風險。
+- 測試踩坑詳見 [SOR_ORDER_OPERATIONS_GOTCHAS.md](../broker/SOR_ORDER_OPERATIONS_GOTCHAS.md)。
+
+## 四、本次修復的 bug
+
+| bug | 症狀 | 修復 |
+|---|---|---|
+| `check_execution` 回傳值 | `ValueError: not enough values to unpack (expected 3, got 2)` → step error | 解包 evaluate 結果再回傳（`ac5459d`） |
+| Telegram 重複通知 | 每 5 分重複處理同一批 inbox（上百條） | `processed_any` 取代 `new_rows != rows`（`e10b12f`） |
+| SOR 刪單 OrdID 順序 | send_order True 但 LeavesQty 不歸零 | 改 `F002000-{OrdNo}-{OrgSorRID}`（OrdNo 在前） |
+
+## 五、看板與 Telegram 優化
+
+- 看板文字中性化：紙上倉位→倉位、模擬訊號→訊號、PAPER→持倉期間（`46e54d8`）。
+- 交易明細：只顯示最近 20 筆＋摺疊＋「完整對帳見價差日報」另開新頁（`ae41566`、`03878d5`）。
+- Telegram 使用菜單：輸入 `?` 或無法辨識字元跳菜單；新增權益/保證金、系統/連線查詢（`7f452f2`）。
+
+## 六、當前狀態（待命）
+
+| 指標 | 值 |
+|---|---|
+| 持倉 | flat（無持倉） |
+| 訊號 status | ready（流動性配對正常） |
+| 進場門檻 | \|Z\| ≥ 2；出場回歸進場 Z−1.5 |
+| 首筆範圍 | 1 TXF : 1 TWN + 8 MTWN |
+
+- 進入 LIVE 後即為「待命」：僅當 `|Z| ≥ 2` 且流動性足夠時，才會自動下 3 腿單。
+
+## 七、誠實標註（已知限制）
+
+1. `execution_gate` 的 `margin_sufficient` 仍是佔位 `True`；實際保證金保護靠 ①`place_market_order` production fail-closed ②保證金子代理每 30 分雙邊檢核。第三層「執行前即時雙邊驗證」尚未接 `margin_status.txt`。
+2. 3 腿「一起成交」的對帳（SpreadBroker3 難腿先送/補齊/回沖）僅在 mock 單元測試驗證，實盤端到端成交尚未發生（首筆實盤才會觸發）。
+3. SOR 無測試環境帳戶（test 主機回 -20003），故三腿測試只能用 prod 遠價單（不成交）或最小口數實盤。
