@@ -18,10 +18,11 @@
 - **坑**：下單後查 `client.all_orders["FrfOrd"]`，看到的是歷史訂單（如當天早上的 009021/009116 實單），不是本次遠價單回報，造成誤判。
 - **正確**：記住送單的**委託書號（OrgSorRID，如 012135）**，按它查回報；或像 `SorBroker._wait_for_new_order` 用「送單前訂單集合」輪詢新增訂單。
 
-## 4. SOR 刪單 OrdID 格式
+## 4. SOR 刪單 OrdID 格式（⚠️ 順序易反，實測踩坑）
 
-- **格式**：`FrfChgQty`（Qty=0）的 OrdID = `{BrkNo}-{OrgSorRID}-{OrdNo}`，例 `F002000-012135-970014`。
-- **欄位對應**：OrgSorRID = 委託書號（送單 ack 顯示、如 012135）；OrdNo = 券商訂單號（如 970014）。兩者易搞混順序，以 12/28 成功例子 `F002000-940040-028883`（940040 = 委託書號 = OrgSorRID）為準。
+- **格式**：`FrfChgQty`（Qty=0）的 OrdID = `{BrkNo}-{OrdNo}-{OrgSorRID}`，例 `F002000-970014-012135`。
+- **欄位對應**：OrdNo = 券商訂單號（如 970014）、OrgSorRID = SOR 回報 ID（送單 ack 顯示、如 012135）。**OrdNo 在前、OrgSorRID 在後**。
+- **實測教訓（2026-12-31）**：第一次用 `F002000-012135-970014`（OrgSorRID 在前）→ `send_order` 回 True 但 LeavesQty 不歸零、LastMessage 不變（券商找不到單、靜默忽略）。改成 `F002000-970014-012135`（OrdNo 在前）→ LastMessage 先變「Sending...」、約 60 秒後變「刪 N 口成功」、LeavesQty=0。
 - **req_fields**：`["0", OrdID, ""]`（三欄）。
 
 ## 5. SOR 刪單回報延遲
