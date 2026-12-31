@@ -114,12 +114,13 @@ JS_TEMPLATE = r'''
     },
   };
 
-  // 交易明細：單一職責
+  // 交易明細：單一職責（只顯示最近 20 筆，避免頁面無限變長；完整對帳見日報）
   const TradeTable = {
     render(trades) {
       const tb = document.getElementById("tbl");
+      const recent = trades.slice(-20);
       tb.innerHTML = "<tr><th>進場</th><th>方向</th><th>進場→出場價差</th><th>淨P&L</th></tr>" +
-        trades.map((x) =>
+        recent.map((x) =>
           `<tr><td>${x.entry_ts}</td><td class="${x.dir}">${x.dir === "long" ? "做多" : "做空"}</td>` +
           `<td>${x.entry_spread}→${x.exit_spread}</td><td>${(x.pnl >= 0 ? "+" : "") + x.pnl.toFixed(2)}%</td></tr>`
         ).join("");
@@ -561,7 +562,7 @@ th{{color:#94A3B8;font-weight:600}}
   <div id="archive_state">載入中</div><a id="archive_txf" style="color:#38BDF8">期交所原檔</a>　<a id="archive_twn" style="color:#F59E0B">SGX 原檔</a>
   <table><thead><tr><th>分鐘起點（台北）</th><th>台指期成交</th><th>富台指成交</th></tr></thead><tbody id="archive_bars"></tbody></table>
 </details>
-<div id="trades"><h3 style="margin:4px 0">交易明細</h3><table id="tbl"></table></div>
+<details id="trades" style="padding:8px 16px"><summary style="cursor:pointer;color:#F8FAFC;font-weight:600">交易明細（最近 20 筆）　<a href="../daily/" style="font-size:12px;font-weight:400;color:#38BDF8">完整對帳見價差日報 →</a></summary><table id="tbl"></table></details>
 <script>window.DASH_DATA = {json.dumps(data, ensure_ascii=False)};</script>
 <script>
 {JS_TEMPLATE}
