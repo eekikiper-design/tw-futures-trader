@@ -530,14 +530,14 @@ th{{color:#94A3B8;font-weight:600}}
 .pos-long{{color:#22C55E}} .pos-short{{color:#EF4444}} .pos-flat{{color:#94A3B8}}
 </style></head><body>
 <div id="bar">
-  <span class="item"><span class="k">紙上倉位</span><span class="v" id="pos">-</span></span>
+  <span class="item"><span class="k">倉位</span><span class="v" id="pos">-</span></span>
   <span class="item"><span class="k">進場</span><span class="v" id="entry">-</span></span>
   <span class="item"><span class="k">參考價差</span><span class="v" id="spread">-</span></span>
   <span class="item"><span class="k">參考 Z</span><span class="v" id="z">-</span></span>
   <span class="item" hidden><span class="k">淨浮盈</span><span class="v" id="pnl">-</span></span>
   <span class="item" hidden><span class="k">距停損</span><span class="v" id="stop">-</span></span>
   <span class="item"><span class="k">累計</span><span class="v" id="cum">-</span></span>
-  <span class="item"><span class="k">模擬訊號</span><span class="v" id="exec_status">暫停訊號</span></span>
+  <span class="item"><span class="k">訊號</span><span class="v" id="exec_status">暫停訊號</span></span>
   <span class="item"><span class="k">更新時間</span><span class="v" id="upd">-</span></span>
 </div>
 <div id="session">
@@ -545,7 +545,7 @@ th{{color:#94A3B8;font-weight:600}}
   <span class="item"><span class="k">富台指</span><span class="v" id="twn_sess">-</span></span>
   <span class="item"><span class="k">時區</span><span class="v">台灣時間 UTC+8</span></span>
   <span class="item"><span class="k">台指期進場</span><span class="v" id="e_txf">{entry_txf_s}</span></span>
-  <span class="item"><span class="k">紙上第二腿進場</span><span class="v" id="e_twn">{entry_twn_s}</span></span>
+  <span class="item"><span class="k">第二腿進場</span><span class="v" id="e_twn">{entry_twn_s}</span></span>
 </div>
 <div style="padding:4px 16px;color:#94A3B8;font-size:12px">
   正規化走勢（換台幣＋重定基=1.0）　<span style="color:#38BDF8">■ 台指期 <span id="quote_txf">—</span></span>
@@ -555,13 +555,13 @@ th{{color:#94A3B8;font-weight:600}}
 <div id="c1" class="chart"></div>
 <div style="padding:2px 16px;color:#94A3B8;font-size:12px">Z-score（進場 |Z|&gt;2.0、出場 進場Z±1.5、接近通知 |Z|&gt;1.6）</div>
 <div id="c3" class="chart"></div>
-<div style="padding:2px 16px;color:#94A3B8;font-size:12px">價差（log 價差＋10日均線）　<span style="color:#FACC15">■ PAPER 持倉期間</span></div>
+<div style="padding:2px 16px;color:#94A3B8;font-size:12px">價差（log 價差＋10日均線）　<span style="color:#FACC15">■ 持倉期間</span></div>
 <div id="c2" class="chart"></div>
 <details style="padding:8px 16px"><summary>交易所補查：分鐘成交價</summary>
   <div id="archive_state">載入中</div><a id="archive_txf" style="color:#38BDF8">期交所原檔</a>　<a id="archive_twn" style="color:#F59E0B">SGX 原檔</a>
   <table><thead><tr><th>分鐘起點（台北）</th><th>台指期成交</th><th>富台指成交</th></tr></thead><tbody id="archive_bars"></tbody></table>
 </details>
-<div id="trades"><h3 style="margin:4px 0">Paper 交易明細</h3><table id="tbl"></table></div>
+<div id="trades"><h3 style="margin:4px 0">交易明細</h3><table id="tbl"></table></div>
 <script>window.DASH_DATA = {json.dumps(data, ensure_ascii=False)};</script>
 <script>
 {JS_TEMPLATE}
