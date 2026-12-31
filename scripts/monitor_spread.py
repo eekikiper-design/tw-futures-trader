@@ -40,7 +40,8 @@ sys.path.insert(0, str(Path("src").resolve()))
 from tw_futures.data.calendar import load_trading_dates  # noqa: E402
 from tw_futures.data.fx import load_fx_daily  # noqa: E402
 from tw_futures.data.session import in_monitor_window  # noqa: E402
-from tw_futures.monitor import compute_spread, make_quote_source  # noqa: E402
+from tw_futures.monitor import compute_spread, make_quote_source
+from tw_futures.monitor.manual_mode import load_manual_mode  # noqa: E402
 from tw_futures.monitor.executable import POLICY, TAIPEI, evaluate, sgx_inputs  # noqa: E402
 if __package__:
     from .publish_dashboard_history import atomic_text
@@ -50,6 +51,7 @@ else:
 OUT_CSV = Path("data/sgx/spread_monitor.csv")
 OUT_JSON = Path("reports/sgx/spread_signal.json")
 POSITION = Path("data/sgx/position.json")
+MANUAL_MODE_PATH = Path("data/sgx/manual_mode.json")
 PENDING_POSITION = Path("data/sgx/position.pending.json")
 TRADES = Path("reports/paper/paper_trades.csv")
 EXIT_BATCHES = Path("reports/paper/paper_exit_batches.csv")
@@ -323,20 +325,21 @@ def touch_heartbeat(now: str, reason="market_closed") -> None:
     atomic_text(OUT_JSON, json.dumps(res, ensure_ascii=False, indent=2))
 
 
-def check_execution(quote, pos, now_dt, baseline_stats):
+def check_execution(quote, pos, now_dt, baseline_stats, entry_z=ENTRY_Z, exit_reversion=EXIT_REVERSION):
     if not baseline_stats:
         return {"policy": POLICY, "mode": "PAPER", "status": "blocked", "pair": None,
-                "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "baseline_unavailable"}, None
+                "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "baseline_unavailable"}, None, None
     try:
         twn_cts, twn_books = sgx_inputs(json.loads(TWN_DEPTH.read_text(encoding="utf-8")), now_dt, root="TWN")
         mtwn_cts, mtwn_books = sgx_inputs(json.loads(MTWN_DEPTH.read_text(encoding="utf-8")), now_dt, root="MTWN")
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return {"policy": POLICY, "mode": "PAPER", "status": "blocked", "pair": None,
-                "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "sgx_exchange_depth_unavailable"}, None
+                "txf_candidates": [c.code for c in quote.txf_contracts], "reason": "sgx_exchange_depth_unavailable"}, None, None
     fx = quote.fx_usdtwd if quote.fx_asof and 0 <= (now_dt.date() - quote.fx_asof).days <= 4 else None
+    books = {**quote.txf_books, **twn_books, **mtwn_books}
     return evaluate((*quote.txf_contracts, *twn_cts, *mtwn_cts),
-                    {**quote.txf_books, **twn_books, **mtwn_books}, baseline_stats, pos,
-                    fx, now_dt, entry_z=ENTRY_Z, exit_reversion=EXIT_REVERSION, stop_pct=STOP_PCT)
+                    books, baseline_stats, pos,
+                    fx, now_dt, entry_z=entry_z, exit_reversion=exit_reversion, stop_pct=STOP_PCT), books
 
 
 def main() -> int:
@@ -388,7 +391,10 @@ def run_monitor(args) -> int:
         ask = quote.txf_ask
         now_dt = datetime.now(TAIPEI)
         now = now_dt.replace(tzinfo=None).isoformat(timespec="seconds")
-        check, execution = check_execution(quote, pos, now_dt, baseline)
+        mode = load_manual_mode(MANUAL_MODE_PATH)
+        entry_z = mode.entry_z if mode.enabled else ENTRY_Z
+        exit_rev = mode.exit_reversion if mode.enabled else EXIT_REVERSION
+        check, execution, books = check_execution(quote, pos, now_dt, baseline, entry_z, exit_rev)
         check["evaluated_at"] = now_dt.isoformat()
         summary = {k: v for k, v in check.items() if k not in ("sides", "quote_times", "evaluated_at")}
         if summary != last_audit or execution:

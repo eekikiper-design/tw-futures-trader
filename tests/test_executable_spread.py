@@ -140,7 +140,7 @@ def test_monitor_without_twn_depth_fail_closed(tmp_path, monkeypatch):
     quote = Quote(39000, 39001, "TXFA7", "TWN.2612", 3300, True, FX, NOW.isoformat(), txf_books=books)
     monkeypatch.setattr(monitor, "TWN_DEPTH", tmp_path / "no-twn.json")
     monkeypatch.setattr(monitor, "MTWN_DEPTH", tmp_path / "no-mtwn.json")
-    check, decision = monitor.check_execution(quote, {"state": "flat"}, NOW, {"asof": "2026-12-17", "mean": 0.1, "std": 0.0003})
+    check, decision, books = monitor.check_execution(quote, {"state": "flat"}, NOW, {"asof": "2026-12-17", "mean": 0.1, "std": 0.0003})
     assert decision is None and check["reason"] == "sgx_exchange_depth_unavailable"
     path = tmp_path / "spread_signal.json"
     path.write_text(json.dumps({"signal": "old long", "pre_alert": True, "z": 3.2}), encoding="utf-8")
