@@ -20,9 +20,12 @@
 | 檢查 | 現況 |
 |---|---|
 | `data/sgx/position.json` 持倉 | `state: flat`（無持倉）✅ |
+| 交易所實際未平倉（QINVF） | 啟動前 L3 再查一次確認三腿 flat |
 | `KILL_SWITCH` 檔案 | 不存在（未急停）✅ |
 | `config/config.yaml` production | `false`（未開）✅ |
 | `.env` ENABLE_LIVE_TRADING | `false`（未開）✅ |
+
+> 持倉澄清：`spread_signal.json` 可能顯示 `position:"short"`，那是 daemon 記憶體落後（12/30 啟動後未重讀，假倉位已於 12/31 10:19 平掉）。重啟 daemon 會重讀 `position.json`（flat），無問題。
 
 ---
 
@@ -55,12 +58,18 @@
 
 ---
 
-## 3. 啟動
+## 3. 啟動（⚠️ 先停舊 daemon，再走 run_monitor.cmd）
+
+1. 停舊 daemon：關閉現有 `monitor_spread.py --daemon`（避免雙重執行）。
+2. 啟動（用 `run_monitor.cmd`，**不要直接跑 python**）：
 
 ```
-cd tw-futures-trader
-.\.venv\Scripts\python.exe scripts\monitor_spread.py --daemon
+scripts\run_monitor.cmd
 ```
+
+> 原因：直接 `python scripts\monitor_spread.py --daemon` 在 DSH 沙箱內會 Shioaji 登入失敗（os error 5，寫 `%LOCALAPPDATA%` 被拒）；`run_monitor.cmd` 已把 HOME/TMP/LOCALAPPDATA 等重導到 `workspace\.shioaji_env`。
+
+> ⚠️ keep-alive 時序：Task Scheduler 每 5 分鐘跑 `run_monitor_autostart.cmd` 會自動重啟缺失進程。停舊 daemon 後，務必親自查 `logs\monitor.log` 確認進 LIVE（見下一節），別只靠自動重啟。
 
 ---
 
@@ -109,7 +118,7 @@ del KILL_SWITCH
 ## 7. 誠實標註（風險，非阻斷）
 
 1. **3 腿自動化尚未端到端實盤驗證**：今天只驗證過 SOR 單腿（1 口 MTWN 來回）＋12/28 的 TXF/TWN 兩腿手動。`SpreadBroker3` 驅動的「TXF＋TWN＋MTWN 三腿一起自動下單」只在 mock 單元測試驗證過，未在實盤/simulation 端到端跑過。
-   - 建議：先開 `simulation: true`（鎖 1 反向）跑一輪 `--daemon`，確認 3 腿組單與對帳，再開 production。
+   - **無法先做「不下真單」的 3 腿測試**：SOR 沒有測試環境（test 主機帳戶未開立，實測回 `-20003 帳戶暫停使用或未開立完成`）；SOR 腿只能連 prod（真錢）。TXF 腿有 simulation，但 TWN/MTWN 腿無 test 可測。
 2. **`execution_gate` 的 `margin_sufficient` 仍是佔位 `True`**：實際保證金保護已有兩層——①`place_market_order` production fail-closed（查 available_margin 拒單）②保證金子代理每 30 分雙邊檢核。第三層「執行前即時雙邊驗證」尚未接 `margin_status.txt`。
 
 ---
