@@ -562,7 +562,7 @@ th{{color:#94A3B8;font-weight:600}}
   <div id="archive_state">載入中</div><a id="archive_txf" style="color:#38BDF8">期交所原檔</a>　<a id="archive_twn" style="color:#F59E0B">SGX 原檔</a>
   <table><thead><tr><th>分鐘起點（台北）</th><th>台指期成交</th><th>富台指成交</th></tr></thead><tbody id="archive_bars"></tbody></table>
 </details>
-<details id="trades" style="padding:8px 16px"><summary style="cursor:pointer;color:#F8FAFC;font-weight:600">交易明細（最近 20 筆）　<a href="../daily/" style="font-size:12px;font-weight:400;color:#38BDF8">完整對帳見價差日報 →</a></summary><table id="tbl"></table></details>
+<details id="trades" style="padding:8px 16px"><summary style="cursor:pointer;color:#F8FAFC;font-weight:600">交易明細（最近 20 筆）　<a href="../daily/" target="_blank" rel="noopener" style="font-size:12px;font-weight:400;color:#38BDF8">完整對帳見價差日報 →</a></summary><table id="tbl"></table></details>
 <script>window.DASH_DATA = {json.dumps(data, ensure_ascii=False)};</script>
 <script>
 {JS_TEMPLATE}
