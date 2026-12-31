@@ -43,6 +43,9 @@ from tw_futures.data.session import in_monitor_window  # noqa: E402
 from tw_futures.monitor import compute_spread, make_quote_source
 from tw_futures.monitor.manual_mode import load_manual_mode  # noqa: E402
 from tw_futures.monitor.executable import POLICY, TAIPEI, evaluate, sgx_inputs  # noqa: E402
+from tw_futures.execution.live_order import submit_live_spread  # noqa: E402
+from tw_futures.execution.kill_switch import KillSwitch  # noqa: E402
+from tw_futures.broker.live_brokers import build_live_brokers  # noqa: E402
 if __package__:
     from .publish_dashboard_history import atomic_text
 else:
@@ -372,6 +375,16 @@ def run_monitor(args) -> int:
     quote_source.start()
     print("TXF 報價源已啟動（永豐 Shioaji + MDC + FinMind FX）")
 
+    # LIVE 下單（需三道鎖：production＋mode=live＋--confirm-live＋ENABLE_LIVE_TRADING=true）
+    live_brokers = None
+    if os.environ.get("ENABLE_LIVE_TRADING", "").lower() == "true":
+        try:
+            live_brokers = build_live_brokers("config/config.yaml", "../spf-twn/config.json")
+            print("LIVE 模式：3 腿 broker 已建立（TXF Shioaji + TWN/MTWN SOR）")
+        except Exception as exc:
+            print(f"LIVE broker 建立失敗：{type(exc).__name__}: {exc}", file=sys.stderr)
+            live_brokers = None
+
     print(f"目前倉位：{pos['state']}")
 
     last_audit = None
@@ -513,6 +526,20 @@ def run_monitor(args) -> int:
                 send_telegram(f"{signal}\n{txf_side} {prices['txf_code']} {prices['txf']:g} ×1｜"
                               f"{twn_side} {prices['twn_code']} {prices['twn']:g} ×1 + "
                               f"{prices['mtwn_code']} {prices['mtwn']:g} ×8")
+
+            # LIVE 下單（附加在 PAPER 記錄之後；PAPER 記錄保持不變供複核）
+            if live_brokers is not None and check.get("action") and check.get("reason") is None:
+                reduce_only = closing
+                fills, incident, gate_reason = submit_live_spread(
+                    prices, books, check["action"], *live_brokers,
+                    kill_active=KillSwitch().active, margin_sufficient=True, qty_available=True,
+                    reduce_only=reduce_only, reason=reason)
+                if gate_reason:
+                    send_telegram(f"⚠️ [LIVE] 執行前 gate 阻擋：{gate_reason}")
+                elif incident is not None:
+                    send_telegram(f"⚠️ [LIVE] 3 腿下單未完成，請人工對帳：{incident}")
+                elif fills:
+                    send_telegram(f"✅ [LIVE] 下單成交：{signal}")
 
         # 接近門檻預警：|Z| 跨過 PRE_ALERT_Z 但尚未進場 → 通知一次（debounce）
         if near_threshold and not pre_alerted:
