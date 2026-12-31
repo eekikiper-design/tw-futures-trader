@@ -25,10 +25,13 @@ OUTBOX = ROOT / "data" / "telegram" / "outbox.jsonl"
 KILL_SWITCH = ROOT / "KILL_SWITCH"
 SIGNAL = ROOT / "reports" / "sgx" / "spread_signal.json"
 POSITION = ROOT / "data" / "sgx" / "position.json"
+MARGIN = ROOT / "reports" / "paper" / "margin_status.txt"
 
 KILL_WORDS = {"kill", "stop", "停止", "平倉", "中止", "停", "紧急", "緊急"}
 STATUS_WORDS = {"status", "狀態", "查詢", "持倉", "状态", "z", "spread"}
-HELP_WORDS = {"help", "幫助", "指令", "说明", "說明", "?"}
+HELP_WORDS = {"help", "幫助", "指令", "说明", "說明", "?", "菜單", "菜单", "menu"}
+MARGIN_WORDS = {"margin", "權益", "权益", "保證金", "保证金", "資金", "资金"}
+SYSTEM_WORDS = {"系統", "系统", "連線", "连线", "心跳", "heartbeat", "engine"}
 
 
 def _read_jsonl(path: Path) -> list[dict]:
@@ -79,6 +82,39 @@ def _status_text() -> str:
     return "\n".join(lines)
 
 
+def _margin_text() -> str:
+    try:
+        m = json.loads(MARGIN.read_text(encoding="utf-8"))
+    except Exception:
+        return "⚠️ 讀不到保證金狀態（margin_check 未運行？）"
+    return f"💰 帳戶保證金狀態\n狀態：{m.get('status', '—')}\n日期：{m.get('daily', '—')}"
+
+
+def _system_text() -> str:
+    try:
+        sig = json.loads(SIGNAL.read_text(encoding="utf-8"))
+    except Exception:
+        return "⚠️ 讀不到 signal.json（監控未運行？）"
+    chk = sig.get("execution_check", {})
+    reason = chk.get("reason", "")
+    line = (f"🤖 系統與連線\n"
+            f"心跳：{sig.get('heartbeat', '—')}\n"
+            f"模式：{chk.get('mode', '—')}\n"
+            f"執行狀態：{chk.get('status', '—')}")
+    if reason:
+        line += f"（{reason}）"
+    return line
+
+
+def _menu_text() -> str:
+    return ("📋 使用菜單（輸入關鍵字查詢對應資訊）：\n"
+            "  狀態 / 查詢 / 持倉     → 即時 Z、價差、持倉\n"
+            "  權益 / 保證金          → 帳戶權益與保證金\n"
+            "  系統 / 連線 / 心跳     → 監控心跳與連線狀態\n"
+            "  KILL / 停止 / 平倉     → 緊急中止（只平倉不開新倉）\n"
+            "  幫助 / 菜單 / ?        → 顯示本菜單")
+
+
 def main() -> int:
     rows = _read_jsonl(INBOX)
     outbox_dirty = False
@@ -96,13 +132,14 @@ def main() -> int:
                      "\n（若要解除：刪除 repo 根 KILL_SWITCH 檔案）")
         elif any(w in text for w in STATUS_WORDS):
             reply = _status_text()
+        elif any(w in text for w in MARGIN_WORDS):
+            reply = _margin_text()
+        elif any(w in text for w in SYSTEM_WORDS):
+            reply = _system_text()
         elif any(w in text for w in HELP_WORDS) or text == "":
-            reply = ("可用指令：\n"
-                     "  KILL / 停止 / 平倉  → 緊急中止（只平倉不開新倉）\n"
-                     "  狀態 / 查詢          → 回報 Z / 持倉\n"
-                     "  幫助                 → 本清單")
+            reply = _menu_text()
         else:
-            reply = f"❓ 不認識「{r.get('text')}」。可用：KILL／狀態／幫助"
+            reply = f"❓ 無法辨識「{r.get('text')}」，請用下列關鍵字：\n\n" + _menu_text()
         if reply is not None:
             _append_outbox(reply)
             outbox_dirty = True
