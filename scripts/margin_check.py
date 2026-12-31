@@ -107,7 +107,7 @@ def query_sor_balance() -> dict:
                            "acbal": num(row, "ACBAL"), "unpl": num(row, "UNPL"),
                            "acno": row.get("ACNO"), "time": row.get("QTIME")}
 
-        # 2) QBalF 國外權益數（取 NTD 列；空幣別列為約當台幣彙整）
+        # 2) QBalF 國外權益數（分幣別：USD 美金 / NTD 台幣；空幣別列為約當台幣彙整）
         client._last_task_result = ""
         sent = client.send_task_request(
             "QBalF", [("bkno", acc.bkno), ("ivac", acc.ivac), ("CURRENCY", "ALL")])
@@ -116,11 +116,19 @@ def query_sor_balance() -> dict:
         rows = _parse_task_result(raw)
         if not sent or not rows:
             return {**out, "foreign": {"note": "QBalF 無結果（海期帳戶未入金？）"}}
-        row = next((r for r in rows if r.get("CURRENCY") == "NTD"), rows[0])
-        out["foreign"] = {"dbaln": num(row, "DBALN"), "dbalne": num(row, "DBALNE"),
-                          "dbalnc": num(row, "DBALNC"), "dtimmrg": num(row, "DTIMMRG"),
-                          "dwarn": num(row, "DWARN"), "dadamt": num(row, "DADAMT"),
-                          "acno": row.get("ACNO"), "time": row.get("QTIME")}
+        usd_row = next((r for r in rows if r.get("CURRENCY") == "USD"), None)
+        ntd_row = next((r for r in rows if r.get("CURRENCY") == "NTD"), None)
+
+        def _fx_bal(rr):
+            if not rr:
+                return {}
+            return {"dbaln": num(rr, "DBALN"), "dbalne": num(rr, "DBALNE"),
+                    "dbalnc": num(rr, "DBALNC"), "dtimmrg": num(rr, "DTIMMRG"),
+                    "dwarn": num(rr, "DWARN"), "dadamt": num(rr, "DADAMT"),
+                    "derate": num(rr, "DERATE")}
+        out["foreign"] = {"usd": _fx_bal(usd_row), "ntd": _fx_bal(ntd_row),
+                          "acno": (usd_row or ntd_row or {}).get("ACNO"),
+                          "time": (usd_row or ntd_row or {}).get("QTIME")}
         return out
 
     try:
@@ -185,10 +193,13 @@ def compute(cfg: dict, prices: dict) -> dict | None:
     txf_share = txf_notional / (txf_notional + mtwn_notional)
     txf_initial = mg["txf_initial_twd"]
     mtwn_initial = mg["mtwn_initial_twd"] * 18
+    mtwn_initial_usd = mg["mtwn_initial_usd"] * 18  # 美金保證金（分幣別檢核用）
     txf_mdd = mdd_total * txf_share
     mtwn_mdd = mdd_total * (1 - txf_share)
+    mtwn_mdd_usd = mtwn_mdd / float(fx)
     txf_buffer = txf_initial * mg["safety_buffer_ratio"]
     mtwn_buffer = mtwn_initial * mg["safety_buffer_ratio"]
+    mtwn_buffer_usd = mtwn_initial_usd * mg["safety_buffer_ratio"]
     initial_margin = txf_initial + mtwn_initial
     return {
         "txf": float(txf), "mtwn": float(mtwn), "fx": float(fx),
@@ -201,7 +212,10 @@ def compute(cfg: dict, prices: dict) -> dict | None:
         "txf_leg": {"initial": txf_initial, "mdd": txf_mdd, "buffer": txf_buffer,
                      "safety": txf_initial + txf_mdd + txf_buffer},
         "mtwn_leg": {"initial": mtwn_initial, "mdd": mtwn_mdd, "buffer": mtwn_buffer,
-                      "safety": mtwn_initial + mtwn_mdd + mtwn_buffer},
+                      "safety": mtwn_initial + mtwn_mdd + mtwn_buffer,
+                      "initial_usd": mtwn_initial_usd, "mdd_usd": mtwn_mdd_usd,
+                      "buffer_usd": mtwn_buffer_usd,
+                      "safety_usd": mtwn_initial_usd + mtwn_mdd_usd + mtwn_buffer_usd},
     }
 
 
@@ -288,7 +302,7 @@ def main() -> int:
     ]
 
     status = "估算（未查真實帳戶）"
-    notify = {"dom_baln": None, "frn_dbaln": None, "margin_call": None}
+    notify = {"dom_baln": None, "frn_usd_baln": None, "frn_ntd_baln": None, "margin_call": None}
     if args.sor:
         bal = query_sor_balance()
         if "error" in bal:
@@ -297,7 +311,8 @@ def main() -> int:
         else:
             dom, frn = bal.get("domestic", {}), bal.get("foreign", {})
             notify["dom_baln"] = dom.get("baln")
-            notify["frn_dbaln"] = frn.get("dbaln")
+            notify["frn_usd_baln"] = frn.get("usd", {}).get("dbaln")
+            notify["frn_ntd_baln"] = frn.get("ntd", {}).get("dbaln")
             lines += [
                 "",
                 "── 雙腿分開檢核（2026-12-28 起：QBal 國內 ＋ QBalF 國外）──",
@@ -324,28 +339,40 @@ def main() -> int:
                 else:
                     lines.append(f"  🔴 國內不足（低於原始保證金 NT${fmt(-gap_i)}，禁止開倉）")
                     verdicts.append("fail")
-            # 國外腿（MTWN）：DBALN vs mtwn_leg
-            if frn.get("dbaln") is None:
+            # 國外腿（MTWN）：美金權益（USD 列）vs 美金保證金；台幣（NTD 列）供換匯參考
+            usd = frn.get("usd") or {}
+            ntd = frn.get("ntd") or {}
+            usd_bal = usd.get("dbaln")
+            ntd_bal = ntd.get("dbaln")
+            if usd_bal is None and ntd_bal is None:
                 note = frn.get("note") or "QBalF 無資料（海期帳戶未入金？）"
                 lines.append(f"\n🌏 國外腿 TWN/MTWN：⚠️ {note}")
                 verdicts.append("fail")
             else:
-                gap_s = frn["dbaln"] - r["mtwn_leg"]["safety"]
-                gap_i = frn["dbaln"] - r["mtwn_leg"]["initial"]
+                fx_rate = r["fx"]
+                ntd_to_usd = (ntd_bal / fx_rate / 1.10) if (ntd_bal is not None and ntd_bal > 0) else 0.0
+                avail_usd = (usd_bal or 0.0) + ntd_to_usd
+                gap_s = (usd_bal or 0.0) - r["mtwn_leg"]["safety_usd"]
+                gap_i = (usd_bal or 0.0) - r["mtwn_leg"]["initial_usd"]
+                gap_a = avail_usd - r["mtwn_leg"]["safety_usd"]
                 lines += [
                     "",
                     f"🌏 國外腿 TWN/MTWN（QBalF {frn.get('acno')} @ {frn.get('time')}）：",
-                    f"  本日權益 DBALN：NT${fmt(frn['dbaln'])}｜可委託額 DBALNE：NT${fmt(frn['dbalne'])}｜部位保金 DTIMMRG：NT${fmt(frn['dtimmrg'])}",
-                    f"  需原始保證金：NT${fmt(r['mtwn_leg']['initial'])}（US$1,210×18×FX）｜安全水位：NT${fmt(r['mtwn_leg']['safety'])}",
+                    f"  美金權益 USD：US${fmt(usd_bal, 2)}｜台幣權益 NTD：NT${fmt(ntd_bal)}",
+                    f"  需美金保證金：US${fmt(r['mtwn_leg']['initial_usd'], 2)}（US$1,210×18）｜安全水位：US${fmt(r['mtwn_leg']['safety_usd'], 2)}",
+                    f"  台幣換匯後可用美金（110% 折價）：US${fmt(avail_usd, 2)}",
                 ]
                 if gap_s >= 0:
-                    lines.append(f"  ✅ 國外足夠（+NT${fmt(gap_s)}）")
+                    lines.append(f"  ✅ 國外足夠（美金本位 +US${fmt(gap_s, 2)}）")
                     verdicts.append("pass")
                 elif gap_i >= 0:
-                    lines.append(f"  🟡 國外偏緊（低於安全水位 NT${fmt(-gap_s)}，夠開倉）")
+                    lines.append(f"  🟡 國外偏緊（美金低於安全水位 US${fmt(-gap_s, 2)}，夠開倉）")
+                    verdicts.append("warn")
+                elif gap_a >= 0:
+                    lines.append(f"  🟡 國外需換匯（美金不足 US${fmt(-gap_i, 2)}，但台幣換匯後足夠；注意每週二換匯延遲）")
                     verdicts.append("warn")
                 else:
-                    lines.append(f"  🔴 國外不足（低於原始保證金 NT${fmt(-gap_i)}，禁止開倉）")
+                    lines.append(f"  🔴 國外不足（美金缺 US${fmt(-gap_i, 2)}，換匯後仍不足 US${fmt(-gap_a, 2)}）")
                     verdicts.append("fail")
             lines.append("")
             if "fail" in verdicts:
@@ -432,14 +459,15 @@ def main() -> int:
         else:
             state.pop("margin_call", None)
 
-    # C 臨界預警（任一腿權益 < 原始保證金 × 1.2）
-    for leg_key, bal_key, label in (("txf_leg", "dom_baln", "國內腿 TXF"),
-                                     ("mtwn_leg", "frn_dbaln", "國外腿 TWN/MTWN")):
+    # C 臨界預警（任一腿權益 < 原始保證金 × 1.2；國外腿用美金）
+    for leg_key, bal_key, init_key, cc, label in (
+            ("txf_leg", "dom_baln", "initial", "NT$", "國內腿 TXF"),
+            ("mtwn_leg", "frn_usd_baln", "initial_usd", "US$", "國外腿 TWN/MTWN")):
         bal = notify.get(bal_key)
-        threshold = r[leg_key]["initial"] * 1.2
+        threshold = r[leg_key][init_key] * 1.2
         if bal is not None and bal < threshold:
             if state.get(f"warn_{leg_key}") != "yes":
-                msgs.append(f"⚠️ 臨界預警：{label}權益 NT${fmt(bal)} 低於原始保證金×1.2（NT${fmt(threshold)}）")
+                msgs.append(f"⚠️ 臨界預警：{label}權益 {cc}{fmt(bal)} 低於原始保證金×1.2（{cc}{fmt(threshold)}）")
                 state[f"warn_{leg_key}"] = "yes"
         else:
             state.pop(f"warn_{leg_key}", None)
