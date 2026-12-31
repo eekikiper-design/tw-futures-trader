@@ -66,8 +66,8 @@ client.send_task_request("QBal", [("bkno","F002000"),("ivac","2205757"),("MCODE"
 
 | work_id | 用途 | 參數 |
 |---|---|---|
-| **QBal** | 國內權益數 | bkno, ivac, MCODE（NTX約當台幣/USX約當美金） |
-| **QBalF** | 國外權益數 | bkno, ivac, CURRENCY（ALL/USD/NTD/JPY/HKD） |
+| **QBal** | 國內權益數 | bkno, ivac, MCODE（NTX=台幣本位/USD=美金本位；單一幣別查詢，多幣別需分次查） |
+| **QBalF** | 國外權益數 | bkno, ivac, CURRENCY（ALL 一次回多列：USD/NTD/空 CURRENCY=約當台幣彙整） |
 | QINV / QINVF | 國內／國外未平倉餘額 | bkno, ivac |
 | QOpnPosF / QYOpnPosF | 國外未平倉明細／昨日部位 | bkno, ivac |
 | QHOIF | 國外歷史沖銷 | bkno, ivac, SDATE, EDATE（YYYYMMDD） |
@@ -75,6 +75,7 @@ client.send_task_request("QBal", [("bkno","F002000"),("ivac","2205757"),("MCODE"
 
 **QBal 關鍵欄位**：`BALN` 權益｜`EXAMT` 可動用餘額（下單可用）＝權益−原始保證金｜`IMAMT` 原始保證金｜`MMAMT` 維持｜`ACBAL` 本日餘額｜`UNPL` 未平倉損益。
 **QBalF 關鍵欄位**：`DBALN` 本日權益｜`DTIMMRG` 部位保金｜`DTMMMRG` 維持保金｜`DWARN` 風險係數｜`DADAMT` 追繳金額。
+（多幣別檢核規則、換匯折價 90%/110% 見 `docs/broker/SINOPAC_FX_MARGIN_RULES.md`）
 （完整欄位：`docs/vendor/sor-api/SorApi_C.pdf` §30-33）
 
 ## 4. MDC 行情（富台指）

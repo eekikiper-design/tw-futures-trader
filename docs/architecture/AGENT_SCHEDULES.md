@@ -7,7 +7,7 @@
 | Agent | 頻率 | 時間 | 工作 |
 |---|---|---|---|
 | 複核子代理 | 每天 | 08:05 | 產日報 → `verify_report.py` 複核 → 依 pass/warn/fail 通知（見 `docs/plan/PAPER_DAILY_REPORT.md §六`） |
-| 保證金檢核子代理 | 每 30 分 | — | 跑 `scripts/margin_check.py --live`；權益 < 安全水位 → Telegram |
+| 保證金檢核子代理 | 每 30 分 | — | 檢核前先讀 `docs/broker/SINOPAC_FX_MARGIN_RULES.md`，再跑 `scripts/margin_check.py --sor --live`；多幣別約當台幣（正負平衡＋10% 折價）< 安全水位 → Telegram |
 
 排程 prompt 要點：只讀、只寫 `reports/`/`docs/`，不改 config/src、不下單；
 Telegram 未設定時在結論註明「未通知」，不得編造。
