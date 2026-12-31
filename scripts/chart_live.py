@@ -37,7 +37,7 @@ JS_TEMPLATE = r'''
   const THEME = {
     bg: "#020617", fg: "#F8FAFC", muted: "#94A3B8", border: "#334155", grid: "#1E293B",
     green: "#22C55E", red: "#EF4444", yellow: "#FACC15",
-    series: { txf: "#38BDF8", twn: "#F59E0B", spread: "#A78BFA", ma: "#94A3B8", z: "#22D3EE" },
+    series: { txf: "#38BDF8", twn: "#F59E0B", spread: "#A78BFA", ma: "#94A3B8", z: "#22D3EE", z_live: "#FB7185" },
     cost: 0.0003, stopPct: 0.03, refreshMs: 15000,
   };
 
@@ -212,6 +212,8 @@ JS_TEMPLATE = r'''
     const c3 = createPanel("c3", "20vh");
     const z = c3.addLineSeries({ color: THEME.series.z, ...trend });
     z.setData(shiftSeries(DATA.z));
+    const zLive = c3.addLineSeries({ color: THEME.series.z_live, lineWidth: 1, lineStyle: 2 });
+    zLive.setData(shiftSeries(DATA.z_live));
     z.createPriceLine({ price: 2.0, color: THEME.red, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
     z.createPriceLine({ price: -2.0, color: THEME.red, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
     z.createPriceLine({ price: 1.6, color: THEME.yellow, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: "" });
@@ -362,13 +364,22 @@ def load_5min(mean, std):
     z = g["z"].astype(float)
     fx = g["usdtwd"].astype(float)
     # 10 日均線（日級 rolling，shift 1）
-    daily_ma = spread.resample("D").last().dropna().rolling(10).mean().shift(1)
+    daily = spread.resample("D").last().dropna()
+    daily_ma = daily.rolling(10).mean().shift(1)
     ma_by_day = daily_ma.to_dict()
     ma_5min = np.array([ma_by_day.get(t.normalize(), np.nan) for t in both.index])
+    # 即時 Z：日級 10 日滾動 mean/std（shift 1），與 monitor load_baseline 同源，
+    # 始終用「當下市場尺」算 Z，供看板與「執行 Z（持倉時鎖 entry baseline）」對照。
+    daily_mean = daily.rolling(10).mean().shift(1)
+    daily_std = daily.rolling(10).std().shift(1)
+    live_mean = both.index.normalize().map(daily_mean).values
+    live_std = both.index.normalize().map(daily_std).values
+    live_z = (spread.values - live_mean) / live_std
+    live_z = np.where(np.isfinite(live_z), live_z, np.nan)
     twn_twd = both.twn.values * fx.values
     txf_n = both.txf.values / both.txf.values[0]
     twn_n = twn_twd / twn_twd[0]
-    return both, spread.values, z.values, ma_5min, txf_n, twn_n, float(both.txf.values[0]), float(twn_twd[0])
+    return both, spread.values, z.values, ma_5min, txf_n, twn_n, float(both.txf.values[0]), float(twn_twd[0]), live_z
 
 
 def load_paper():
@@ -417,7 +428,7 @@ def main() -> int:
     eb = entry.get("baseline") or {}
     if pos.get("state") != "flat" and eb.get("mean") is not None and eb.get("std") is not None:
         mean, std = float(eb["mean"]), float(eb["std"])
-    both, spread, z, ma_5min, txf_n, twn_n, txf_base, twn_twd_base = load_5min(mean, std)
+    both, spread, z, ma_5min, txf_n, twn_n, txf_base, twn_twd_base, live_z = load_5min(mean, std)
 
     # 序列轉 lightweight-charts 格式（分鐘級需用 UNIX 時間戳「秒」，不能用字串）
     # 固定顯示「交易所時間（Asia/Taipei）」：把台灣牆鐘「當成 UTC」存 epoch，
@@ -431,6 +442,8 @@ def main() -> int:
     ma_series = [{"time": ts(t), "value": round(float(ma_5min[i]), 5)}
                  for i, t in enumerate(both.index) if not np.isnan(ma_5min[i])]
     z_series = [{"time": ts(t), "value": round(float(z[i]), 3)} for i, t in enumerate(both.index)]
+    z_live_series = [{"time": ts(t), "value": round(float(live_z[i]), 3)}
+                     for i, t in enumerate(both.index) if np.isfinite(live_z[i])]
 
     # 進出場箭頭（from paper_trades.csv，時間對齊到 5 分鐘）
     # 注意：marker 時間戳要跟 series 一樣用「牆鐘當 UTC」（pd.Timestamp 對 naive 用 UTC），
@@ -498,7 +511,8 @@ def main() -> int:
             continue
 
     data = {
-        "txf": txf_series, "twn": twn_series, "spread": spread_series, "ma": ma_series, "z": z_series,
+        "txf": txf_series, "twn": twn_series, "spread": spread_series, "ma": ma_series,
+        "z": z_series, "z_live": z_live_series,
         "markers": markers, "holdingPeriods": paper_holding_periods(trades), "stopSpread": stop_spread,
         "entry": {"spread": entry_spread, "dir": direction, "txf": entry_txf, "twn": entry_twn},
         "trades": trades_js,
@@ -554,7 +568,7 @@ th{{color:#94A3B8;font-weight:600}}
   <span id="quote_state" role="status" style="margin-left:12px;color:#FACC15"></span>
 </div>
 <div id="c1" class="chart"></div>
-<div style="padding:2px 16px;color:#94A3B8;font-size:12px">Z-score（進場 |Z|&gt;2.0、出場 進場Z±1.5、接近通知 |Z|&gt;1.6）</div>
+<div style="padding:2px 16px;color:#94A3B8;font-size:12px">Z-score（進場 |Z|&gt;2.0、出場 進場Z±1.5、接近通知 |Z|&gt;1.6）　<span style="color:#22D3EE">■ 執行 Z</span>　<span style="color:#FB7185">■ 即時 Z</span></div>
 <div id="c3" class="chart"></div>
 <div style="padding:2px 16px;color:#94A3B8;font-size:12px">價差（log 價差＋10日均線）　<span style="color:#FACC15">■ 持倉期間</span></div>
 <div id="c2" class="chart"></div>
