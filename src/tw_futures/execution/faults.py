@@ -17,13 +17,13 @@ class FaultInjector:
         self.timeout = timeout
         self.calls = 0
 
-    def place_market_order(self, spec: ContractSpec, side: Side, qty: int, ref_price: float, ts: Optional[datetime] = None, reason: str = ""):
+    def place_market_order(self, spec: ContractSpec, side: Side, qty: int, ref_price: float, ts: Optional[datetime] = None, reason: str = "", reduce_only: bool = False):
         self.calls += 1
         if self.drop:
             raise BrokerError("injected: order drop")
         if self.timeout:
             raise TimeoutError("injected: order timeout")
-        return self.broker.place_market_order(spec, side, qty, ref_price, ts, reason)
+        return self.broker.place_market_order(spec, side, qty, ref_price, ts, reason, reduce_only=reduce_only)
 
     def describe(self) -> str:
         return f"FaultInjector({self.broker.describe()})"

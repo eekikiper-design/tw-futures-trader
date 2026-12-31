@@ -654,14 +654,15 @@ class ShioajiBroker(Broker):
         ref_price: float,
         ts: Optional[datetime] = None,
         reason: str = "",
+        reduce_only: bool = False,
     ) -> Fill:
         # ── 最底層硬性風控（不可被 engine 層 bug 繞過）──
         from ..execution.kill_switch import KillSwitch
 
         if self._unresolved_order:
             raise BrokerError(f"未確認委託結果，已暫停送單並須人工對帳：{self._unresolved_order}")
-        if KillSwitch().active:
-            raise OrderRejected("KILL_SWITCH 已啟動，拒絕下單")
+        if KillSwitch().active and not reduce_only:
+            raise OrderRejected("KILL_SWITCH 已啟動，拒絕開新倉")
         if qty <= 0:
             raise ValueError("qty 必須 > 0")
         hard_cap = getattr(self.config.risk, "max_order_contracts", 0)

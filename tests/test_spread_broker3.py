@@ -15,7 +15,7 @@ class FakeBroker:
         self.orders = []
         self.calls = 0
 
-    def place_market_order(self, spec, side, qty, ref_price, reason=""):
+    def place_market_order(self, spec, side, qty, ref_price, reason="", reduce_only=False):
         self.orders.append((spec.underlying, side, qty, reason))
         if self.error:
             raise self.error

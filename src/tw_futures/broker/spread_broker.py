@@ -130,7 +130,7 @@ class SpreadBroker:
         self._preflight(first, second, ref_price_first, ref_price_second)
         return self._execute_pair(
             "close", self._reverse(first, first.qty), self._reverse(second, second.qty),
-            f"{reason}:close", ref_price_first, ref_price_second,
+            f"{reason}:close", ref_price_first, ref_price_second, reduce_only=True,
         )
 
     @staticmethod
@@ -153,10 +153,12 @@ class SpreadBroker:
     def _reverse(leg: LegOrder, qty: int) -> LegOrder:
         return dataclasses.replace(leg, side=leg.side.opposite(), qty=qty)
 
-    def _submit(self, leg: LegOrder, ref_price: float, reason: str) -> LegOutcome:
+    def _submit(self, leg: LegOrder, ref_price: float, reason: str,
+                reduce_only: bool = False) -> LegOutcome:
         try:
             fill = leg.broker.place_market_order(
                 leg.spec, leg.side, leg.qty, ref_price, reason=reason,
+                reduce_only=reduce_only,
             )
         except OrderRejected as exc:
             return LegOutcome(leg, "rejected", self._terminal_order_outcomes, error=exc)
@@ -183,11 +185,12 @@ class SpreadBroker:
         reason: str,
         ref1: float,
         ref2: float,
+        reduce_only: bool = False,
     ) -> Tuple[Fill, Fill]:
-        leg1 = self._submit(first, ref1, f"{reason}:leg1")
+        leg1 = self._submit(first, ref1, f"{reason}:leg1", reduce_only=reduce_only)
         leg2 = LegOutcome(second, "not_sent", True)
         if leg1.status == "filled":
-            leg2 = self._submit(second, ref2, f"{reason}:leg2")
+            leg2 = self._submit(second, ref2, f"{reason}:leg2", reduce_only=reduce_only)
             if leg2.status == "filled":
                 assert leg1.fill is not None and leg2.fill is not None
                 log.info("spread %s complete (%r): %s %+d, %s %+d", operation, reason,
@@ -202,6 +205,7 @@ class SpreadBroker:
             # hedge once leg2 filled any quantity, or guess about an unknown leg.
             compensation = self._submit(
                 self._reverse(first, leg1.confirmed_qty), ref1, "legging-close",
+                reduce_only=True,
             )
 
         incident = SpreadIncident(operation, reason, leg1, leg2, compensation)

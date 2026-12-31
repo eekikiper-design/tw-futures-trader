@@ -156,7 +156,7 @@ class ExecutionKernel:
 
         try:
             fill = self.broker.place_market_order(
-                spec, exit_side, qty, ref_price, ts, reason=reason
+                spec, exit_side, qty, ref_price, ts, reason=reason, reduce_only=True
             )
         except Exception as exc:  # pragma: no cover - broker 錯誤由 engine 處理
             self._error(f"{spec.underlying} 平倉失敗（{reason}）：{exc}")

@@ -78,9 +78,11 @@ class SpreadBroker3:
 
     # ---- 送單 ----
     @staticmethod
-    def _submit(leg: LegOrder, ref_price: float, reason: str) -> LegOutcome:
+    def _submit(leg: LegOrder, ref_price: float, reason: str,
+                reduce_only: bool = False) -> LegOutcome:
         try:
-            fill = leg.broker.place_market_order(leg.spec, leg.side, leg.qty, ref_price, reason=reason)
+            fill = leg.broker.place_market_order(
+                leg.spec, leg.side, leg.qty, ref_price, reason=reason, reduce_only=reduce_only)
         except OrderRejected as exc:
             return LegOutcome(leg, "rejected", True, error=exc)
         except Exception as exc:
@@ -101,7 +103,7 @@ class SpreadBroker3:
         for o in outcomes:
             if o.status in ("filled", "partial") and o.confirmed_qty > 0:
                 rev = dataclasses.replace(o.order, side=o.order.side.opposite(), qty=o.confirmed_qty)
-                unwinds.append(self._submit(rev, 0.0, f"{reason}:unwind"))
+                unwinds.append(self._submit(rev, 0.0, f"{reason}:unwind", reduce_only=True))
         return unwinds
 
     # ---- 主流程 ----

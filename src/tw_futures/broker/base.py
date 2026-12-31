@@ -94,6 +94,7 @@ class Broker(ABC):
         ref_price: float,
         ts: Optional[datetime] = None,
         reason: str = "",
+        reduce_only: bool = False,
     ) -> Fill:
         raise NotImplementedError
 
@@ -109,7 +110,7 @@ class Broker(ABC):
             return None
         side = Side.SELL if pos.qty > 0 else Side.BUY
         return self.place_market_order(
-            spec, side, abs(pos.qty), ref_price, ts, reason=reason
+            spec, side, abs(pos.qty), ref_price, ts, reason=reason, reduce_only=True
         )
 
     def shutdown(self) -> None:  # pragma: no cover - 介面預設

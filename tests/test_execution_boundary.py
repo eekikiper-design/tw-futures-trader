@@ -15,7 +15,7 @@ class FakeBroker:
     def describe(self):
         return "fake"
 
-    def place_market_order(self, spec, side, qty, ref_price, ts=None, reason=""):
+    def place_market_order(self, spec, side, qty, ref_price, ts=None, reason="", reduce_only=False):
         self.orders.append((side, qty, ref_price))
         self.positions[spec.underlying] = Position(symbol=spec.underlying, qty=qty * side.sign, avg_price=ref_price, multiplier=spec.multiplier)
         return Fill(symbol=spec.underlying, side=side, qty=qty, price=ref_price, ts=ts or datetime.now().astimezone(), fee=0, tax=0, reason=reason)

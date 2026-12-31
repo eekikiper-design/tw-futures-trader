@@ -13,7 +13,7 @@ def test_two_close_fills_record_only_executed_quantity_and_allocate_entry_cost_o
     class PartialBroker:
         positions = {}
 
-        def place_market_order(self, spec, side, qty, ref_price, ts, reason):
+        def place_market_order(self, spec, side, qty, ref_price, ts, reason, reduce_only=False):
             fill = Fill(spec.underlying, side, 1, ref_price, ts, fee=3)
             apply_fill(self.positions, spec, fill)
             return fill

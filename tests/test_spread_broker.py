@@ -41,7 +41,7 @@ class MockBroker(Broker):
     def realized_pnl(self):
         return 0.0
 
-    def place_market_order(self, spec, side, qty, ref_price, ts=None, reason=""):
+    def place_market_order(self, spec, side, qty, ref_price, ts=None, reason="", reduce_only=False):
         self.orders.append((spec.underlying, side.value, qty, reason))
         outcome = self.outcomes.pop(0) if self.outcomes else qty
         if isinstance(outcome, Exception):

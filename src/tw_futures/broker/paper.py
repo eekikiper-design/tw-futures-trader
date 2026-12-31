@@ -92,6 +92,7 @@ class PaperBroker(Broker):
         ref_price: float,
         ts: Optional[datetime] = None,
         reason: str = "",
+        reduce_only: bool = False,
     ) -> Fill:
         if qty <= 0:
             raise ValueError("qty 必須 > 0")

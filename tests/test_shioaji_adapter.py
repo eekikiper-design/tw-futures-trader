@@ -196,3 +196,40 @@ def test_connect_forces_token_refresh(monkeypatch):
 
     assert created["api"].login_kwargs["force_refresh"] is True
     assert len(session.accounts) == 1
+
+
+def test_kill_switch_blocks_open_but_allows_close(monkeypatch, tmp_path):
+    """KILL_SWITCH active：開倉（reduce_only=False）拒單，平倉（reduce_only=True）放行。"""
+    monkeypatch.chdir(tmp_path)
+    from tw_futures.execution.kill_switch import KillSwitch
+    KillSwitch().activate("test")
+
+    cfg = make_config()
+    trade = SimpleNamespace(order=SimpleNamespace(id="ks-1"), status=SimpleNamespace(
+        status="Filled", deal_quantity=1, deals=[SimpleNamespace(quantity=1, price=1500)],
+    ))
+    sent = []
+
+    def update(trade):
+        pass
+
+    api = SimpleNamespace(futopt_account=object(), update_status=update,
+                          place_order=lambda contract, order: (sent.append(order), trade)[1])
+    sj = SimpleNamespace(FuturesOrder=SimpleNamespace, Action=SimpleNamespace(Buy="B", Sell="S"),
+                         FuturesPriceType=SimpleNamespace(LMT="LMT"), TimeInForce=SimpleNamespace(IOC="IOC"),
+                         FuturesOCType=SimpleNamespace(Auto="Auto"))
+    session = SimpleNamespace(api=api, sj=sj, book_for=lambda symbol: None,
+                              contract_for=lambda spec: object(),
+                              snapshot=lambda spec: {"ask": 1500})
+    broker = ShioajiBroker(session, cfg)
+    spec = ContractSpec(underlying="2330", product="QFF", multiplier=100, margin_rate=0.135)
+
+    # 開倉：KILL_SWITCH 拒單，未送出
+    with pytest.raises(OrderRejected, match="拒絕開新倉"):
+        broker.place_market_order(spec, Side.BUY, 1, 1500)
+    assert not sent
+
+    # 平倉：放行，成功送單成交
+    fill = broker.place_market_order(spec, Side.BUY, 1, 1500, reduce_only=True)
+    assert fill.qty == 1
+    assert len(sent) == 1
