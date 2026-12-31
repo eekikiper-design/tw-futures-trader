@@ -346,6 +346,38 @@ def load_baseline():
     return float(pd.Series(spread).rolling(10).mean().iloc[-1]), float(pd.Series(spread).rolling(10).std().iloc[-1])
 
 
+def baseline_series():
+    """日級 10 日滾動 mean/std（shift 1、排除換月日），與 monitor 的 load_baseline 同源。
+
+    回傳 (mean_series, std_series)，index 為「日期」，供「即時 Z」按日映射到 5 分鐘。
+    """
+    d = BASE
+    txf = pd.concat([
+        pd.read_csv(d / "data/intraday/TXF_1min_ext.csv", parse_dates=["time"]).set_index("time")["close"],
+        pd.read_csv(d / "data/intraday/TXF_1min.csv", parse_dates=["time"]).set_index("time")["close"],
+    ]); txf = txf[~txf.index.duplicated(keep="last")].sort_index()
+    twn = pd.concat([
+        pd.read_csv(d / "data/sgx/twn/twn_1min_ext.csv", parse_dates=["ts"]).set_index("ts")["close"],
+        pd.read_csv(d / "data/sgx/twn/twn_1min.csv", parse_dates=["ts"]).set_index("ts")["close"],
+    ]); twn = twn[~twn.index.duplicated(keep="last")].sort_index()
+    m = ~((twn.index.hour < 5) | ((twn.index.hour == 5) & (twn.index.minute < 15)))
+    twn = twn[m]
+    txf_d = txf.resample("D").last().dropna(); twn_d = twn.resample("D").last().dropna()
+    both = pd.concat([txf_d, twn_d], axis=1, join="inner").dropna()
+    both.columns = ["txf", "twn"]
+    fm = pd.read_csv(d / "data/sgx/twn/twn_frontmonth.csv", parse_dates=["date"]).set_index("date")["front_month"]
+    roll = set(pd.Timestamp(x).normalize() for x in fm.index[fm != fm.shift(1)])
+    both = both.drop(both.index[both.index.normalize().isin(roll)])
+    fx = load_fx()
+    fx_map = fx.reindex(both.index.normalize().unique(), method="ffill")
+    fx_hist = both.index.normalize().map(fx_map).values
+    spread = pd.Series(
+        np.log(both.txf.values) - np.log(both.twn.values) - W_COEF * np.log(fx_hist),
+        index=both.index.normalize(),
+    )
+    return spread.rolling(10).mean().shift(1), spread.rolling(10).std().shift(1)
+
+
 def load_5min(mean, std):
     """載入 5 分鐘價差 + Z（近 2 週）——改讀 spread_monitor.csv（即時、與監控同源）。
 
@@ -368,12 +400,11 @@ def load_5min(mean, std):
     daily_ma = daily.rolling(10).mean().shift(1)
     ma_by_day = daily_ma.to_dict()
     ma_5min = np.array([ma_by_day.get(t.normalize(), np.nan) for t in both.index])
-    # 即時 Z：日級 10 日滾動 mean/std（shift 1），與 monitor load_baseline 同源，
+    # 即時 Z：與 monitor load_baseline 同源的日級 mean/std（換月日排除、shift 1），
     # 始終用「當下市場尺」算 Z，供看板與「執行 Z（持倉時鎖 entry baseline）」對照。
-    daily_mean = daily.rolling(10).mean().shift(1)
-    daily_std = daily.rolling(10).std().shift(1)
-    live_mean = both.index.normalize().map(daily_mean).values
-    live_std = both.index.normalize().map(daily_std).values
+    live_mean_s, live_std_s = baseline_series()
+    live_mean = live_mean_s.reindex(both.index.normalize(), method="ffill").values
+    live_std = live_std_s.reindex(both.index.normalize(), method="ffill").values
     live_z = (spread.values - live_mean) / live_std
     live_z = np.where(np.isfinite(live_z), live_z, np.nan)
     twn_twd = both.twn.values * fx.values
