@@ -49,7 +49,7 @@ def decide_signal(
 ) -> Decision:
     """倉位狀態機：依當前狀態 + Z + spread 決定下一狀態。
 
-    進場 |Z|>entry_z_thresh；出場錨定進場 Z±exit_reversion；-stop_pct 硬停損。
+    進場 |Z|>entry_z_thresh；出場：即時 Z 收斂到進場 Z±exit_reversion；-stop_pct 硬停損。
     """
     if state == "flat":
         if z < -entry_z_thresh:

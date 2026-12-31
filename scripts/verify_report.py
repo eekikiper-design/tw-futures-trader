@@ -256,18 +256,9 @@ def _replay_checks(position: dict, signal: dict, reference: dict, trades: list[d
     ref_day = (reference.get("asof") or "")[:10]
     same_day = bool(ref_day) and ref_day == signal_day
     rep_sp, ref_sp = signal.get("spread"), reference.get("spread")
-    # z 的語意要跟 monitor 一致：用「進場時錨定的 baseline」（position.json entry.baseline），
-    # 而不是滾動 W10——否則換月把 std 撐大、z 被壓低（2026-12-28 對齊）。
-    entry = position.get("entry") or {}
-    eb = entry.get("baseline") or {}
-    ref_z = None
-    if ref_sp is not None and eb.get("mean") is not None and eb.get("std") is not None:
-        try:
-            ref_z = (float(ref_sp) - float(eb["mean"])) / float(eb["std"])
-        except (TypeError, ValueError, ZeroDivisionError):
-            ref_z = None
-    if ref_z is None:
-        ref_z = reference.get("z")
+    # z 的語意跟 monitor 一致：出場改用「即時 Z」（load_baseline 滾動，2026-12-31 定案）。
+    # 第二軌的 z 本身就是即時 Z，直接比對，不再用 entry.baseline 重算。
+    ref_z = reference.get("z")
 
     for name, rep, ref in (("spread", rep_sp, ref_sp), ("z", signal.get("z"), ref_z)):
         if rep is None or ref is None:

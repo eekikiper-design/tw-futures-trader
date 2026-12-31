@@ -86,6 +86,8 @@
 
 參考價值：持倉期間兩線拉開的距離，是判斷「出場門檻該不該跟著市場走」的關鍵參考（例如 std 0.00365 → 0.006706 時，同樣的價差偏離，出場 Z 會被舊尺放大）。
 
+> **後續定案（2026-12-31）**：經對比回測（`scripts/backtest_z_compare.py`），「鎖住 Z」在現行 entry=2.0 下累計少 2018 bp、持倉長 6.7 倍，故**出場改為「即時 Z」**（`executable.py` 不再用 entry.baseline 出場）。此後「執行 Z」與「即時 Z」在持倉期間也重合，本節「兩線背離」僅是定案前的歷史快照。詳見 [EXIT_Z_SCALE_DECISION_2026-12-31.md](EXIT_Z_SCALE_DECISION_2026-12-31.md)。
+
 ## 七、誠實標註（已知限制）
 
 1. `execution_gate` 的 `margin_sufficient` 仍是佔位 `True`；實際保證金保護靠 ①`place_market_order` production fail-closed ②保證金子代理每 30 分雙邊檢核。第三層「執行前即時雙邊驗證」尚未接 `margin_status.txt`。

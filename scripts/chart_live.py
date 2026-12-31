@@ -453,12 +453,8 @@ def paper_holding_periods(trades):
 def main() -> int:
     pos, sig, summ, trades = load_paper()
     mean, std = load_baseline()
-    # A（2026-12-30）：有持倉時，Z 用「進場錨定 baseline」，與 monitor 平倉判準一致；
-    # 否則沿用歷史滾動 W10 baseline。避免圖表 Z 與持倉 Z 兩把尺。
-    entry = pos.get("entry") or {}
-    eb = entry.get("baseline") or {}
-    if pos.get("state") != "flat" and eb.get("mean") is not None and eb.get("std") is not None:
-        mean, std = float(eb["mean"]), float(eb["std"])
+    # 出場 Z 已定案「即時 Z」（2026-12-31）；圖表「執行 Z」直接讀 spread_monitor.csv 的 z
+    # （monitor 已寫即時 Z），不再有「持倉鎖 entry baseline」的覆蓋。
     both, spread, z, ma_5min, txf_n, twn_n, txf_base, twn_twd_base, live_z = load_5min(mean, std)
 
     # 序列轉 lightweight-charts 格式（分鐘級需用 UNIX 時間戳「秒」，不能用字串）
