@@ -86,26 +86,30 @@ def query_sor_balance() -> dict:
         acc = accs[0]
         out = {}
 
-        # 1) QBal 國內權益數
-        client._last_task_result = ""
-        sent = client.send_task_request(
-            "QBal", [("bkno", acc.bkno), ("ivac", acc.ivac), ("MCODE", "NTX")])
-        await asyncio.sleep(4)
-        raw = client._last_task_result
-        rows = _parse_task_result(raw)
-        if not sent or not rows:
-            return {"error": f"QBal 無結果（raw {len(raw)} bytes）"}
-        row = rows[0]
-
+        # 1) QBal 國內權益數（分幣別：NTX 台幣 / USD 美金；單一幣別查詢，需分次）
         def num(row_, k):
             try:
                 return float(row_.get(k, "").strip())
             except (ValueError, AttributeError):
                 return None
-        out["domestic"] = {"baln": num(row, "BALN"), "examt": num(row, "EXAMT"),
-                           "imamt": num(row, "IMAMT"), "mmamt": num(row, "MMAMT"),
-                           "acbal": num(row, "ACBAL"), "unpl": num(row, "UNPL"),
-                           "acno": row.get("ACNO"), "time": row.get("QTIME")}
+
+        async def _qbal(mcode):
+            client._last_task_result = ""
+            sent = client.send_task_request(
+                "QBal", [("bkno", acc.bkno), ("ivac", acc.ivac), ("MCODE", mcode)])
+            await asyncio.sleep(3)
+            rows = _parse_task_result(client._last_task_result)
+            if not sent or not rows:
+                return {}
+            r = rows[0]
+            return {"baln": num(r, "BALN"), "examt": num(r, "EXAMT"),
+                    "imamt": num(r, "IMAMT"), "mmamt": num(r, "MMAMT"),
+                    "acbal": num(r, "ACBAL"), "unpl": num(r, "UNPL"),
+                    "acno": r.get("ACNO"), "time": r.get("QTIME")}
+        ntd = await _qbal("NTX")
+        if not ntd:
+            return {"error": "QBal NTX 無結果"}
+        out["domestic"] = {"ntd": ntd, "usd": await _qbal("USD")}
 
         # 2) QBalF 國外權益數（分幣別：USD 美金 / NTD 台幣；空幣別列為約當台幣彙整）
         client._last_task_result = ""
@@ -310,7 +314,9 @@ def main() -> int:
             status = "查詢失敗"
         else:
             dom, frn = bal.get("domestic", {}), bal.get("foreign", {})
-            notify["dom_baln"] = dom.get("baln")
+            dom_ntd = dom.get("ntd") or {}
+            dom_usd = dom.get("usd") or {}
+            notify["dom_baln"] = dom_ntd.get("baln")
             notify["frn_usd_baln"] = frn.get("usd", {}).get("dbaln")
             notify["frn_ntd_baln"] = frn.get("ntd", {}).get("dbaln")
             lines += [
@@ -318,16 +324,16 @@ def main() -> int:
                 "── 雙腿分開檢核（2026-12-28 起：QBal 國內 ＋ QBalF 國外）──",
             ]
             verdicts = []
-            # 國內腿（TXF）：BALN vs txf_leg
-            if dom.get("baln") is None:
+            # 國內腿（TXF）：台幣權益（NTX）vs 台幣保證金；美金供參考
+            if dom_ntd.get("baln") is None:
                 lines.append("⚠️ 國內 QBal 無資料")
             else:
-                gap_s = dom["baln"] - r["txf_leg"]["safety"]
-                gap_i = dom["baln"] - r["txf_leg"]["initial"]
+                gap_s = dom_ntd["baln"] - r["txf_leg"]["safety"]
+                gap_i = dom_ntd["baln"] - r["txf_leg"]["initial"]
                 lines += [
                     "",
-                    f"🇹🇼 國內腿 TXF（QBal {dom.get('acno')} @ {dom.get('time')}）：",
-                    f"  帳戶權益 BALN：NT${fmt(dom['baln'])}｜可動用 EXAMT：NT${fmt(dom['examt'])}",
+                    f"🇹🇼 國內腿 TXF（QBal {dom_ntd.get('acno')} @ {dom_ntd.get('time')}）：",
+                    f"  台幣權益 NTX：NT${fmt(dom_ntd['baln'])}｜美金權益 USD：US${fmt(dom_usd.get('baln'), 2)}",
                     f"  需原始保證金：NT${fmt(r['txf_leg']['initial'])}｜安全水位：NT${fmt(r['txf_leg']['safety'])}",
                 ]
                 if gap_s >= 0:

@@ -5,10 +5,11 @@
 
 ## 帳戶現況（多幣別）
 
-- 國內期貨帳戶（Shioaji `api.margin()`／SOR `QBal` MCODE=NTX）：**台幣**。
-- 國外期貨帳戶（SOR `QBalF`）：**同時有美金＋台幣**。
+- 國內期貨帳戶（SOR `QBal` 單一幣別查詢；Shioaji `api.margin()` 只回台幣）：**同時有台幣（MCODE=NTX）＋美金（MCODE=USD）**。
+- 國外期貨帳戶（SOR `QBalF`，CURRENCY=ALL 一次回多列）：**同時有美金＋台幣**。
   - QBalF 回傳 3 列：`USD`（美金）、`NTD`（台幣）、空 `CURRENCY`（約當台幣彙整）。
   - 檢核時：**美金保證金用 USD 列，台幣保證金用 NTD 列**。空 CURRENCY 列僅供彙整顯示，不參與判定。
+  - 注意 QBal 與 QBalF 的差異：QBal 需分次查（NTX、USD 各一次），QBalF 一次 CURRENCY=ALL 即可。
 
 ## 換匯規則（永豐）
 
