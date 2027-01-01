@@ -149,9 +149,10 @@ def append_entry(ts: str, direction: str, spread: float, z, txf, twn,
 def append_trade(entry_ts: str, exit_ts: str, direction: str, entry_spread: float,
                  exit_spread: float, entry_z, exit_z, entry_txf, entry_twn,
                  exit_txf, exit_twn, pnl: float, reason: str) -> None:
-    """事件驅動：出場時直接把「完整交易」append 到 paper_trades.csv。
+    """事件驅動：出場時回填「進場時寫的未平倉 entry 列」的 exit 欄（不另寫一列）。
 
     口數固定「最小單位」1 TXF : 18 MTWN；記錄雙腿進/出場價，供對帳與報告。
+    若找不到對應的 entry 列（異常），則 fallback 另寫一筆完整交易，避免丟失。
     """
     import csv
     fields = ["entry_ts", "exit_ts", "dir", "txf_qty", "mtwn_qty",
@@ -159,15 +160,31 @@ def append_trade(entry_ts: str, exit_ts: str, direction: str, entry_spread: floa
               "entry_txf", "entry_twn", "exit_txf", "exit_twn",
               "pnl", "pnl_twd", "reason"]
     TRADES.parent.mkdir(parents=True, exist_ok=True)
-    first = not TRADES.exists()
-    with open(TRADES, "a", encoding="utf-8", newline="") as f:
-        w = csv.writer(f)
-        if first:
-            w.writerow(fields)
-        w.writerow([entry_ts, exit_ts, direction, 1, 18,
-                    f"{entry_spread:.5f}", f"{exit_spread:.5f}", f"{entry_z}", f"{exit_z}",
-                    f"{entry_txf:.1f}", f"{entry_twn:.1f}", f"{exit_txf:.1f}", f"{exit_twn:.1f}",
-                    f"{pnl:.5f}", f"{pnl * TXF_NOTIONAL:.0f}", reason])
+    new_row = [entry_ts, exit_ts, direction, 1, 18,
+               f"{entry_spread:.5f}", f"{exit_spread:.5f}", f"{entry_z}", f"{exit_z}",
+               f"{entry_txf:.1f}", f"{entry_twn:.1f}", f"{exit_txf:.1f}", f"{exit_twn:.1f}",
+               f"{pnl:.5f}", f"{pnl * TXF_NOTIONAL:.0f}", reason]
+
+    if not TRADES.exists():
+        with open(TRADES, "w", encoding="utf-8", newline="") as f:
+            csv.writer(f).writerow(fields)
+            csv.writer(f).writerow(new_row)
+        return
+
+    # 找「entry_ts 匹配且 exit_ts 空」的未平倉列，回填 exit 欄
+    rows = []
+    filled = False
+    with open(TRADES, encoding="utf-8", newline="") as f:
+        reader = csv.reader(f)
+        for r in reader:
+            if r and r[0] == entry_ts and (len(r) < 2 or r[1] == ""):
+                r = new_row
+                filled = True
+            rows.append(r)
+    if not filled:
+        rows.append(new_row)  # 找不到 entry 列 → fallback 另寫
+    with open(TRADES, "w", encoding="utf-8", newline="") as f:
+        csv.writer(f).writerows(rows)
 
 
 def append_exit_batch(entry: dict, ts: str, round_no: int, exec_qty: dict,
